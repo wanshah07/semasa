@@ -638,6 +638,9 @@ def _fetch_browser(platform: str, cfg: dict[str, Any], now: datetime) -> tuple[l
     if (cfg.get(platform) or {}).get("web") is False:
         return [], ""
     state = storage_state_path()
+    if platform == "instagram" and not state:
+        return [], ("Instagram needs a saved login (the secret PW_STORAGE_STATE_B64); "
+                    "it shows a login wall to every visitor without one")
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -658,54 +661,7 @@ def _fetch_browser(platform: str, cfg: dict[str, Any], now: datetime) -> tuple[l
                 if state:
                     opts["storage_state"] = state
                 page = browser.new_context(**opts).new_page()
-                posts, error = collect(page, platform, cfg, now)
-                # Instagram, no login or a rejected one: the watched accounts still give their six newest
-                # posts through Instagram's public embed (kkm-complaints' route, proven in its GitHub runs).
-                if platform == "instagram" and (not posts or error) and not state:
-                    from .instagram_embed import read_instagram_embed
-                    handles = [h for h in dict.fromkeys(str(a).strip().lstrip("@")
-                               for a in ((cfg.get(platform) or {}).get("accounts") or []))
-                               if re.fullmatch(r"[\w.\-]{1,60}", h)][:MAX_ACCOUNTS]
-                    embed_ctx = browser.new_context(**opts)
-                    got_all: list[dict[str, Any]] = []
-                    notes: list[str] = []
-                    for h in handles:
-                        got, why = read_instagram_embed(embed_ctx, h)
-                        if got:
-                            got_all += got
-                            notes.append(f"@{h}: {len(got)} via public embed")
-                        elif why:
-                            notes.append(f"@{h}: {why}")
-                    if got_all:
-                        LAST[platform] = {"tags": 0, "accounts": len(handles), "found": len(got_all),
-                                          "too_old": 0, "own": 0, "newest_h": None, "hours": 72,
-                                          "notes": notes[:6]}
-                        _NOTES.clear()
-                        _NOTES.extend(notes)
-                        return got_all, ""
-                    # The embed gave nothing either (embedding off, layout change): the paid apidojo
-                    # route is the last resort, and only while Wan's monthly Apify cap has room. When
-                    # the cap is spent the error says plainly what to do: record a Playwright login.
-                    import os as _os
-                    if _os.environ.get("APIFY_TOKEN"):
-                        try:
-                            from .instagram_api import fetch_posts
-                        except ImportError:
-                            pass
-                        else:
-                            cap = ((cfg.get(platform) or {}).get("apify_monthly_cap_usd"))
-                            rows, api_err = fetch_posts(handles, limit_per_profile=6,
-                                                        config_cap=(float(cap) if cap is not None else None))
-                            if rows:
-                                LAST[platform] = {"tags": 0, "accounts": len(handles), "found": len(rows),
-                                                  "too_old": 0, "own": 0, "newest_h": None, "hours": 72,
-                                                  "notes": [f"apidojo: {len(rows)} post(s)", *notes[:5]]}
-                                _NOTES.clear()
-                                _NOTES.extend(notes)
-                                return rows, ""
-                            notes.append(f"apidojo: {api_err}")
-                            error = error or "; ".join(notes)[:400]
-                return posts, error
+                return collect(page, platform, cfg, now)
             finally:
                 browser.close()
     except Exception as exc:  # noqa: BLE001 - no browser on the runner is a report, not a crash

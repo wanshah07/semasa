@@ -148,7 +148,9 @@ def test_a_login_that_answers_nothing_is_named_in_the_log():
     assert len(warned) == 1 and "acc-fb, acc-li" in warned[0]["title"] and "no analytics access" in warned[0]["title"]
 
 
-def test_zernio_login_falls_back_to_unfiltered_and_keeps_only_its_own_posts():
+def test_zernio_login_reads_its_own_posts_and_the_ones_published_outside_it():
+    """Wan, 29 Nov 2026: posts by Hermes and posts not through Semasa count. The filtered read (Zernio's own) and the unfiltered
+    one are unioned, so an outside post is kept and nothing the first read held is lost."""
     from semasa.senders import Zernio
 
     class Http:
@@ -157,9 +159,10 @@ def test_zernio_login_falls_back_to_unfiltered_and_keeps_only_its_own_posts():
 
         def request(self, method, url, **kw):
             self.asked.append(kw["params"].get("source"))
-            posts = [] if kw["params"].get("source") == "late" else [
-                {"postId": "e1", "latePostId": "z1", "isExternal": False, "platformAnalytics": [{"platform": "facebook"}]},
-                {"postId": "e2", "latePostId": None, "isExternal": True, "platformAnalytics": [{"platform": "facebook"}]}]
+            posts = [{"postId": "e1", "latePostId": "z1", "isExternal": False, "platformAnalytics": [{"platform": "facebook"}]}]
+            if kw["params"].get("source") != "late":
+                posts += [posts[0], {"postId": "e2", "latePostId": None, "isExternal": True,
+                                     "platformAnalytics": [{"platform": "instagram"}]}]
 
             class R:
                 status_code = 200
@@ -172,8 +175,81 @@ def test_zernio_login_falls_back_to_unfiltered_and_keeps_only_its_own_posts():
     http = Http()
     z = Zernio("k", session=http, sleep=lambda s: None)
     rows = z.analytics("2026-10-01", "2026-11-12")
-    assert [r["latePostId"] for r in rows] == ["z1"] and http.asked == ["late", None]
-    assert z.last_analytics == {"posts": 1, "access": True, "fallback": True, "platforms": {"facebook": 1}}
+    assert [r["postId"] for r in rows] == ["e1", "e2"] and http.asked == ["late", None]       # the shared post is read once
+    assert z.last_analytics == {"posts": 2, "external": 1, "access": True, "platforms": {"facebook": 1, "instagram": 1}}
+
+
+def _outside(pid, platform, account, url, words="Satu cerita yang Hermes siarkan sendiri", at="2026-11-27T04:00:00Z"):
+    return {"postId": pid, "latePostId": None, "isExternal": True, "content": words, "publishedAt": at,
+            "platformAnalytics": [{"platform": platform, "status": "published", "accountId": account, "platformPostUrl": url,
+                                   "analytics": {"views": 300, "likes": 12, "comments": 3, "engagementRate": 5.0}}]}
+
+
+class HeldHub(FakeHub):
+    by_account = {"acc-instagram": object(), "acc-threads": object(), "acc-linkedin": object()}
+
+
+def test_a_post_published_outside_zernio_is_kept_unlinked_and_counted():
+    store = _store([{"id": "p1", "status": "posted", "published": {"linkedin": {"id": "z1"}}}])
+    hub = HeldHub([_zpost("z1", ["linkedin"]), _outside("h1", "instagram", "acc-instagram", "https://www.instagram.com/p/AbC12/")])
+    counts = metrics.run(store, NOW, FakeBuffer([]), hub)
+    rows = {r["external_id"]: r for r in store.tables[db.POST_METRICS]}
+    assert set(rows) == {"z1:linkedin", "h1:instagram"} and counts["written"] == 2
+    assert rows["h1:instagram"]["post_id"] is None and rows["h1:instagram"]["views"] == 300       # not through Semasa
+    assert rows["z1:linkedin"]["post_id"] == "p1"
+    assert store.tables[db.LOG][-1]["detail"]["zernio"]["outside"] == 1
+    assert "1 posted outside Semasa" in store.tables[db.LOG][-1]["title"]
+
+
+def test_an_outside_post_on_an_account_semasa_does_not_hold_is_left_out_and_counted():
+    store = _store()
+    hub = HeldHub([_outside("h2", "instagram", "acc-someone-else", "https://www.instagram.com/p/Zz9/")])
+    metrics.run(store, NOW, FakeBuffer([]), hub)
+    assert store.tables[db.POST_METRICS] == []
+    assert store.tables[db.LOG][-1]["detail"]["zernio"]["other_accounts"] == 1
+
+
+def test_an_outside_post_that_buffer_sent_is_one_post_not_two():
+    """Zernio lists a Buffer post as an outside post. Matched by its address under another host spelling, and by its words and
+    minute when the address does not match."""
+    store = _store()
+    buf = FakeBuffer([_node(id="b1", externalLink="https://www.threads.net/@ws.regulab/post/CODE9", text="Cerita Buffer satu",
+                            sentAt="2026-11-27T04:00:00Z"),
+                      _node(id="b2", channelId="ig1", channelService="instagram", externalLink="https://www.instagram.com/p/OTHER/",
+                            text="Teks yang sama persis di Instagram", sentAt="2026-11-27T05:00:00Z", metrics=[])])
+    hub = HeldHub([_outside("o1", "threads", "acc-threads", "https://www.threads.com/@ws.regulab/post/CODE9", words="lain"),
+                   _outside("o2", "instagram", "acc-instagram", "https://instagram.com/reel/NOMATCH/",
+                            words="Teks yang sama persis di Instagram", at="2026-11-27T05:10:00Z"),
+                   _outside("o3", "instagram", "acc-instagram", "https://www.instagram.com/p/Fresh1/", words="Hermes sahaja",
+                            at="2026-11-27T05:10:00Z")])
+    counts = metrics.run(store, NOW, buf, hub)
+    ids = {r["external_id"] for r in store.tables[db.POST_METRICS]}
+    assert ids == {"b1", "b2", "o3:instagram"} and counts["written"] == 3
+    assert store.tables[db.LOG][-1]["detail"]["zernio"]["buffer_copies"] == 2
+
+
+def test_a_profile_address_never_makes_two_posts_the_same():
+    assert metrics.post_key("threads", "https://www.threads.com/@ws.regulab") == ""
+    assert metrics.post_key("facebook", "https://www.facebook.com/wsregulab") == ""
+    assert metrics.post_key("instagram", "https://www.instagram.com/p/AbC/?utm=x") == "instagram:AbC"
+    assert metrics.post_key("instagram", "https://instagram.com/p/AbC") == metrics.post_key("instagram", "https://www.instagram.com/p/AbC/")
+    assert metrics.post_key("instagram", "https://www.instagram.com/p/abc/") != metrics.post_key("instagram", "https://www.instagram.com/p/AbC/")
+    assert metrics.post_key("facebook", "https://www.facebook.com/permalink.php?story_fbid=123&id=9") == "facebook:123"
+    assert metrics.post_key("facebook", "https://www.facebook.com/100_200") == "facebook:100_200"
+    assert metrics.post_key("threads", "") == ""
+
+
+def test_when_buffer_failed_an_outside_post_on_a_buffer_channel_waits_for_the_next_run():
+    class Down(FakeBuffer):
+        def sent_with_metrics(self, *a):
+            raise SendError("timeout", "Buffer is not answering")
+    store = _store()
+    hub = HeldHub([_outside("h3", "instagram", "acc-instagram", "https://www.instagram.com/p/New/"),
+                   _outside("h4", "linkedin", "acc-linkedin", "https://www.linkedin.com/feed/update/urn:li:share:1")])
+    metrics.run(store, NOW, Down([]), hub)
+    # LinkedIn has no Buffer copy to be mistaken for, so it is kept
+    assert {r["external_id"] for r in store.tables[db.POST_METRICS]} == {"h4:linkedin"}
+    assert store.tables[db.LOG][-1]["detail"]["zernio"]["held_back"] == 1
 
 
 def test_zero_views_beside_impressions_is_not_reported():

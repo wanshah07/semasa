@@ -144,7 +144,7 @@ def test_a_missing_citation_is_asked_again_once(monkeypatch):
     llm = Seq({**good, "citation": ""}, good)
     idea = {"id": "ic1", "stream": "regulab", "source_title": "T", "created_by": "u", "make_media": "none"}
     store.tables["semasa_ideas"].append({**idea, "status": "working"})
-    pid = ideas.process_idea(store, llm, idea, ideas.load_settings(store))
+    ideas.process_idea(store, llm, idea, ideas.load_settings(store))
     post = store.tables["semasa_posts"][0]
     assert post["citation"] == "NPRA, Buku Panduan Pendaftaran Produk Kosmetik"
     assert "citation" in llm.seen[1][1] and "NPRA" in llm.seen[1][1]   # the second ask names what is missing

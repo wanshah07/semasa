@@ -15,6 +15,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => null);
   const q = typeof body?.query === "string" ? body.query.trim() : "";
   if (!q) return json({ ok: false, error: "query required" }, 400);
+  if (q.length > 500) return json({ ok: false, error: "query too long (max 500 chars)" }, 400);
   const lim = Number.isInteger(body.limit) && body.limit > 0 ? Math.min(body.limit, 20) : 5;
 
   const supabase = createClient(

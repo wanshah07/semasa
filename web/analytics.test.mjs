@@ -1,6 +1,6 @@
 /* Prestasi: the post analytics arithmetic (lib/analytics.js). `npm test`. */
 import assert from "node:assert/strict";
-import { bestWindow, byChannel, cellLabel, daily, engagementOf, filterRows, heatmap, mytSlot, overview, ranked, viewsOf } from "./src/lib/analytics.js";
+import { ORIGINS, bestWindow, byChannel, byOrigin, cellLabel, daily, engagementOf, filterRows, heatmap, mytSlot, originOf, overview, ranked, viewsOf } from "./src/lib/analytics.js";
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error("FAIL:", name); throw e; } };
@@ -93,6 +93,38 @@ t("zero views beside impressions reads the impressions (LinkedIn through Zernio)
   assert.equal(viewsOf({ views: 0, impressions: 94 }), 94);
   assert.equal(viewsOf({ views: 12, impressions: 94 }), 12);
   assert.equal(viewsOf({ views: null, impressions: null, reach: 7 }), 7);
+});
+
+// Wan, 29 Nov 2026: posts Hermes made, and any post not through Semasa, are analysed beside the Semasa ones
+const MIXED = [
+  { id: 21, channel: "instagram", post_id: "p1", sent_at: "2026-11-27T04:00:00Z", views: 100, reactions: 5, comments: 1 },
+  { id: 22, channel: "instagram", post_id: "p2", sent_at: "2026-11-27T10:00:00Z", views: 60, reactions: 1, comments: 0 },
+  { id: 23, channel: "instagram", post_id: null, sent_at: "2026-11-28T04:00:00Z", views: 600, reactions: 30, comments: 4 },
+  { id: 24, channel: "linkedin", sent_at: "2026-11-28T05:00:00Z", impressions: 90, reactions: 9 },        // no post_id key at all
+];
+
+t("origin: a row a Semasa post names went through Semasa, every other row is outside", () => {
+  assert.deepEqual(ORIGINS, ["semasa", "outside"]);
+  assert.equal(originOf(MIXED[0]), "semasa");
+  assert.equal(originOf(MIXED[2]), "outside");
+  assert.equal(originOf(MIXED[3]), "outside");
+  assert.equal(originOf(null), "outside");
+});
+
+t("origin filter: the default shows every post, and a channel filter still applies", () => {
+  const f = (o) => filterRows(MIXED, { days: 30, today: "2026-11-29", origin: o }).map((r) => r.id);
+  assert.deepEqual(f(""), [21, 22, 23, 24]);
+  assert.deepEqual(f("semasa"), [21, 22]);
+  assert.deepEqual(f("outside"), [23, 24]);
+  assert.deepEqual(filterRows(MIXED, { channel: "instagram", days: 30, today: "2026-11-29", origin: "outside" }).map((r) => r.id), [23]);
+});
+
+t("byOrigin: posts, average views and engagement for each side", () => {
+  const [via, out] = byOrigin(MIXED);
+  assert.deepEqual([via.origin, via.posts, via.views, via.avgViews], ["semasa", 2, 160, 80]);
+  assert.deepEqual([out.origin, out.posts, out.views, out.avgViews, out.replies], ["outside", 2, 690, 345, 4]);
+  assert.equal(via.engagement, 4.38);                                  // 7 interactions over 160 views = 4.375%
+  assert.deepEqual(byOrigin([]).map((g) => [g.posts, g.avgViews]), [[0, 0], [0, 0]]);
 });
 
 console.log(`analytics: ${n} checks passed`);

@@ -14,6 +14,12 @@ What each network gives through Buffer, measured 9 Oct 2026:
   facebook   impressions, reactions, comments, shares, clicks, engagementRate
 LinkedIn gives nothing through Composio: that connection holds w_member_social only (CLAUDE.md rule 5).
 
+Posts that did not go through Semasa count too (Wan, 29 Nov 2026: "can include and analyze all post including post by hermes
+nous and not thru semasa"). A Buffer post is read whether or not a Semasa post names it (`post_id` stays null), and the Zernio
+pass now keeps the posts published outside Zernio (`isExternal`: Hermes posting by itself, a post typed in the app) for the
+accounts Semasa holds. A row with no `post_id` is an outside post; the page labels and compares them. An outside post that
+Buffer also sent is one post: the Zernio copy is dropped by its address (or, failing that, its words and minute).
+
 Zernio is the publisher since 10 Nov 2026, so a post it sent is not in Buffer at all. The second pass reads Zernio's own
 analytics (senders.Zernio.analytics, GET /v1/analytics, posts sent through Zernio only) for all five platforms, TikTok and
 LinkedIn included (Wan, 11 Nov 2026: "linkedn no analysis, add for tiktok"). Zernio reads a personal LinkedIn profile's
@@ -30,6 +36,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from . import db, senders
 from .publisher import zernio_hub
@@ -92,6 +99,60 @@ def _int(v: Any) -> int | None:
         return None
 
 
+def post_key(channel: str, url: str) -> str:
+    """The same post's address under any host spelling: the channel plus the last path segment (an Instagram or Threads
+    shortcode, a Facebook post id), or the id a Facebook permalink carries in its query. Case is kept: shortcodes are case
+    sensitive. Empty when the address names nothing (a profile page, no address at all)."""
+    try:
+        parts = urlsplit(str(url or "").strip())
+    except ValueError:
+        return ""
+    query = parse_qs(parts.query)
+    for name in ("story_fbid", "fbid", "v", "id"):
+        if query.get(name):
+            return f"{channel}:{query[name][0]}"
+    segs = [s for s in parts.path.split("/") if s]
+    # a profile or page address (one word, or an @handle) names no post: it must never make two posts the same
+    if not segs or segs[-1].startswith("@") or (len(segs) == 1 and not segs[0].replace("_", "").isdigit()):
+        return ""
+    return f"{channel}:{segs[-1]}"
+
+
+def _words(text: str) -> str:
+    return "".join(c for c in str(text or "").lower() if c.isalnum())[:80]
+
+
+def _minutes(stamp: Any) -> float | None:
+    try:
+        return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp() / 60
+    except (TypeError, ValueError):
+        return None
+
+
+def buffer_copies(store: Any, start: str) -> tuple[set[str], list[tuple[str, str, float | None]]]:
+    """What Buffer already counted since `start`: its post keys and (channel, words, minute) of each, so a post Zernio lists as
+    an outside post that Buffer in fact sent is not counted twice."""
+    rows = db.fetch_all(lambda: store.table(db.POST_METRICS).select("channel,url,text_head,sent_at").eq("source", "buffer")
+                        .gte("sent_at", start).order("sent_at"))
+    keys = {k for k in (post_key(r.get("channel") or "", r.get("url") or "") for r in rows) if k}
+    sigs = [(str(r.get("channel") or ""), _words(r.get("text_head")), _minutes(r.get("sent_at"))) for r in rows]
+    return keys, [s for s in sigs if s[1]]
+
+
+def is_buffer_copy(row: dict[str, Any], keys: set[str], sigs: list[tuple[str, str, float | None]]) -> bool:
+    key = post_key(row["channel"], row.get("url") or "")
+    if key and key in keys:
+        return True
+    words, at = _words(row.get("text_head")), _minutes(row.get("sent_at"))
+    return bool(words) and at is not None and any(c == row["channel"] and w == words and m is not None and abs(m - at) <= 30
+                                                  for c, w, m in sigs)
+
+
+def is_outside(post: dict[str, Any]) -> bool:
+    """A post Zernio did not publish: it says so (`isExternal`) or carries no Zernio post id."""
+    return bool(post.get("isExternal")) or not post.get("latePostId")
+
+
 def zernio_rows(post: dict[str, Any], index: dict[str, str], now: datetime) -> list[dict[str, Any]]:
     """One Zernio analytics post → one row per platform it was published on. A platform that failed has no figures and no
     row. The row's id is the Zernio post id plus the platform, so a post sent to three platforms is three rows."""
@@ -132,18 +193,38 @@ def zernio_rows(post: dict[str, Any], index: dict[str, str], now: datetime) -> l
     return out
 
 
-def process_zernio(store: Any, settings: dict[str, Any], hub: Any, now: datetime) -> dict[str, int]:
-    """Read every post Zernio published in the window and upsert its figures, one row per platform."""
-    counts = {"read": 0, "written": 0, "linked": 0, "no_figures": 0}
+def process_zernio(store: Any, settings: dict[str, Any], hub: Any, now: datetime,
+                   hold_buffer_channels: bool = False) -> dict[str, int]:
+    """Read every post the Zernio logins can see in the window and upsert its figures, one row per platform. Posts published
+    outside Zernio are kept when they sit on an account Semasa holds (`hub.by_account`); one on any other account is left out
+    and counted, so Wan can see it and add the account. A post Buffer already counted is not counted again, and when the Buffer
+    pass failed this run (`hold_buffer_channels`) an outside Facebook, Instagram or Threads post waits for the next run: without
+    Buffer's rows it could not be told from a Buffer post, and the copy would stay in the table for good."""
+    counts = {"read": 0, "written": 0, "linked": 0, "no_figures": 0, "outside": 0, "buffer_copies": 0, "other_accounts": 0,
+              "held_back": 0}
     start = (now - timedelta(days=min(int(settings.get("days_back") or DEFAULTS["days_back"]), 360))).isoformat()
     index = post_index(store, ZERNIO_CHANNELS)
+    known = {str(a) for a in (getattr(hub, "by_account", None) or {})}
+    keys, sigs = buffer_copies(store, start)
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for post in hub.analytics(start, (now + timedelta(days=1)).isoformat()):
+        outside = is_outside(post)
         for row in zernio_rows(post, index, now):
             if row["external_id"] in seen:
                 continue
             seen.add(row["external_id"])
+            if outside:
+                if known and row["channel_id"] and row["channel_id"] not in known:
+                    counts["other_accounts"] += 1
+                    continue
+                if hold_buffer_channels and row["channel"] in CHANNELS:
+                    counts["held_back"] += 1
+                    continue
+                if is_buffer_copy(row, keys, sigs):
+                    counts["buffer_copies"] += 1
+                    continue
+                counts["outside"] += 1
             counts["read"] += 1
             counts["linked"] += 1 if row["post_id"] else 0
             counts["no_figures"] += 0 if row["metrics"] else 1
@@ -232,7 +313,7 @@ def run(store: Any, now: datetime | None = None, client: Any | None = None, hub:
     zcounts = None
     if hub is not None:
         try:
-            zcounts = process_zernio(store, settings, hub, now)
+            zcounts = process_zernio(store, settings, hub, now, hold_buffer_channels=failed is not None)
             counts = {k: counts[k] + int(zcounts.get(k) or 0) for k in counts}
         except senders.SendError as exc:
             db.log_event(store, "error", "metrics", "metrics.failed", f"Prestasi (Zernio): {exc.message}"[:300])
@@ -246,7 +327,7 @@ def run(store: Any, now: datetime | None = None, client: Any | None = None, hub:
         raise failed
     db.log_event(store, "info", "metrics", "metrics.read",
                  f"Prestasi: {counts['written']} channel-posts refreshed, {counts['linked']} linked to a Semasa post"
-                 + (f" ({zcounts['written']} from Zernio)" if zcounts else ""),
+                 + (f" ({zcounts['written']} from Zernio, {zcounts['outside']} posted outside Semasa)" if zcounts else ""),
                  detail={**counts, "zernio": zcounts})
     return counts
 

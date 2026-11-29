@@ -8,7 +8,7 @@ import { useLang } from "../lib/i18n";
 import { useTable } from "../lib/hooks";
 import { stampMYT } from "../lib/format";
 import { fmtDate } from "../lib/billing";
-import { CHANNELS, DAYS, WINDOWS, bestWindow, byChannel, cellLabel, daily, filterRows, heatmap, interactionsOf, mytSlot, overview, ranked, viewsOf } from "../lib/analytics";
+import { CHANNELS, DAYS, WINDOWS, bestWindow, byChannel, byOrigin, cellLabel, daily, filterRows, heatmap, interactionsOf, mytSlot, originOf, overview, ranked, viewsOf } from "../lib/analytics";
 import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import { Segmented } from "../components/ui/Field";
@@ -17,7 +17,9 @@ import { Segmented } from "../components/ui/Field";
    reach/views, average views a post, engagement, replies, the peak post, the best publishing window, a day × 3-hour heatmap
    of posting performance and a window inspector. Rows come from semasa_post_metrics (supabase/034_post_metrics.sql), which
    backend/semasa/metrics.py fills from Buffer once a day; lib/analytics.js does the arithmetic in Malaysia time. The page
-   writes nothing. TikTok and LinkedIn have figures for posts sent through Zernio (Wan, 11 Nov 2026). */
+   writes nothing. TikTok and LinkedIn have figures for posts sent through Zernio (Wan, 11 Nov 2026). Posts that did not go through
+   Semasa (Hermes posting by itself, a post typed in the app) are in the same rows and are filtered and compared by origin
+   (Wan, 29 Nov 2026: "include and analyze all post including post by hermes nous and not thru semasa"). */
 
 const today = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
 const CHANNEL_WORDS = { threads: "Threads", instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", linkedin: "LinkedIn" };
@@ -29,10 +31,13 @@ export default function PrestasiTab({ posts, go }) {
   const L = lang === "en" ? "en" : "bm";
   const metricsT = useTable(TABLES.postMetrics, { enabled: true, order: "sent_at", limit: 3000, realtime: false, everyMs: 300_000 });
   const [channel, setChannel] = useState("");
+  const [origin, setOrigin] = useState("");                      // "" = every post, "semasa", "outside"
   const [days, setDays] = useState(30);
   const [picked, setPicked] = useState(null);                       // the heatmap cell under inspection: {dow, win}
   const day = today();
-  const rows = useMemo(() => filterRows(metricsT.rows, { channel, days, today: day }), [metricsT.rows, channel, days, day]);
+  const rows = useMemo(() => filterRows(metricsT.rows, { channel, days, today: day, origin }), [metricsT.rows, channel, days, day, origin]);
+  // the comparison ignores the origin filter: it is the view that sets the two side by side
+  const origins = useMemo(() => byOrigin(filterRows(metricsT.rows, { channel, days, today: day })), [metricsT.rows, channel, days, day]);
   const o = useMemo(() => overview(rows), [rows]);
   const cells = useMemo(() => heatmap(rows), [rows]);
   const best = useMemo(() => bestWindow(cells, 1), [cells]);
@@ -44,6 +49,8 @@ export default function PrestasiTab({ posts, go }) {
   const missing = /semasa_post_metrics/.test(metricsT.error || "");
   const lastRead = metricsT.rows.reduce((m, r) => (r.fetched_at > m ? r.fetched_at : m), "");
   const dayWords = DAY_WORDS[L];
+  const ORIGIN_WORDS = { semasa: t("Melalui Semasa", "Through Semasa"), outside: t("Di luar Semasa", "Outside Semasa") };
+  const [viaSemasa, outside] = origins;
   const reachKnown = channel === "instagram";
   const nameOf = (r) => (r.post_id && postsById[r.post_id]?.hook) || r.text_head || "";
 
@@ -60,10 +67,12 @@ export default function PrestasiTab({ posts, go }) {
       <motion.div variants={fadeUp} initial="hidden" animate="show" className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl">{t("Prestasi", "Performance")}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">{t("Apa yang setiap post buat di saluran: tontonan, penglibatan, balasan, 3 post puncak dan tetingkap siaran terbaik, dalam waktu Malaysia. Angka dibaca dari Zernio dan Buffer sekali sehari.",
-            "What every post did on its channel: views, engagement, replies, the top 3 posts and the best publishing window, in Malaysia time. Figures are read from Zernio and Buffer once a day.")}</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted">{t("Apa yang setiap post buat di saluran: tontonan, penglibatan, balasan, 3 post puncak dan tetingkap siaran terbaik, dalam waktu Malaysia. Semua post dikira, termasuk yang Hermes atau Wan siarkan di luar Semasa. Angka dibaca dari Zernio dan Buffer sekali sehari.",
+            "What every post did on its channel: views, engagement, replies, the top 3 posts and the best publishing window, in Malaysia time. Every post counts, including the ones Hermes or you posted outside Semasa. Figures are read from Zernio and Buffer once a day.")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Segmented value={origin} onChange={(v) => { setOrigin(v); setPicked(null); }}
+            options={[["", t("Semua post", "All posts")], ["semasa", ORIGIN_WORDS.semasa], ["outside", ORIGIN_WORDS.outside]]} />
           <Segmented value={String(days)} onChange={(v) => { setDays(Number(v)); setPicked(null); }}
             options={[["7", t("7 hari", "7 days")], ["30", t("30 hari", "30 days")], ["90", t("90 hari", "90 days")]]} />
         </div>
@@ -139,6 +148,29 @@ export default function PrestasiTab({ posts, go }) {
           ) : <p className="mt-2 text-sm text-muted">{t("Tiada post dalam julat ini.", "No post in this range.")}</p>}
         </Card>
       </div>
+
+      <Card className="mb-6 p-4" data-origin-compare>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-medium">{t("Melalui Semasa lawan di luar Semasa", "Through Semasa against outside Semasa")}</h2>
+          <span className="text-[11px] text-muted">{t("{d} hari, {c}", "{d} days, {c}", { d: days, c: channel ? CHANNEL_WORDS[channel] : t("semua saluran", "all channels") })}</span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {origins.map((g) => (
+            <div key={g.origin} className="rounded-tile bg-surface-2/60 p-3">
+              <p className="text-sm font-medium">{ORIGIN_WORDS[g.origin]} <span className="text-[11px] font-normal text-muted">· {t("{n} post", "{n} posts", { n: g.posts })}</span></p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                <Stat label={t("Purata tontonan", "Avg views")} value={fmt(g.avgViews)} />
+                <Stat label={t("Penglibatan", "Engagement")} value={`${g.engagement}%`} />
+                <Stat label={t("Balasan", "Replies")} value={fmt(g.replies)} />
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-muted">{outside.posts && viaSemasa.posts && viaSemasa.avgViews
+          ? t("Purata tontonan post di luar Semasa ialah {x}× purata post melalui Semasa.", "A post outside Semasa averages {x}× the views of one through Semasa.", { x: (outside.avgViews / viaSemasa.avgViews).toFixed(1) })
+          : outside.posts ? t("Belum ada post melalui Semasa dalam julat ini untuk dibandingkan.", "No post through Semasa in this range to compare with.")
+            : t("Belum ada post di luar Semasa dibaca dalam julat ini. Ia muncul selepas larian Metrics harian yang berikutnya, untuk akaun yang Semasa pegang.", "No post outside Semasa has been read in this range yet. It appears after the next daily Metrics run, for the accounts Semasa holds.")}</p>
+      </Card>
 
       <div className="mb-6 grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
         <Card className="p-4 lg:col-span-2">
@@ -221,7 +253,8 @@ export default function PrestasiTab({ posts, go }) {
                 <tr key={r.id} className="border-t border-line/70 align-top">
                   <td className="max-w-md px-4 py-3">
                     <div className="line-clamp-2">{nameOf(r)}</div>
-                    <div className="mt-0.5 flex gap-2 text-xs">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
+                      {originOf(r) === "outside" && <span className="rounded-pill bg-gold/15 px-2 py-0.5 text-[10px] text-gold">{t("Di luar Semasa", "Outside Semasa")}</span>}
                       {r.url && <a className="text-accent underline" href={r.url} target="_blank" rel="noreferrer">{t("Buka", "Open")}</a>}
                       {r.post_id && go && <button type="button" className="text-accent underline" onClick={() => go("post", r.post_id)}>{t("Post", "Post")}</button>}
                     </div>
@@ -242,8 +275,8 @@ export default function PrestasiTab({ posts, go }) {
       </Card>
 
       <p className="mt-4 text-[11px] text-muted">
-        {t("Sumber: Zernio (kelima-lima platform, untuk post yang dihantar melaluinya) dan Buffer (post lama Facebook, Instagram, Threads). Bacaan terakhir: {at}.",
-          "Source: Zernio (all five platforms, for posts sent through it) and Buffer (older Facebook, Instagram and Threads posts). Last read: {at}.",
+        {t("Sumber: Zernio (kelima-lima platform, termasuk post yang disiarkan di luar Zernio pada akaun yang Semasa pegang) dan Buffer (Facebook, Instagram, Threads). Post tanpa rekod Semasa dikira \"di luar Semasa\". Bacaan terakhir: {at}.",
+          "Source: Zernio (all five platforms, including posts published outside Zernio on the accounts Semasa holds) and Buffer (Facebook, Instagram, Threads). A post no Semasa record names counts as \"outside Semasa\". Last read: {at}.",
           { at: lastRead ? stampMYT(lastRead) : t("Tiada", "None") })}
       </p>
     </main>

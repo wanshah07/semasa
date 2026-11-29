@@ -36,10 +36,19 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt
       - name: Generate scenes via API
+        id: api
         env:
           NEXABOT_API_KEY: ${{ secrets.NEXABOT_API_KEY }}
           NB_CATEGORY: ${{ inputs.category }}
         run: python -m semasa.nexabot_api_film "$RUNNER_TEMP/nexabot-film-api" --category "${NB_CATEGORY:-kisah-keluarga-halal}"
+      - name: Fallback — manual Playwright SOP (API key gone/expired)
+        id: manual
+        if: failure()
+        env:
+          NEXABOT_STORAGE_STATE_B64: ${{ secrets.NEXABOT_STORAGE_STATE_B64 }}
+        run: |
+          bash ../.github/scripts/ensure-chromium.sh
+          python -m semasa.nexabot_film "$RUNNER_TEMP/nexabot-film-api"
       - name: Keep clips and report
         if: always()
         uses: actions/upload-artifact@v4

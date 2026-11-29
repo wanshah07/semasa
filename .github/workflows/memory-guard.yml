@@ -32,12 +32,8 @@ jobs:
 
       - name: Prune old memories (cap growth)
         run: |
-          # Delete memories untouched for 180 days, then cap the table at 10,000 rows (newest kept).
-          sql="
-            delete from public.memories where updated_at < now() - interval '180 days';
-            delete from public.memories
-              where id not in (select id from public.memories order by updated_at desc limit 10000);
-          "
+          # One statement: drop memories untouched 180 days, then cap the table at 10,000 (newest kept).
+          sql="delete from public.memories where updated_at < now() - interval '180 days' or id not in (select id from public.memories order by updated_at desc limit 10000)"
           resp=$(jq -n --arg q "$sql" '{query: $q}' | curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @-)
           echo "prune: $resp"
-          echo "$resp" | grep -qi '"error"' && { echo "::warning::prune reported an error (see above)"; }
+          if echo "$resp" | grep -qi '"error"'; then echo "::warning::prune reported an error (see above)"; fi

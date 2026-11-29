@@ -15,6 +15,9 @@ Deno.serve(async (req) => {
   if (!body || typeof body.content !== "string" || !body.content.trim()) {
     return json({ ok: false, error: "content required" }, 400);
   }
+  if (body.content.length > 8000) {
+    return json({ ok: false, error: "content too long (max 8000 chars)" }, 400);
+  }
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,

@@ -38,7 +38,7 @@ CAT_SCENE_1 = (
     "sebuah rumah kampung. Putih, kucing putih gebu, dan Belang, anak kucing hitam putih, berjalan menghampirinya "
     "dengan ekor tegak. Cahaya matahari pagi yang lembut. Kamera statik, pergerakan semula jadi."
 )
-FAMILY_SHEET_START = "Photorealistic character sheet, three real people standing together, full body, facing the camera, "
+FAMILY_SHEET_START = "Photorealistic character sheet, three real people standing CLOSE together, full body, facing the camera, "
 FAMILY_SCENE_1_END = "Hana berkata eh logo halal ni ada tarikh luput ke, ingatkan kekal je. Tiada dialog lain. Kamera statik."
 SUBTITLES = [
     ("Hana", "Eh, logo halal kat paket ni warna hijau. Bukan sepatutnya hitam ke?"),

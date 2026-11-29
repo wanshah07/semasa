@@ -1,5 +1,5 @@
 /* Prestasi (pages/PrestasiTab.jsx): the figures Threads' own analytics screen shows, computed from semasa_post_metrics rows
-   (supabase/034_post_metrics.sql, written by backend/semasa/metrics.py from Buffer). Plain functions with no imports so
+   (supabase/034_post_metrics.sql, written by backend/semasa/metrics.py from Buffer and Zernio). Plain functions with no imports so
    web/analytics.test.mjs runs them under Node. Every clock is Malaysia's (UTC+8), never the browser's.
 
    Words, as the screen Wan attached uses them:
@@ -14,6 +14,12 @@ export const WINDOWS = ["00-03", "03-06", "06-09", "09-12", "12-15", "15-18", "1
 export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 // TikTok and LinkedIn have figures since Zernio became the publisher (backend/semasa/metrics.py reads its analytics)
 export const CHANNELS = ["threads", "instagram", "facebook", "tiktok", "linkedin"];
+
+/* Where a post came from (Wan, 29 Nov 2026: "include and analyze all post including post by hermes nous and not thru semasa").
+   A row a Semasa post names (`post_id`) went through Semasa. Every other row is outside: Hermes posting by itself, or a post
+   typed in the app. The worker reads both, so the page compares them instead of hiding one. */
+export const ORIGINS = ["semasa", "outside"];
+export const originOf = (r) => (r && r.post_id ? "semasa" : "outside");
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
 
@@ -37,10 +43,11 @@ export const engagementOf = (rows) => {
 
 /** The rows inside the filter: channel ("" = all) and the last `days` Malaysian days ending `today` (ISO). Rows with no
     sent stamp are left out: a post with no time cannot sit in a window. */
-export function filterRows(rows, { channel = "", days = 30, today } = {}) {
+export function filterRows(rows, { channel = "", days = 30, today, origin = "" } = {}) {
   const from = today ? addDays(today, -(days - 1)) : null;
   return (rows || []).filter((r) => {
     if (channel && r.channel !== channel) return false;
+    if (origin && originOf(r) !== origin) return false;
     const s = mytSlot(r.sent_at);
     if (!s) return false;
     return !from || s.date >= from;
@@ -106,6 +113,11 @@ export function daily(rows, today, days = 30) {
 /** Per channel: posts, views, average views, engagement, replies. */
 export function byChannel(rows) {
   return CHANNELS.map((ch) => ({ channel: ch, ...overview(rows.filter((r) => r.channel === ch)) }));
+}
+
+/** Through Semasa against outside it: posts, views, average views, engagement, replies for each. */
+export function byOrigin(rows) {
+  return ORIGINS.map((o) => ({ origin: o, ...overview(rows.filter((r) => originOf(r) === o)) }));
 }
 
 /** The posts, most viewed first, for the table. */

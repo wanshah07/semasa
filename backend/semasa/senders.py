@@ -473,13 +473,17 @@ class Zernio:
         return self._call("GET", "/accounts").get("accounts") or []
 
     def analytics(self, from_date: str, to_date: str, pages: int = 20) -> list[dict[str, Any]]:
-        """Every post this login published through Zernio in [from_date, to_date] with its figures (GET /v1/analytics).
-        `source=late` asks for posts sent through Zernio only, so a post Buffer sent is never counted twice. A login that
-        answers nothing that way is asked once more with no source filter and only its own posts are kept (those carrying
-        a Zernio post id): Facebook and LinkedIn came back empty under the filter on 11 Nov 2026 while their posts were
-        live. `last_analytics` keeps what the login said (how many posts, whether it has analytics access) for the log.
-        Zernio allows a few analytics reads a second, so the pages are paced."""
-        self.last_analytics = {"posts": 0, "access": None, "fallback": False, "platforms": {}}
+        """Every post this login can see in [from_date, to_date] with its figures (GET /v1/analytics): the posts Zernio
+        published AND the posts published outside it (`isExternal`: Hermes posting by itself, a post typed in the app).
+        Wan, 29 Nov 2026: "can include and analyze all post including post by hermes nous and not thru semasa". Until then
+        this kept only `source=late`, Zernio's own, so every post that did not pass through Semasa was invisible.
+        Two reads, unioned by post id: `source=late` (the posts Zernio itself sent, as before) and one with no source filter
+        (everything, including the outside posts). The first stays because Facebook and LinkedIn once came back empty under
+        the filter while their posts were live, and the other way round must not lose a post either. A post Buffer sent also
+        comes back here as an outside post; metrics.py drops that copy by its address, so it is counted once.
+        `last_analytics` keeps what the login said (posts, how many were outside, whether it has analytics access) for the
+        log. Zernio allows a few analytics reads a second, so the pages are paced."""
+        self.last_analytics = {"posts": 0, "external": 0, "access": None, "platforms": {}}
 
         def read(source: str | None) -> list[dict[str, Any]]:
             out: list[dict[str, Any]] = []
@@ -499,12 +503,21 @@ class Zernio:
                 self.sleep(0.5)
             return out
 
-        rows = read("late")
-        if not rows:
-            self.sleep(0.5)
-            rows = [r for r in read(None) if r.get("latePostId") and not r.get("isExternal")]
-            self.last_analytics["fallback"] = True
+        rows: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        own = read("late")
+        self.sleep(0.5)
+        everything = read(None)
+        for batch in (own, everything):
+            for r in batch:
+                key = str(r.get("latePostId") or r.get("postId") or r.get("_id") or "")
+                if key and key in seen:
+                    continue
+                if key:
+                    seen.add(key)
+                rows.append(r)
         self.last_analytics["posts"] = len(rows)
+        self.last_analytics["external"] = sum(1 for r in rows if r.get("isExternal") or not r.get("latePostId"))
         for r in rows:
             for e in r.get("platformAnalytics") or [{"platform": r.get("platform")}]:
                 name = str((e or {}).get("platform") or "?")

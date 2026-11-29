@@ -30,6 +30,14 @@ jobs:
           echo "health: $resp"
           echo "$resp" | grep -q '"rows"' || { echo "::error::memories table unreadable"; exit 1; }
 
+      - name: Dedup redundant memories (same content + topic)
+        run: |
+          # Delete the OLDER of each exact-duplicate pair (same content and topic), keeping the newest.
+          sql="delete from public.memories a using public.memories b where a.content = b.content and a.topic is not distinct from b.topic and a.updated_at < b.updated_at"
+          resp=$(jq -n --arg q "$sql" '{query: $q}' | curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @-)
+          echo "dedup: $resp"
+          if echo "$resp" | grep -qi '"error"'; then echo "::warning::dedup reported an error (see above)"; fi
+
       - name: Prune old memories (cap growth)
         run: |
           # One statement: drop memories untouched 180 days, then cap the table at 10,000 (newest kept).

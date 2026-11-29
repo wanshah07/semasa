@@ -83,10 +83,11 @@ jobs:
             [ -f "$dir/index.ts" ] || continue
             found=1
             echo "::group::deploy $name"
-            # Telegram's webhook, the database clock and the video import carry no Supabase login: a secret is each one's gate
-            # (semasa-telegram/index.ts, semasa-pulse/index.ts, semasa-import-video/index.ts; the pulse still checks an uploader's
+            # Telegram's webhook, the database clock, the video import and the shared AI memory (remember/recall) carry no
+            # Supabase login: a secret is each one's gate (semasa-telegram/index.ts, semasa-pulse/index.ts,
+            # semasa-import-video/index.ts, remember/index.ts, recall/index.ts; the pulse still checks an uploader's
             # JWT itself when one is sent)
-            case "$name" in semasa-telegram|semasa-pulse|semasa-import-video) extra="--no-verify-jwt" ;; *) extra="" ;; esac
+            case "$name" in semasa-telegram|semasa-pulse|semasa-import-video|remember|recall) extra="--no-verify-jwt" ;; *) extra="" ;; esac
             supabase functions deploy "$name" --project-ref "$PROJECT_REF" --use-api --yes $extra
             echo "::endgroup::"
           done

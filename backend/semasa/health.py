@@ -143,13 +143,23 @@ def retry_transient_ideas(store: Any, now: datetime) -> list[str]:
 
 WORKFLOW_FAILED = ("failure", "timed_out", "startup_failure")
 WORKFLOW_PAGES = 3                    # per status, 100 runs a page: far more failures than a day ever has
+DEFAULT_BRANCH = "main"               # what is live; a pull request's own CI is the pull request's business, not production's
+# Runs that test the code as it stands (a push, the schedule): a newer green run of the same workflow on main means it is fixed.
+# A dispatched run (a film handed over, a picture asked for) is about its own input, so a later green run of a different input
+# proves nothing about it and its failure is still reported for the day.
+RECOVERS = ("push", "schedule")
 
 
 def check_workflows(now: datetime, session: Any = None) -> list[dict[str, str]]:
-    """Workflow runs of this repository that failed in the last LOOKBACK_HOURS (GitHub's own API, the run's GITHUB_TOKEN).
+    """Workflow runs on main that failed in the last LOOKBACK_HOURS and are still failing (GitHub's API, the run's GITHUB_TOKEN).
 
     Asked for the failed runs only (`status` = each failed conclusion), page by page: the newest 100 runs of every kind covered
-    about 3.5 hours of this repository's day, not the 24 hours this claims."""
+    about 3.5 hours of this repository's day, not the 24 hours this claims.
+
+    Wan, 30 Nov 2026 ("CI: 20 run(s) failed in 24 h ... HELP FIX IT"): CI had been green on main for six hours, and the report
+    still said 20 failures, because every failure of the day counted until it aged out, and half of them were pull requests'
+    own CI. Now only main is read, and a push or scheduled failure followed by a newer green run of the same workflow is
+    recovered (see RECOVERS); a lookup that cannot be read keeps the failure, never hides it."""
     repo, token = os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_TOKEN", "")
     if not repo or not token:
         return []
@@ -160,7 +170,8 @@ def check_workflows(now: datetime, session: Any = None) -> list[dict[str, str]]:
         for status in WORKFLOW_FAILED:
             for page in range(1, WORKFLOW_PAGES + 1):
                 r = s.get(f"https://api.github.com/repos/{repo}/actions/runs",
-                          params={"created": f">={since}", "status": status, "per_page": 100, "page": page},
+                          params={"created": f">={since}", "status": status, "branch": DEFAULT_BRANCH, "per_page": 100,
+                                  "page": page},
                           headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}, timeout=30)
                 got = ((r.json() or {}).get("workflow_runs") or []) if r.status_code == 200 else []
                 for run in got:
@@ -169,12 +180,29 @@ def check_workflows(now: datetime, session: Any = None) -> list[dict[str, str]]:
                     break
     except Exception as exc:  # noqa: BLE001
         return [problem("GitHub", f"the workflow runs could not be read ({type(exc).__name__})")]
+    failed = [r for r in runs.values() if r.get("conclusion") in WORKFLOW_FAILED and str(r.get("created_at") or since) >= since]
+    green = {wid: _last_green(s, repo, token, wid) for wid in {str(r.get("workflow_id")) for r in failed
+                                                               if r.get("event") in RECOVERS and r.get("workflow_id")}}
     bad: dict[str, list[str]] = {}
-    for run in runs.values():
-        if run.get("conclusion") in WORKFLOW_FAILED and str(run.get("created_at") or since) >= since:
-            bad.setdefault(str(run.get("name") or "?"), []).append(str(run.get("html_url") or ""))
+    for run in sorted(failed, key=lambda r: str(r.get("created_at") or ""), reverse=True):
+        after = green.get(str(run.get("workflow_id")))
+        if run.get("event") in RECOVERS and after and after > str(run.get("created_at") or ""):
+            continue                                   # fixed: a newer run of the same workflow on main went green
+        bad.setdefault(str(run.get("name") or "?"), []).append(str(run.get("html_url") or ""))
     return [problem("GitHub", f"{name}: {len(urls)} run(s) failed in 24 h. Latest: {urls[0]}",
                     "Open the run's log; a code fix is needed if it fails again.") for name, urls in sorted(bad.items())]
+
+
+def _last_green(s: Any, repo: str, token: str, workflow_id: str) -> str:
+    """When this workflow last succeeded on main (its created_at), or "" when that cannot be read."""
+    try:
+        r = s.get(f"https://api.github.com/repos/{repo}/actions/workflows/{workflow_id}/runs",
+                  params={"branch": DEFAULT_BRANCH, "status": "success", "per_page": 1},
+                  headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}, timeout=30)
+        got = ((r.json() or {}).get("workflow_runs") or []) if r.status_code == 200 else []
+    except Exception:  # noqa: BLE001 - not knowing is never "fixed"
+        return ""
+    return str(got[0].get("created_at") or "") if got else ""
 
 
 def check_gateways(store: Any) -> list[dict[str, str]]:

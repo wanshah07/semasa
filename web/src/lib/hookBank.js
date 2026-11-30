@@ -13,7 +13,7 @@ export const BUILTIN_FAMILIES = {
     "Ni apa sebenarnya jadi bila kau ___",
     "Aku harap ada orang bagitau aku ___ sebelum aku mula ___"],
   transform: ["Enam bulan lepas aku tak boleh ___. Hari ni aku ___",
-    "Aku dulu fikir ___ mustahil, sampai lah ___",
+    "Aku dulu fikir ___ mustahil, sampailah ___",
     "Hari aku berhenti buat ___, semua berubah",
     "Dulu ___ vs sekarang ___: ni apa yang berubah",
     "Aku dari ___ ke ___ sebab buat satu benda je"],
@@ -26,12 +26,12 @@ export const BUILTIN_FAMILIES = {
     "Berhenti buat ___ kalau kau nak ___",
     "___ dah mati. Ni apa yang sebenarnya berkesan sekarang",
     "Sebab sebenar kenapa kau masih tak ___ lagi",
-    "Berani aku cakap: ___ tak penting mana pun berbanding ___"],
+    "Hot take: ___ tak penting mana pun compared to ___"],
   relatable: ["POV: kau ___ tapi ___",
     "Perasaan tu bila kau dah ___ tapi masih ___",
     "Aku: esok lah aku ___. Lepas tu aku: ___",
     "Cuba nak ___ sambil ___ memang macam ni",
-    "Orang lain: ___. Aku: masih pikir ___"],
+    "Orang lain: ___. Aku: masih figuring out ___"],
 };
 
 export const FAMILY_WORDS = {

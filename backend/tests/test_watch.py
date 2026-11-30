@@ -387,6 +387,23 @@ def test_the_store_stays_compact():
     assert left["hidden_new"]["summary"] == "s" and left["pap_ok"]["raw"] == {"abstract": "a"}
 
 
+def test_a_fatwa_is_kept_a_year_and_a_notice_is_not():
+    """A fatwa is guidance, not news (Wan, 30 Nov 2026: 360 days). A notice with no domain at all still goes after KEEP: the
+    database does not count NULL as "not a fatwa", so it has its own delete."""
+    now = datetime(2026, 11, 30, 12, tzinfo=UTC)
+    ago = lambda d: (now - timedelta(days=d)).isoformat()  # noqa: E731
+    base = {"pasted": False, "dismissed": False, "relevant": True, "summary": "s", "why": "w", "raw": {}, "section": "regulatory"}
+    rows = [{**base, "id": "fatwa_100", "domain": "fatwa", "created_at": ago(100)},
+            {**base, "id": "fatwa_359", "domain": "fatwa", "created_at": ago(359)},
+            {**base, "id": "fatwa_361", "domain": "fatwa", "created_at": ago(361)},
+            {**base, "id": "makanan_100", "domain": "makanan", "created_at": ago(100)},
+            {**base, "id": "nodomain_100", "domain": None, "created_at": ago(100)},
+            {**base, "id": "makanan_10", "domain": "makanan", "created_at": ago(10)}]
+    store = FakeStore(semasa_watch=rows)
+    watch.compact(store, now)
+    assert {r["id"] for r in store.tables["semasa_watch"]} == {"fatwa_100", "fatwa_359", "makanan_10"}
+
+
 def test_a_stored_row_is_small():
     r = watch.to_row({"section": "publication", "title": "T", "url": "https://p/1", "source": "PubMed · X",
                       "snippet": "a" * 5000, "published_at": date(2026, 9, 1),
@@ -529,7 +546,8 @@ def test_collect_lists_only_a_fatwa_inside_the_sweep_window(monkeypatch):
     today = date(2026, 11, 26)
     rows, report = watch.collect(today=today)
     fatwa = [r for r in rows if r["domain"] == "fatwa"]
-    assert fatwa and all(today - r["published_at"] <= watch.MAX_AGE for r in fatwa)
+    assert fatwa and all(today - r["published_at"] <= watch.FATWA_AGE for r in fatwa)      # 360 days (Wan, 30 Nov 2026)
+    assert any(today - r["published_at"] > watch.MAX_AGE for r in fatwa), "a fatwa older than a news notice is still read"
     assert {r["source"] for r in fatwa} <= set(MUFTI) and all(r["section"] == "regulatory" for r in fatwa)
     assert all(next(x for x in report if x["name"] == m)["ok"] for m in MUFTI)
 

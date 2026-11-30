@@ -225,7 +225,7 @@ for (const k of ["log", "error", "warn", "info"]) console[k] = { log: realLog, e
 
 // ---- the deploy and the SQL
 const wf = readFileSync(new URL("../.github/workflows/functions.yml", here), "utf8");
-assert.match(wf, /semasa-telegram\|semasa-pulse\|semasa-import-video\) extra="--no-verify-jwt"/, "deployed --no-verify-jwt: the caller has no Supabase login");
+assert.match(wf, /semasa-telegram\|semasa-pulse\|semasa-import-video(\|remember\|recall)?\) extra="--no-verify-jwt"/, "deployed --no-verify-jwt: the caller has no Supabase login");
 assert.match(wf, /Three exceptions/);
 const sql = readFileSync(new URL("../supabase/087_video_import.sql", here), "utf8");
 assert.match(sql, /token_hash\s+text not null unique/); assert.match(sql, /encode\(extensions\.digest\(v_token, 'sha256'\), 'hex'\)/);

@@ -244,6 +244,90 @@ def test_failed_workflows_are_asked_for_by_status_and_paged_past_the_newest_hund
     assert got[0]["what"].startswith("Publish: 107 run(s) failed in 24 h")
 
 
+class _GH:
+    """GitHub as the check reads it: failed runs on main from /actions/runs, a workflow's last green run from its own list."""
+
+    def __init__(self, failed, green=None, green_status=200):
+        self.failed, self.green, self.green_status, self.asked = failed, green or {}, green_status, []
+
+    def get(self, url, **kw):
+        p = kw["params"]
+        self.asked.append((url.split("/actions/")[1], dict(p)))
+        runs = []
+        if "/workflows/" in url:
+            wid = url.split("/workflows/")[1].split("/")[0]
+            runs = [{"created_at": self.green[wid]}] if wid in self.green else []
+            status = self.green_status
+        else:
+            runs = [r for r in self.failed if r["conclusion"] == p["status"]] if p.get("page") == 1 else []
+            status = 200
+
+        class R:
+            status_code = status
+
+            def json(self):
+                if status != 200:
+                    raise ValueError("not json")
+                return {"workflow_runs": runs}
+        return R()
+
+
+def _run(i, name, event, at, wid="1"):
+    return {"id": i, "name": name, "event": event, "workflow_id": wid, "conclusion": "failure", "created_at": at,
+            "html_url": f"https://github.com/x/runs/{i}"}
+
+
+def test_ci_failures_a_newer_green_run_on_main_fixed_are_not_a_problem(monkeypatch):
+    """30 Nov 2026: CI green on main for six hours, and the report still said "CI: 20 run(s) failed in 24 h"."""
+    monkeypatch.setenv("GITHUB_REPOSITORY", "wanshah07/semasa")
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    gh = _GH([_run(1, "CI", "push", "2026-11-07T01:00:00Z"), _run(2, "CI", "push", "2026-11-07T02:00:00Z")],
+             green={"1": "2026-11-07T03:35:00Z"})
+    assert health.check_workflows(NOW, gh) == []
+    assert all(p.get("branch") == "main" for _, p in gh.asked), "only main is production"
+
+
+def test_a_failure_newer_than_the_last_green_run_is_still_a_problem(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "wanshah07/semasa")
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    gh = _GH([_run(1, "CI", "push", "2026-11-07T01:00:00Z"), _run(2, "CI", "push", "2026-11-07T05:00:00Z")],
+             green={"1": "2026-11-07T03:35:00Z"})
+    got = health.check_workflows(NOW, gh)
+    assert len(got) == 1 and got[0]["what"] == "CI: 1 run(s) failed in 24 h. Latest: https://github.com/x/runs/2"
+
+
+def test_a_dispatched_failure_is_reported_even_after_a_green_run_of_another_input(monkeypatch):
+    """A film handed over that failed is that film's failure: the next film going out proves nothing about it."""
+    monkeypatch.setenv("GITHUB_REPOSITORY", "wanshah07/semasa")
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    gh = _GH([_run(7, "Zernio publish", "workflow_dispatch", "2026-11-07T01:00:00Z", wid="9")],
+             green={"9": "2026-11-07T02:00:00Z"})
+    got = health.check_workflows(NOW, gh)
+    assert [p["what"][:25] for p in got] == ["Zernio publish: 1 run(s) "]
+    assert not any("/workflows/" in u for u, _ in gh.asked), "no green lookup for a dispatched run"
+
+
+def test_a_green_run_that_cannot_be_read_keeps_the_failure(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "wanshah07/semasa")
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    gh = _GH([_run(3, "Metrics", "schedule", "2026-11-07T01:00:00Z", wid="5")], green={"5": "2026-11-07T02:00:00Z"},
+             green_status=500)
+    assert [p["what"][:18] for p in health.check_workflows(NOW, gh)] == ["Metrics: 1 run(s) "]
+
+
+def test_a_green_lookup_that_raises_keeps_the_failure(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "wanshah07/semasa")
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+
+    class Down(_GH):
+        def get(self, url, **kw):
+            if "/workflows/" in url:
+                raise ConnectionError("GitHub is not answering")
+            return super().get(url, **kw)
+    gh = Down([_run(4, "CI", "push", "2026-11-07T01:00:00Z")], green={"1": "2026-11-07T02:00:00Z"})
+    assert [p["what"][:13] for p in health.check_workflows(NOW, gh)] == ["CI: 1 run(s) "]
+
+
 def test_hermes_transport_does_not_need_a_semasa_webhook():
     bot = {"transport": "hermes", "webhook": "", "last_error": ""}
     st = store(**{db.SETTINGS: [{"key": "telegram_bot", "value": bot}], "semasa_telegram_inbox": []})

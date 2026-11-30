@@ -644,3 +644,47 @@ def test_the_fatwa_words_did_not_make_a_real_duplicate_slip_through():
     same_fatwa = autofill.story_profile("Hukum Solat Jumaat Pada Hari Raya",
                                         "Kenyataan Mufti Perlis tentang solat Jumaat pada hari raya.")
     assert autofill.same_story_profile(same_fatwa, autofill.story_profile(*FATWA_WAITING[3])), "the same fatwa twice is still one"
+
+
+# --- a fatwa stays a candidate a year; the halal and cosmetic-science experts feed their domains (Wan, 30 Nov 2026) -----------
+EXPERT_TOPICS = {1: "kuliah teknologi makanan baharu", 2: "serum retinol malam", 3: "model bahasa besar",
+                 4: "podcast pendidikan halal", 5: "audit logistik halal", 6: "ceramah sains kulit"}
+
+
+def _x(i, category, **kw):
+    # a distinct topic each: titles that share three words are one story, and the dedupe would hide what the test is about
+    return {"id": f"x{i}", "section": "expert", "source": "Threads · @a", "title": EXPERT_TOPICS[i].capitalize(),
+            "url": f"https://www.threads.com/@a/post/{i}", "summary": "s", "domain": None, "relevant": True, "dismissed": False,
+            "created_at": "2026-09-23T00:00:00+00:00", "raw": {"category": category, **kw}}
+
+
+def test_a_fatwa_is_a_candidate_for_a_year_and_other_notices_for_three_weeks():
+    old = "2026-06-24T00:00:00+00:00"            # 92 days before NOW
+    fatwa = {**_w(1, "fatwa"), "created_at": old, "title": "Hukum satu"}
+    notice = {**_w(2, "makanan"), "created_at": old, "title": "Notis dua yang lama"}
+    too_old = {**_w(3, "fatwa"), "created_at": "2025-09-01T00:00:00+00:00", "title": "Hukum tiga yang terlalu lama"}
+    got = autofill.candidates(_store([fatwa, notice, too_old]), NOW)
+    assert [c["id"] for c in got] == ["w1"]
+
+
+def test_the_halal_and_cosmetic_science_experts_feed_their_domains_and_the_rest_do_not():
+    rows = [_x(1, "halal"), _x(2, "cosmetic_science"), _x(3, "ai"), _x(4, "halal", off_niche=True),
+            {**_x(5, "halal"), "dismissed": True}, {**_x(6, "halal"), "created_at": "2026-08-01T00:00:00+00:00"}]
+    got = {c["id"]: c["domain"] for c in autofill.candidates(_store(rows), NOW, unofficial=True)}
+    assert got == {"x1": "halal_my", "x2": "kosmetik"}
+    assert autofill.candidates(_store(rows), NOW, unofficial=False) == [], "off with the unofficial switch"
+
+
+def test_an_expert_post_ranks_after_every_official_item_and_is_written_as_unofficial():
+    both = autofill.candidates(_store([_x(1, "halal"), _w(2, "halal_my")]), NOW, unofficial=True)
+    pool = autofill.rank_candidates(both, NOW)
+    assert [p["id"] for p in pool] == ["w2", "x1"]
+    store = _store([_x(1, "halal")])
+    only = ["halal_my"]
+    pool = autofill.candidates(store, NOW, unofficial=True)
+    item = autofill.pick(pool, "regulab", ["halal_my", "kosmetik"], "2026-09-27", None, only)
+    assert item["id"] == "x1"
+    autofill.write_idea(store, BRAND, "regulab", item, "2026-09-27", "08:00", ["halal_my", "kosmetik"])
+    [idea] = store.tables["semasa_ideas"]
+    assert idea["domain"] == "halal_my" and idea["brief"]["unofficial"] is True
+    assert idea["brief"]["source_priority"] == "current" and idea["brief"]["relate_regulatory"] is True

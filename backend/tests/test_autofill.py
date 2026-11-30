@@ -598,3 +598,49 @@ def test_linkedin_is_asked_to_tell_the_true_story_in_the_format_it_has_and_ws_re
     assert "numbered facts" in li and "the hashtags" in li                      # the format is named as unchanged
     rg = ideas.build_request({"stream": "regulab", "source_title": "t", "brief": {"story_mode": True}}, {"ok": False}, {})[1]
     assert "tell it as a story" not in rg and "STORY MODE" in rg
+
+
+# --- fatwas are not the same story because they open alike (30 Nov 2026) ------------------------------------------------------
+FATWA_USED = [
+    ("Bone china daripada abu tulang haiwan: boleh guna atau tidak?",
+     "Muzakarah Jawatankuasa Fatwa MKI Kali Ke-99 pada 4-6 Mei 2012 memutuskan berdasarkan mazhab Shafie, sifat kenajisan babi "
+     "masih kekal dalam produk bone china."),
+    ("Hukum Seorang Muslim Terlibat Dalam Proses Pengubahan Bahan Haram Atau Najis",
+     "Ini ialah kenyataan Mufti Perlis tentang hukum seorang Muslim terlibat dalam proses pengubahan bahan haram atau najis. "
+     "Tiada butiran lain diberikan dalam petikan."),
+]
+FATWA_WAITING = [
+    ("Suntikan Botox untuk kecantikan: apa hukumnya di Malaysia?",
+     "Muzakarah Jawatankuasa Fatwa MKI Kali Ke-74 pada 25-27 Julai 2006 memutuskan supaya negeri-negeri mewartakan fatwa "
+     "pengharaman suntikan Botulinum Toxin Type A bagi indikasi kosmetik."),
+    ("Alkohol dalam minuman ringan: adakah semuanya haram kerana ada alkohol?",
+     "Menurut keputusan Muzakarah Khas Jawatankuasa Fatwa MKI pada 14-16 Julai 2011, minuman ringan yang diproses bukan dengan "
+     "tujuan menghasilkan arak dan mengandungi alkohol adalah harus secara berkadar."),
+    ("Hukum Penggunaan Istilah Dan Perkataan Yang Berasal Daripada Islam",
+     "Ini ialah kenyataan Mufti Perlis tentang hukum menggunakan istilah dan perkataan yang berasal daripada Islam. "
+     "Tiada butiran lain diberikan dalam petikan."),
+    ("Hukum Solat Jumaat Pada Hari Raya",
+     "Ini ialah kenyataan Mufti Perlis tentang hukum solat Jumaat pada hari raya. Tiada butiran lain diberikan dalam petikan."),
+]
+
+
+def test_a_fatwa_is_not_the_same_story_as_another_because_both_open_with_the_issuer():
+    """Four of seven fatwas waiting were dropped as "already written" (and ws.regulab, limited to fatwa, wrote nothing for four
+    days) because Mufti, Muzakarah, Jawatankuasa Fatwa MKI and "Kali" counted as names, and four filler words made one story."""
+    used = [autofill.story_profile(t, s) for t, s in FATWA_USED]
+    for title, summary in FATWA_WAITING:
+        prof = autofill.story_profile(title, summary)
+        assert not any(autofill.same_story_profile(prof, u) for u in used), title
+    rows = [{"title": t, "summary": s, "url": f"https://x/{i}"} for i, (t, s) in enumerate(FATWA_WAITING)]
+    assert len(autofill.one_per_story(rows, set(), used)) == 4, "all four go on to be picked"
+
+
+def test_the_fatwa_words_did_not_make_a_real_duplicate_slip_through():
+    one = autofill.story_profile("JAKIM tarik balik sijil halal Syarikat Maju Jaya Sdn Bhd",
+                                 "JAKIM menarik balik sijil halal Maju Jaya Sdn Bhd selepas pemeriksaan di Johor.")
+    two = autofill.story_profile("Sijil halal Maju Jaya Sdn Bhd ditarik balik",
+                                 "Maju Jaya Sdn Bhd hilang sijil halal selepas pemeriksaan JAKIM di Johor.")
+    assert autofill.same_story_profile(one, two)
+    same_fatwa = autofill.story_profile("Hukum Solat Jumaat Pada Hari Raya",
+                                        "Kenyataan Mufti Perlis tentang solat Jumaat pada hari raya.")
+    assert autofill.same_story_profile(same_fatwa, autofill.story_profile(*FATWA_WAITING[3])), "the same fatwa twice is still one"

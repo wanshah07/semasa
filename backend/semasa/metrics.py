@@ -16,16 +16,9 @@ LinkedIn gives nothing through Composio: that connection holds w_member_social o
 
 Posts that did not go through Semasa count too (Wan, 29 Nov 2026: "can include and analyze all post including post by hermes
 nous and not thru semasa"). A Buffer post is read whether or not a Semasa post names it (`post_id` stays null), and the Zernio
-pass now keeps the posts published outside Zernio (`isExternal`: Hermes posting by itself, a post typed in the app) for the
-accounts Semasa holds. A row with no `post_id` is an outside post; the page labels and compares them. An outside post that
-Buffer also sent is one post: the Zernio copy is dropped by its address (or, failing that, its words and minute).
-
-Zernio is the publisher since 10 Nov 2026, so a post it sent is not in Buffer at all. The second pass reads Zernio's own
-analytics (senders.Zernio.analytics, GET /v1/analytics, posts sent through Zernio only) for all five platforms, TikTok and
-LinkedIn included (Wan, 11 Nov 2026: "linkedn no analysis, add for tiktok"). Zernio reads a personal LinkedIn profile's
-figures only for posts it published itself, which is exactly those. Rows are written with source 'zernio'
-(supabase/077_post_metrics_zernio.sql allows the value); until that file is run the pass says so in the log and writes
-nothing, and the Buffer pass is unaffected.
+pass keeps the posts published outside Zernio for the accounts Semasa holds. A row with no `post_id` is an outside post; the
+page labels and compares them. Buffer and Zernio both list a post that Zernio published, so `reconcile` merges the pair (30 Nov
+2026: 154 of 246 unlinked Buffer rows were copies of Semasa posts, which had also been counted twice before this).
 """
 
 from __future__ import annotations
@@ -129,28 +122,48 @@ def _minutes(stamp: Any) -> float | None:
         return None
 
 
-def buffer_copies(store: Any, start: str) -> tuple[set[str], list[tuple[str, str, float | None]]]:
-    """What Buffer already counted since `start`: its post keys and (channel, words, minute) of each, so a post Zernio lists as
-    an outside post that Buffer in fact sent is not counted twice."""
-    rows = db.fetch_all(lambda: store.table(db.POST_METRICS).select("channel,url,text_head,sent_at").eq("source", "buffer")
+def reconcile(store: Any, start: str) -> dict[str, int]:
+    """One row per post. Buffer's channel listing and Zernio's analytics both list a post that Zernio published (Buffer shows
+    the page's own posts; Zernio lists the posts of a connected account), so the same post sat in the table twice, and the copy
+    with no Semasa link read as a post from outside Semasa. Two rows of different sources are the same post when their
+    addresses end in the same post id (hosts and page ids differ between the two) or, failing that, their first 80 letters match
+    within 30 minutes on one channel. Of a pair the row a Semasa post names is kept; with no difference Zernio's is. Two rows
+    naming different Semasa posts are never merged. The passes write both rows again next run, and this removes the copy again,
+    so no row is ever settled for good. Returns how many were merged and how many rows are posts outside Semasa."""
+    rows = db.fetch_all(lambda: store.table(db.POST_METRICS).select("id,source,channel,post_id,url,text_head,sent_at")
                         .gte("sent_at", start).order("sent_at"))
-    keys = {k for k in (post_key(r.get("channel") or "", r.get("url") or "") for r in rows) if k}
-    sigs = [(str(r.get("channel") or ""), _words(r.get("text_head")), _minutes(r.get("sent_at"))) for r in rows]
-    return keys, [s for s in sigs if s[1]]
-
-
-def is_buffer_copy(row: dict[str, Any], keys: set[str], sigs: list[tuple[str, str, float | None]]) -> bool:
-    key = post_key(row["channel"], row.get("url") or "")
-    if key and key in keys:
-        return True
-    words, at = _words(row.get("text_head")), _minutes(row.get("sent_at"))
-    return bool(words) and at is not None and any(c == row["channel"] and w == words and m is not None and abs(m - at) <= 30
-                                                  for c, w, m in sigs)
-
-
-def is_outside(post: dict[str, Any]) -> bool:
-    """A post Zernio did not publish: it says so (`isExternal`) or carries no Zernio post id."""
-    return bool(post.get("isExternal")) or not post.get("latePostId")
+    buffers = [r for r in rows if r.get("source") == "buffer"]
+    by_key: dict[str, list[dict[str, Any]]] = {}
+    by_words: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for b in buffers:
+        key = post_key(b.get("channel") or "", b.get("url") or "")
+        if key:
+            by_key.setdefault(key, []).append(b)
+        words = _words(b.get("text_head"))
+        if words:
+            by_words.setdefault((str(b.get("channel") or ""), words), []).append(b)
+    taken: set[Any] = set()
+    drop: list[Any] = []
+    for z in (r for r in rows if r.get("source") == "zernio"):
+        at = _minutes(z.get("sent_at"))
+        key = post_key(z.get("channel") or "", z.get("url") or "")
+        found = [b for b in by_key.get(key, []) if b["id"] not in taken] if key else []
+        if not found and at is not None:
+            same_words = by_words.get((str(z.get("channel") or ""), _words(z.get("text_head"))), [])
+            near = [b for b in same_words if b["id"] not in taken]
+            gaps = [(abs(m - at), b) for b in near if (m := _minutes(b.get("sent_at"))) is not None]
+            found = [b for gap, b in sorted(gaps, key=lambda g: g[0]) if gap <= 30]
+        if not found:
+            continue
+        b = found[0]
+        if b.get("post_id") and z.get("post_id") and b["post_id"] != z["post_id"]:
+            continue
+        taken.add(b["id"])
+        drop.append(z["id"] if b.get("post_id") and not z.get("post_id") else b["id"])
+    for i in range(0, len(drop), 100):
+        store.table(db.POST_METRICS).delete().in_("id", drop[i:i + 100]).execute()
+    gone = set(drop)
+    return {"merged": len(drop), "outside": sum(1 for r in rows if not r.get("post_id") and r["id"] not in gone)}
 
 
 def zernio_rows(post: dict[str, Any], index: dict[str, str], now: datetime) -> list[dict[str, Any]]:
@@ -193,38 +206,25 @@ def zernio_rows(post: dict[str, Any], index: dict[str, str], now: datetime) -> l
     return out
 
 
-def process_zernio(store: Any, settings: dict[str, Any], hub: Any, now: datetime,
-                   hold_buffer_channels: bool = False) -> dict[str, int]:
-    """Read every post the Zernio logins can see in the window and upsert its figures, one row per platform. Posts published
-    outside Zernio are kept when they sit on an account Semasa holds (`hub.by_account`); one on any other account is left out
-    and counted, so Wan can see it and add the account. A post Buffer already counted is not counted again, and when the Buffer
-    pass failed this run (`hold_buffer_channels`) an outside Facebook, Instagram or Threads post waits for the next run: without
-    Buffer's rows it could not be told from a Buffer post, and the copy would stay in the table for good."""
-    counts = {"read": 0, "written": 0, "linked": 0, "no_figures": 0, "outside": 0, "buffer_copies": 0, "other_accounts": 0,
-              "held_back": 0}
+def process_zernio(store: Any, settings: dict[str, Any], hub: Any, now: datetime) -> dict[str, int]:
+    """Read every post the Zernio logins can see in the window and upsert its figures, one row per platform. That is the posts
+    Zernio published and the ones published outside it, on the accounts Semasa holds (`hub.by_account`): a post on any other
+    account is left out and counted, so a brand Semasa does not hold stays out of the figures. The same post that Buffer also
+    lists is merged afterwards by `reconcile`."""
+    counts = {"read": 0, "written": 0, "linked": 0, "no_figures": 0, "other_accounts": 0}
     start = (now - timedelta(days=min(int(settings.get("days_back") or DEFAULTS["days_back"]), 360))).isoformat()
     index = post_index(store, ZERNIO_CHANNELS)
     known = {str(a) for a in (getattr(hub, "by_account", None) or {})}
-    keys, sigs = buffer_copies(store, start)
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for post in hub.analytics(start, (now + timedelta(days=1)).isoformat()):
-        outside = is_outside(post)
         for row in zernio_rows(post, index, now):
             if row["external_id"] in seen:
                 continue
             seen.add(row["external_id"])
-            if outside:
-                if known and row["channel_id"] and row["channel_id"] not in known:
-                    counts["other_accounts"] += 1
-                    continue
-                if hold_buffer_channels and row["channel"] in CHANNELS:
-                    counts["held_back"] += 1
-                    continue
-                if is_buffer_copy(row, keys, sigs):
-                    counts["buffer_copies"] += 1
-                    continue
-                counts["outside"] += 1
+            if known and row["channel_id"] and row["channel_id"] not in known:
+                counts["other_accounts"] += 1
+                continue
             counts["read"] += 1
             counts["linked"] += 1 if row["post_id"] else 0
             counts["no_figures"] += 0 if row["metrics"] else 1
@@ -313,7 +313,7 @@ def run(store: Any, now: datetime | None = None, client: Any | None = None, hub:
     zcounts = None
     if hub is not None:
         try:
-            zcounts = process_zernio(store, settings, hub, now, hold_buffer_channels=failed is not None)
+            zcounts = process_zernio(store, settings, hub, now)
             counts = {k: counts[k] + int(zcounts.get(k) or 0) for k in counts}
         except senders.SendError as exc:
             db.log_event(store, "error", "metrics", "metrics.failed", f"Prestasi (Zernio): {exc.message}"[:300])
@@ -325,10 +325,18 @@ def run(store: Any, now: datetime | None = None, client: Any | None = None, hub:
                          "Prestasi: Zernio figures were read but not saved. Run supabase/077_post_metrics_zernio.sql once.")
     if failed is not None and not counts["written"]:
         raise failed
+    merged: dict[str, int] | None = None
+    try:
+        days = int(settings.get("days_back") or DEFAULTS["days_back"])
+        merged = reconcile(store, (now - timedelta(days=min(days, 360))).isoformat())
+    except Exception as exc:  # noqa: BLE001 - a failed merge leaves the rows as they were; the figures are still written
+        db.log_event(store, "warn", "metrics", "metrics.reconcile_failed",
+                     f"Prestasi: duplicate posts were not merged: {exc}"[:300])
     db.log_event(store, "info", "metrics", "metrics.read",
                  f"Prestasi: {counts['written']} channel-posts refreshed, {counts['linked']} linked to a Semasa post"
-                 + (f" ({zcounts['written']} from Zernio, {zcounts['outside']} posted outside Semasa)" if zcounts else ""),
-                 detail={**counts, "zernio": zcounts})
+                 + (f" ({zcounts['written']} from Zernio)" if zcounts else "")
+                 + (f", {merged['merged']} duplicate rows merged, {merged['outside']} posts outside Semasa" if merged else ""),
+                 detail={**counts, "zernio": zcounts, "reconcile": merged})
     return counts
 
 

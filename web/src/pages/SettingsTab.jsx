@@ -291,13 +291,21 @@ function AutofillSettings({ settings, save, onToast }) {
       <label className="mt-3 flex items-center gap-2 text-sm">{t("LinkedIn: paling banyak kertas kajian baharu seminggu", "LinkedIn: at most new research papers a week")}
         <Select value={f.papers} onChange={(v) => setF((x) => ({ ...x, papers: v }))} options={[0, 1, 2, 3].map((n) => [String(n), n === 0 ? t("Tiada", "None") : String(n)])} /></label>
       <p className="mt-1 text-[12px] text-muted">{t("Selebihnya minggu itu ditulis daripada garis panduan, pekeliling dan laman rasmi. Idea yang anda tulis sendiri tidak dihadkan.", "The rest of the week is written from guidelines, circulars and official pages. Ideas you write yourself are never limited.")}</p>
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.regulabOnly.includes("fatwa")}
-          onChange={(e) => setF((x) => ({ ...x, regulabOnly: e.target.checked ? ["fatwa"] : [] }))} />
-        {t("ws.regulab: tulis idea untuk fatwa SAHAJA (domain lain hanya daripada klik anda)", "ws.regulab: write ideas for FATWA only (every other domain comes only from your click)")}</label>
+      <fieldset className="mt-3 text-sm">
+        <legend>{t("ws.regulab: tulis idea hanya untuk domain ini (tiada yang ditanda = semua domain mengikut rota)", "ws.regulab: write ideas only for these domains (none ticked = every domain the rota gives)")}</legend>
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          {[["fatwa", "Fatwa"], ["halal_my", "Halal"], ["makanan", "Makanan"], ["kosmetik", "Kosmetik"], ["farmaseutikal", "Farmaseutikal"],
+            ["sains_kosmetik", "Sains kosmetik"], ["kajian_kes", "Kajian kes"]].map(([id, label]) => (
+            <label key={id} className="flex items-center gap-1.5">
+              <input type="checkbox" checked={f.regulabOnly.includes(id)}
+                onChange={(e) => setF((x) => ({ ...x, regulabOnly: e.target.checked ? [...x.regulabOnly, id] : x.regulabOnly.filter((d) => d !== id) }))} />
+              {label}</label>
+          ))}
+        </div>
+      </fieldset>
       <label className="mt-3 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={f.unofficial} onChange={(e) => setF((x) => ({ ...x, unofficial: e.target.checked }))} />
-        {t("Benarkan sumber tidak rasmi (Threads, Facebook, Instagram, YouTube, Reddit, berita) mengisi slot selepas semua sumber rasmi", "Let unofficial sources (Threads, Facebook, Instagram, YouTube, Reddit, news) fill slots after every official one")}</label>
+        {t("Benarkan sumber tidak rasmi (pakar halal dan sains kosmetik, Threads, Facebook, Instagram, YouTube, Reddit, berita) mengisi slot selepas semua sumber rasmi", "Let unofficial sources (the halal and cosmetic-science experts, Threads, Facebook, Instagram, YouTube, Reddit, news) fill slots after every official one")}</label>
       <p className="mt-1 text-[12px] text-muted">{t("Anda menyemak setiap draf sebelum meluluskannya; draf daripada sumber tidak rasmi ditulis daripada soalan di sebaliknya dan dijawab dengan instrumen yang boleh dinamakan. LinkedIn kekal rasmi sahaja.",
         "You review every draft before approving it; a draft from an unofficial source is written from the question behind it and answered from an instrument that can be named. LinkedIn stays official only.")}</p>
       <div className="mt-3 flex flex-wrap items-end gap-3">

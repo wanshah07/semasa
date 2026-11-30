@@ -32,6 +32,14 @@ log = get_logger("semasa.autofill")
 
 WATCH = "semasa_watch"
 FRESH_DAYS = 21                 # an item older than this is not news any more
+FATWA_DAYS = 360                # a fatwa is guidance, not news (Wan, 30 Nov 2026: "untuk fatwa, jadikan 360")
+# THE EXPERTS FEED ws.regulab TOO (Wan, 30 Nov 2026: "buka domain lain macam halal dan makanan dan kosmetik dari expert"). An
+# expert's post is what a knowledgeable person says, not an instrument: it ranks after every official item, is flagged unofficial
+# for Wan to review at approval, and the writer relates it to a rule. Only a category that is a ws.regulab subject is read, and
+# never a post the sweep judged off the niche. There is no food expert; makanan comes from the official feed.
+EXPERT = "expert"
+EXPERT_DOMAIN = {"halal": "halal_my", "cosmetic_science": "kosmetik"}
+EXPERT_ROWS = 60                # the newest rows of each category read a run
 MAX_DAYS, MAX_PER_RUN = 7, 5
 # A FLOOR OF DRAFTS (Wan, 25 Nov 2026: "make sure every hours ada at least 2 draft post, ambil dari guideline/new circular dulu
 # if no idea relevant"). The gap pass above only looks `days_ahead` days out, so once the next few days are full (or Wan has
@@ -547,6 +555,22 @@ class Focus:
         return cls(cfg.get("focus") or [], int(cfg.get("focus_every") or FOCUS_EVERY), recent)
 
 
+def expert_candidates(store: Any, since: str) -> list[dict[str, Any]]:
+    """The halal and cosmetic-science experts' posts of the last FRESH_DAYS, each given the ws.regulab domain its category is
+    about. A post the sweep judged off the niche is left out. Never raises: an unreadable feed is no experts."""
+    out: list[dict[str, Any]] = []
+    for category, domain in EXPERT_DOMAIN.items():
+        try:
+            rows = (store.table(WATCH).select(SELECT).eq("section", EXPERT).eq("raw->>category", category).eq("relevant", True)
+                    .eq("dismissed", False).gte("created_at", since).order("created_at", desc=True).limit(EXPERT_ROWS)
+                    .execute().data or [])
+        except Exception as exc:  # noqa: BLE001
+            log.info("experts (%s) not read: %s", category, str(exc)[:100])
+            continue
+        out += [{**r, "domain": domain} for r in rows if not (r.get("raw") or {}).get("off_niche")]
+    return out
+
+
 def candidates(store: Any, now: datetime | None = None, news: bool = False, faq: bool = False,
                unofficial: bool = False) -> list[dict[str, Any]]:
     """Feed items an idea has not used yet. A regulator's notice is fresh for FRESH_DAYS; the OneDrive angle bank is not news and
@@ -564,6 +588,13 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
     rows = query.order("created_at", desc=True).limit(WATCH_WINDOW).execute().data or []
     bank = (store.table(WATCH).select(SELECT).eq("section", "folder").eq("relevant", True).eq("dismissed", False)
             .order("created_at", desc=True).limit(300).execute().data or [])
+    # a fatwa is read for a year, not three weeks: the state offices publish a few a month and it does not go stale
+    fatwa_since = ((now or datetime.now(UTC)) - timedelta(days=FATWA_DAYS)).isoformat()
+    seen_rows = {r.get("id") for r in rows}
+    rows += [r for r in (store.table(WATCH).select(SELECT).eq("section", "regulatory").eq("domain", "fatwa").eq("relevant", True)
+                         .eq("dismissed", False).gte("created_at", fatwa_since).lt("created_at", since)
+                         .order("created_at", desc=True).limit(WATCH_WINDOW).execute().data or [])
+             if r.get("id") not in seen_rows]
     if not news:
         rows = [r for r in rows if r.get("section") in OFFICIAL_SECTIONS]            # no Reddit, YouTube, Threads or expert post
     social: list[dict[str, Any]] = []
@@ -571,6 +602,8 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
         social = (store.table(WATCH).select(SELECT).eq("relevant", True).eq("dismissed", False).gte("created_at", since)
                   .in_("section", list(UNOFFICIAL_SECTIONS)).order("created_at", desc=True).limit(UNOFFICIAL_ROWS)
                   .execute().data or [])
+    if unofficial and not news:
+        social += expert_candidates(store, since)
     rows = ((news_candidates(store, now) if (news or unofficial) else []) + rows + bank + (faq_candidates(store) if faq else [])
             + social)
     # a row with no words to write from is no candidate: the OneDrive angle bank carried spreadsheet cells titled "40" and "0"
@@ -751,7 +784,7 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         brief["faq_id"] = (item.get("raw") or {}).get("faq_id")
     if is_announcement(item):
         brief["announcement"] = True
-    if item.get("section") in UNOFFICIAL_SECTIONS:
+    if item.get("section") in UNOFFICIAL_SECTIONS or item.get("section") == EXPERT:
         brief["unofficial"] = True             # what people are saying: Wan reviews it at approval (26 Nov 2026)
         brief["relate_regulatory"] = True
     if news:

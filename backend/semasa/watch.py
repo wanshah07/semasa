@@ -51,6 +51,7 @@ KEY = "watch"                       # semasa_settings row: last run, the page's 
 EVERY = timedelta(hours=23)         # the scrape runs every 8 h; the first run after 23 h does the daily sweep
 RUNNING_STALE = timedelta(minutes=45)   # longer than any job may run (media 40 min): a claim older than this is dead
 MAX_AGE = timedelta(days=45)        # a notice older than this on its own page is not "latest"
+FATWA_AGE = timedelta(days=360)     # a fatwa is guidance, not news (Wan, 30 Nov 2026: "untuk fatwa, jadikan 360")
 # Kept compact (Wan, 26 Sep 2026: "make the data compact to save the storage"). Each window is at least as long as the
 # window the source is read over, so nothing pruned can come back as "new" on the next sweep.
 KEEP = timedelta(days=45)           # regulatory notices (read over MAX_AGE)
@@ -695,7 +696,8 @@ def collect(timeout: int = 30, today: date | None = None,
     for src in SOURCES:
         try:
             got = src.parse(_get(src.url, timeout), src.url, today)
-            fresh = [g for g in got if g["published_at"] and today - g["published_at"] <= MAX_AGE
+            fresh = [g for g in got if g["published_at"]
+                     and today - g["published_at"] <= (FATWA_AGE if g.get("domain") == "fatwa" else MAX_AGE)
                      and g["published_at"] <= today + timedelta(days=1)][:PER_SOURCE]
             for g in fresh:
                 rows.append({"section": src.section, "source": src.name, "country": src.country, "lang": src.lang, **g})
@@ -732,7 +734,11 @@ def compact(store: Any, now: datetime | None = None) -> None:
     now = now or datetime.now(UTC)
     iso = lambda d: (now - d).isoformat()  # noqa: E731
     t = store.table
-    t(WATCH).delete().eq("section", "regulatory").eq("pasted", False).lt("created_at", iso(KEEP)).execute()
+    # a notice goes after KEEP; a fatwa after FATWA_AGE (a null domain is not "not fatwa" to the database: its own line)
+    t(WATCH).delete().eq("section", "regulatory").eq("pasted", False).lt("created_at", iso(KEEP)).neq("domain", "fatwa").execute()
+    t(WATCH).delete().eq("section", "regulatory").eq("pasted", False).lt("created_at", iso(KEEP)).is_("domain", "null").execute()
+    t(WATCH).delete().eq("section", "regulatory").eq("pasted", False).eq("domain", "fatwa") \
+        .lt("created_at", iso(FATWA_AGE)).execute()
     t(WATCH).delete().eq("section", "publication").eq("pasted", False).lt("created_at", iso(KEEP_PAPERS)).execute()
     t(WATCH).delete().eq("pasted", True).lt("created_at", iso(KEEP_PASTED)).execute()
     blank = {"summary": None, "why": None, "raw": {}}

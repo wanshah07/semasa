@@ -126,6 +126,10 @@ def test_the_malay_writers_are_told_to_sound_like_a_malaysian_not_a_textbook():
     for casual in ("tak", "dah", "korang", "kena"):
         assert casual in lenggok.RULE
     assert "—" not in lenggok.RULE, "no em dash"
+    # 30 Nov 2026 (Wan: fix the janggal and unnatural sentences; when Malay turns unnatural mix English, never Indonesian)
+    for fix in ("keep that English word", "fikir not pikir", "boleh not bisa", "never kami", "tertanya-tanya", "satu per satu",
+                "larang sesiapa import", "makes sense, or take another shape"):
+        assert fix in lenggok.RULE, fix
     system = motion.build_script_system({"stream": "regulab", "seconds": 30, "language": "bm", "voice": "male",
                                          "options": {"mode": "explainer"}}, "")
     assert "LENGGOK" in system, "the film writer gets it for a Malay film"

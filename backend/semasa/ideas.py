@@ -662,6 +662,22 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
                      "a licence, an approval, an enforcement notice or a standard. If the story is about a person, an accident, "
                      "an award, a business or an event with no authority's instrument in it, answer "
                      "{\"fit\": false, \"why_not\": \"what is missing\"} and write nothing.")
+    if flags.get("history"):
+        lines.append("HARI INI DALAM SEJARAH (Wan, 30 Nov 2026: a history fact for every date). The SOURCE is one dated event "
+                     "from a public encyclopaedia's \"on this day\" list: tell it as a short, true story of THAT event, opening "
+                     "with the date and the year, then what happened and why it still matters or what it changed, with a light "
+                     "link to this audience's world (science, health, food, trade, rules, Malaysia) ONLY if the event itself "
+                     "has one. Use only the facts the SOURCE gives: never add a name, a figure or a date it does not print, and "
+                     "never present the event as a Malaysian regulation or an NPRA, KKM or JAKIM position. Do not name the "
+                     "encyclopaedia or its site in the caption or on the artwork. If the event is a tragedy, a crime or "
+                     "anything that cannot be told respectfully in a brand's feed, answer {\"fit\": false, \"why_not\": \"what "
+                     "is missing\"} and write nothing.")
+    if flags.get("open_topic"):
+        lines.append("CURRENT ISSUE, NOT A RULE (Wan, 30 Nov 2026: economy, natural disasters and sport are welcome). Tell what "
+                     "happened, plainly and neutrally, from the facts the report itself states, and what it means for ordinary "
+                     "Malaysians or for a small business in this stream's audience. Do NOT force a regulation, an NPRA or "
+                     "KKM link or a product angle onto it. No blame, no politics, no guess at a cause or a number the report "
+                     "does not give. For a disaster, be careful and kind, and set \"fit\" false if there is nothing safe to say.")
     if flags.get("unofficial"):
         lines.append("UNOFFICIAL SOURCE (Wan, 26 Nov 2026): this is what people are saying in public, not a regulator's "
                      "word, and Wan reviews it before anything is approved. Never name the platform, a channel or a person, "

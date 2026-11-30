@@ -176,7 +176,9 @@ def test_zernio_login_reads_its_own_posts_and_the_ones_published_outside_it():
     z = Zernio("k", session=http, sleep=lambda s: None)
     rows = z.analytics("2026-10-01", "2026-11-12")
     assert [r["postId"] for r in rows] == ["e1", "e2"] and http.asked == ["late", None]       # the shared post is read once
-    assert z.last_analytics == {"posts": 2, "external": 1, "access": True, "platforms": {"facebook": 1, "instagram": 1}}
+    assert z.last_analytics == {"posts": 2, "external": 1, "access": True, "platforms": {"facebook": 1, "instagram": 1},
+                                "shapes": {"isExternal=False latePostId=yes postId=yes source=None": 1,
+                                           "isExternal=True latePostId=no postId=yes source=None": 1}}
 
 
 def _outside(pid, platform, account, url, words="Satu cerita yang Hermes siarkan sendiri", at="2026-11-27T04:00:00Z"):
@@ -197,8 +199,8 @@ def test_a_post_published_outside_zernio_is_kept_unlinked_and_counted():
     assert set(rows) == {"z1:linkedin", "h1:instagram"} and counts["written"] == 2
     assert rows["h1:instagram"]["post_id"] is None and rows["h1:instagram"]["views"] == 300       # not through Semasa
     assert rows["z1:linkedin"]["post_id"] == "p1"
-    assert store.tables[db.LOG][-1]["detail"]["zernio"]["outside"] == 1
-    assert "1 posted outside Semasa" in store.tables[db.LOG][-1]["title"]
+    assert store.tables[db.LOG][-1]["detail"]["reconcile"] == {"merged": 0, "outside": 1}
+    assert "1 posts outside Semasa" in store.tables[db.LOG][-1]["title"]
 
 
 def test_an_outside_post_on_an_account_semasa_does_not_hold_is_left_out_and_counted():
@@ -207,25 +209,6 @@ def test_an_outside_post_on_an_account_semasa_does_not_hold_is_left_out_and_coun
     metrics.run(store, NOW, FakeBuffer([]), hub)
     assert store.tables[db.POST_METRICS] == []
     assert store.tables[db.LOG][-1]["detail"]["zernio"]["other_accounts"] == 1
-
-
-def test_an_outside_post_that_buffer_sent_is_one_post_not_two():
-    """Zernio lists a Buffer post as an outside post. Matched by its address under another host spelling, and by its words and
-    minute when the address does not match."""
-    store = _store()
-    buf = FakeBuffer([_node(id="b1", externalLink="https://www.threads.net/@ws.regulab/post/CODE9", text="Cerita Buffer satu",
-                            sentAt="2026-11-27T04:00:00Z"),
-                      _node(id="b2", channelId="ig1", channelService="instagram", externalLink="https://www.instagram.com/p/OTHER/",
-                            text="Teks yang sama persis di Instagram", sentAt="2026-11-27T05:00:00Z", metrics=[])])
-    hub = HeldHub([_outside("o1", "threads", "acc-threads", "https://www.threads.com/@ws.regulab/post/CODE9", words="lain"),
-                   _outside("o2", "instagram", "acc-instagram", "https://instagram.com/reel/NOMATCH/",
-                            words="Teks yang sama persis di Instagram", at="2026-11-27T05:10:00Z"),
-                   _outside("o3", "instagram", "acc-instagram", "https://www.instagram.com/p/Fresh1/", words="Hermes sahaja",
-                            at="2026-11-27T05:10:00Z")])
-    counts = metrics.run(store, NOW, buf, hub)
-    ids = {r["external_id"] for r in store.tables[db.POST_METRICS]}
-    assert ids == {"b1", "b2", "o3:instagram"} and counts["written"] == 3
-    assert store.tables[db.LOG][-1]["detail"]["zernio"]["buffer_copies"] == 2
 
 
 def test_a_profile_address_never_makes_two_posts_the_same():
@@ -239,17 +222,106 @@ def test_a_profile_address_never_makes_two_posts_the_same():
     assert metrics.post_key("threads", "") == ""
 
 
-def test_when_buffer_failed_an_outside_post_on_a_buffer_channel_waits_for_the_next_run():
-    class Down(FakeBuffer):
-        def sent_with_metrics(self, *a):
-            raise SendError("timeout", "Buffer is not answering")
+def _echo_store(buffer_rows, zernio_rows_):
+    return FakeStore(**{db.SETTINGS: [CHANNELS, {"key": "metrics", "value": {"days_back": 30}}], db.POSTS: [],
+                        db.POST_METRICS: [*buffer_rows, *zernio_rows_], db.LOG: []})
+
+
+def _mrow(i, source, channel, url, words, at, post_id=None):
+    return {"id": i, "source": source, "channel": channel, "url": url, "text_head": words, "sent_at": at, "post_id": post_id}
+
+
+START = "2026-11-01T00:00:00+00:00"
+
+
+def test_a_zernio_post_buffer_also_lists_keeps_the_row_that_names_the_semasa_post():
+    """30 Nov 2026, measured: Buffer lists the page's own posts, so a post Zernio published sat twice, and the Buffer copy (no
+    link) read as a post from outside Semasa. The address differs by host and page id; the post id at its end does not."""
+    store = _echo_store(
+        [_mrow("b1", "buffer", "facebook", "https://www.facebook.com/111/posts/9001", "Cerita satu", "2026-11-29T11:01:28Z")],
+        [_mrow("z1", "zernio", "facebook", "https://www.facebook.com/222/posts/9001", "Cerita satu",
+               "2026-11-29T11:01:28Z", "p1")])
+    assert metrics.reconcile(store, START) == {"merged": 1, "outside": 0}
+    assert [r["id"] for r in store.tables[db.POST_METRICS]] == ["z1"]
+
+
+def test_a_buffer_post_zernio_lists_as_outside_keeps_the_buffer_row_that_is_linked():
+    store = _echo_store(
+        [_mrow("b2", "buffer", "threads", "https://www.threads.net/@ws.regulab/post/CODE9", "Lama",
+               "2026-11-01T04:00:00Z", "p2")],
+        [_mrow("z2", "zernio", "threads", "https://www.threads.com/@ws.regulab/post/CODE9", "Lama", "2026-11-01T04:00:00Z")])
+    assert metrics.reconcile(store, START) == {"merged": 1, "outside": 0}
+    assert [r["id"] for r in store.tables[db.POST_METRICS]] == ["b2"]
+
+
+def test_with_no_link_on_either_the_zernio_row_is_kept_and_it_is_an_outside_post():
+    store = _echo_store(
+        [_mrow("b3", "buffer", "instagram", "https://www.instagram.com/p/AbC/", "Hermes", "2026-11-20T04:00:00Z")],
+        [_mrow("z3", "zernio", "instagram", "https://instagram.com/p/AbC", "Hermes", "2026-11-20T04:00:00Z")])
+    assert metrics.reconcile(store, START) == {"merged": 1, "outside": 1}
+    assert [r["id"] for r in store.tables[db.POST_METRICS]] == ["z3"]
+
+
+def test_same_words_within_half_an_hour_merge_when_the_addresses_do_not_match():
+    store = _echo_store(
+        [_mrow("b4", "buffer", "instagram", "https://www.instagram.com/p/AAA/", "Teks yang sama persis", "2026-11-20T05:00:00Z"),
+         _mrow("b5", "buffer", "instagram", "https://www.instagram.com/p/BBB/", "Teks yang sama persis", "2026-11-20T09:00:00Z")],
+        [_mrow("z4", "zernio", "instagram", "https://www.instagram.com/reel/ZZZ/", "Teks yang sama persis",
+               "2026-11-20T05:10:00Z")])
+    assert metrics.reconcile(store, START) == {"merged": 1, "outside": 2}        # z4 and the 09:00 post, which is another post
+    assert {r["id"] for r in store.tables[db.POST_METRICS]} == {"z4", "b5"}
+
+
+def test_the_same_words_hours_apart_are_two_posts():
+    store = _echo_store(
+        [_mrow("b8", "buffer", "instagram", "https://www.instagram.com/p/AAA/", "Teks yang sama persis", "2026-11-20T01:00:00Z")],
+        [_mrow("z8", "zernio", "instagram", "https://www.instagram.com/reel/ZZZ/", "Teks yang sama persis",
+               "2026-11-20T05:00:00Z")])
+    assert metrics.reconcile(store, START) == {"merged": 0, "outside": 2}
+
+
+def test_two_rows_that_name_different_semasa_posts_are_never_merged():
+    store = _echo_store(
+        [_mrow("b6", "buffer", "facebook", "https://www.facebook.com/1/posts/77", "Sama", "2026-11-20T05:00:00Z", "pA")],
+        [_mrow("z6", "zernio", "facebook", "https://www.facebook.com/2/posts/77", "Sama", "2026-11-20T05:00:00Z", "pB")])
+    assert metrics.reconcile(store, START) == {"merged": 0, "outside": 0}
+    assert len(store.tables[db.POST_METRICS]) == 2
+
+
+def test_a_post_with_no_partner_and_a_profile_address_is_left_alone():
+    store = _echo_store(
+        [_mrow("b7", "buffer", "threads", "https://www.threads.com/@ws.regulab", "Satu", "2026-11-20T05:00:00Z")],
+        [_mrow("z7", "zernio", "threads", "https://www.threads.com/@ws.regulab", "Lain sama sekali", "2026-11-20T05:00:00Z")])
+    assert metrics.reconcile(store, START) == {"merged": 0, "outside": 2}
+
+
+def test_the_whole_run_keeps_one_row_for_a_zernio_post_buffer_also_lists_and_does_it_again_next_run():
+    posts = [{"id": "p1", "status": "posted", "published": {"facebook": {"id": "z1"}}}]
+    store = _store(posts)
+    buf = FakeBuffer([_node(id="b1", channelId="fb1", channelService="facebook",
+                            externalLink="https://www.facebook.com/111/posts/9001", text="Cerita satu",
+                            sentAt="2026-10-08T13:04:20Z")])
+    zp = _zpost("z1", ["facebook"])
+    zp["platformAnalytics"][0].update({"platformPostUrl": "https://www.facebook.com/222/posts/9001"})
+    zp.update({"publishedAt": "2026-10-08T13:04:20Z", "content": "Cerita satu"})
+    hub = HeldHub([zp])
+    hub.by_account = {"acc-facebook": object()}
+    for _ in range(2):                         # the passes write both rows again each day; the merge removes the copy again
+        metrics.run(store, NOW, buf, hub)
+        kept = [(r["source"], r["external_id"], r["post_id"]) for r in store.tables[db.POST_METRICS]]
+        assert kept == [("zernio", "z1:facebook", "p1")]
+    last = store.tables[db.LOG][-1]
+    assert last["detail"]["reconcile"] == {"merged": 1, "outside": 0} and "1 duplicate rows merged" in last["title"]
+
+
+def test_a_failed_merge_is_a_warning_and_the_figures_are_still_written(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("table locked")
+    monkeypatch.setattr(metrics, "reconcile", boom)
     store = _store()
-    hub = HeldHub([_outside("h3", "instagram", "acc-instagram", "https://www.instagram.com/p/New/"),
-                   _outside("h4", "linkedin", "acc-linkedin", "https://www.linkedin.com/feed/update/urn:li:share:1")])
-    metrics.run(store, NOW, Down([]), hub)
-    # LinkedIn has no Buffer copy to be mistaken for, so it is kept
-    assert {r["external_id"] for r in store.tables[db.POST_METRICS]} == {"h4:linkedin"}
-    assert store.tables[db.LOG][-1]["detail"]["zernio"]["held_back"] == 1
+    assert metrics.run(store, NOW, FakeBuffer([_node()]))["written"] == 1
+    assert any(r["event"] == "metrics.reconcile_failed" for r in store.tables[db.LOG])
+    assert store.tables[db.LOG][-1]["event"] == "metrics.read"
 
 
 def test_zero_views_beside_impressions_is_not_reported():

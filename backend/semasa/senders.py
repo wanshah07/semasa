@@ -518,6 +518,13 @@ class Zernio:
                 rows.append(r)
         self.last_analytics["posts"] = len(rows)
         self.last_analytics["external"] = sum(1 for r in rows if r.get("isExternal") or not r.get("latePostId"))
+        # the shape of what the login answered, no values: which of the fields the reader relies on a post actually carries
+        shapes: dict[str, int] = {}
+        for r in rows:
+            shape = f"isExternal={r.get('isExternal')!r} latePostId={'yes' if r.get('latePostId') else 'no'} " \
+                    f"postId={'yes' if r.get('postId') else 'no'} source={r.get('source')!r}"
+            shapes[shape] = shapes.get(shape, 0) + 1
+        self.last_analytics["shapes"] = shapes
         for r in rows:
             for e in r.get("platformAnalytics") or [{"platform": r.get("platform")}]:
                 name = str((e or {}).get("platform") or "?")

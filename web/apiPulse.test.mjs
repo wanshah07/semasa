@@ -151,6 +151,14 @@ t("the ChatGPT row follows the login state and keeps the 6-hourly probe's answer
   const none = chatgptRow(null, null, NOW);
   assert.equal(none.key_set, false); assert.equal(none.key_ok, null); assert.match(none.error, /not connected/); assert.equal(none.name, NAMES.chatgpt);
 });
+t("a failed ChatGPT answer keeps the probe's reason (a 429 must never read as an empty reason)", () => {
+  const login = { auth: { tokens: { refresh_token: "r" } }, model: "gpt-5.6-luna", checked_at: "2026-11-30T08:58:00Z" };
+  const why = 'ChatGPT answered 429: {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached"}}';
+  const failed = chatgptRow({ slug: "chatgpt", chat_ok: false, chat_ms: 2209, error: why }, login, NOW);
+  assert.equal(failed.chat_ok, false); assert.match(failed.error, /usage_limit_reached/); assert.equal(failed.key_ok, true);
+  const answered = chatgptRow({ slug: "chatgpt", chat_ok: true, chat_ms: 1800, error: "an old reason" }, login, NOW);
+  assert.equal(answered.error, "", "a working answer carries no stale reason");
+});
 t("usage and model lists are read as api_status.py reads them", () => {
   assert.deepEqual(usageOf({ usage: { prompt_tokens: 7, completion_tokens: 1 } }), { prompt_tokens: 7, completion_tokens: 1, total_tokens: 8 });
   assert.deepEqual(usageOf({ usage: { input_tokens: 3, output_tokens: 2, total_tokens: 9 } }), { prompt_tokens: 3, completion_tokens: 2, total_tokens: 9 });

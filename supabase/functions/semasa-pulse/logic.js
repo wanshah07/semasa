@@ -152,7 +152,9 @@ export function statusRow(probe, m, prev = null, now = new Date()) {
 }
 
 /** ChatGPT's row from the login state alone: no call is made (its check is refused by design). The row keeps the 6-hourly
-    probe's chat_ok, models and model; reachable/key_ok follow chatgptState. */
+    probe's chat_ok, models and model; reachable/key_ok follow chatgptState. A failed answer keeps the probe's reason with it
+    (30 Nov 2026: the pulse kept chat_ok false and blanked the error, so a 429 "usage limit reached" read as "did not answer ()"
+    in every Health report for three days). */
 export function chatgptRow(prev, authRow, now = new Date()) {
   const st = chatgptState(authRow, now.getTime());
   const connected = !!authRow?.auth?.tokens?.refresh_token;
@@ -164,7 +166,8 @@ export function chatgptRow(prev, authRow, now = new Date()) {
     key_ok: !connected ? null : st.state === "down" ? false : true,
     chat_ok: prev?.chat_ok ?? null, chat_ms: prev?.chat_ms ?? null,
     models: Array.isArray(prev?.models) ? prev.models : [], balance: prev?.balance || {},
-    error: !connected ? "not connected: paste auth.json on the API page" : st.state === "down" ? clip(st.why, 300) : "",
+    error: !connected ? "not connected: paste auth.json on the API page" : st.state === "down" ? clip(st.why, 300)
+      : prev?.chat_ok === false ? clip(prev?.error || "", 300) : "",
     checked_at: now.toISOString(),
   };
 }

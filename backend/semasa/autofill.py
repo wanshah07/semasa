@@ -322,11 +322,16 @@ def same_event(a: frozenset[str], b: frozenset[str]) -> bool:
     return shared >= 3 and shared / min(len(a), len(b)) >= 0.6
 
 
-# Names that say little about WHICH event: the regulators, the country, the weekdays and months.
+# Names that say little about WHICH event: the regulators, the country, the weekdays and months, and the bodies and words that
+# open every fatwa (30 Nov 2026: "Mufti", "Muzakarah", "Jawatankuasa Fatwa MKI", "Kali", "Islam" and "Muslim" are capitalised, so
+# each counted as a NAME, and two different fatwas sharing one plus four filler words read as one story. Four of the seven fatwas
+# waiting were dropped as "already written", and ws.regulab, limited to fatwa, wrote nothing for four days).
 _COMMON_NAMES = frozenset("""malaysia malaysian kementerian kesihatan kkm npra bkkm jakim fsqd kpdn moh jabatan agensi kerajaan
 selangor johor perak kedah kelantan terengganu pahang sabah sarawak penang perlis melaka negeri sembilan putrajaya kuala lumpur
 isnin selasa rabu khamis jumaat sabtu ahad januari februari mac april mei jun julai ogos september oktober november disember
-bernama utusan harian sinar berita astro awani star""".split())
+bernama utusan harian sinar berita astro awani star
+mufti muzakarah jawatankuasa fatwa mki majlis islam muslim muslimah irsyad pejabat wilayah persekutuan kebangsaan shafie syafie
+mazhab kali siri bilangan""".split())
 _WORD = re.compile(r"RM\s?\d[\d,.]*|[A-Za-z][A-Za-z0-9&-]+")
 
 

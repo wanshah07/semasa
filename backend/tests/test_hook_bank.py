@@ -33,7 +33,7 @@ def test_all_twenty_five_shapes_are_kept_and_numbered_in_series_order():
     assert [r[0] for r in rows] == list(range(1, 26))
     assert rows[0][1:] == ("curiosity", "Takde sapa cakap pasal ___ tapi ni sebab aku ___")
     assert rows[10][1] == "vulnerable" and rows[15][1] == "bold"
-    assert rows[24][1:] == ("relatable", "Orang lain: ___. Aku: masih pikir ___")
+    assert rows[24][1:] == ("relatable", "Orang lain: ___. Aku: masih figuring out ___")
 
 
 def test_every_post_is_given_the_shapes_even_when_no_family_is_named():

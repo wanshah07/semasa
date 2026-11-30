@@ -246,6 +246,34 @@
   }
  },
  {
+  "name": "pikir, gak, bikin and kayak are Indonesian and block",
+  "post": {
+   "stream": "regulab",
+   "lang": "bm",
+   "text": {
+    "bm": {
+     "instagram": "Notifikasi kosmetik bukan kelulusan produk. Aku masih pikir kenapa orang gak semak label. Jangan bikin tuntutan yang kayak ubat.",
+     "facebook": "Notifikasi kosmetik bukan kelulusan produk. Aku masih pikir kenapa orang gak semak label. Jangan bikin tuntutan yang kayak ubat.",
+     "threads": "Notifikasi kosmetik bukan kelulusan produk. Aku masih pikir kenapa orang gak semak label. Jangan bikin tuntutan yang kayak ubat."
+    }
+   },
+   "media": [
+    {
+     "id": "m1",
+     "alt": "Botol produk di rak"
+    }
+   ]
+  },
+  "expect": {
+   "contains": [
+    "Bahasa Indonesia word \"pikir\"",
+    "Bahasa Indonesia word \"gak\"",
+    "Bahasa Indonesia word \"bikin\"",
+    "Bahasa Indonesia word \"kayak\""
+   ]
+  }
+ },
+ {
   "name": "bisa warns only",
   "post": {
    "stream": "regulab",

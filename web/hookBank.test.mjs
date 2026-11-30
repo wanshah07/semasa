@@ -19,7 +19,7 @@ assert.equal(DEFAULT_GUIDANCE, guidance, "the copy's starting instruction is the
 
 const n = builtinNumbered();
 assert.equal(n.length, 25); assert.deepEqual([n[0].n, n[0].family], [1, "curiosity"]); assert.deepEqual([n[15].n, n[15].family], [16, "bold"]);
-assert.equal(n[24].text, "Orang lain: ___. Aku: masih pikir ___");
+assert.equal(n[24].text, "Orang lain: ___. Aku: masih figuring out ___");
 
 const copy = builtinCopy("  ", "u1");
 assert.equal(copy.name, "Bank hook saya"); assert.equal(copy.source, "manual"); assert.equal(copy.status, "ready");

@@ -8,6 +8,8 @@ import {
   BUILTIN, MAX_IMAGES, STATUS_CLS, STATUS_WORDS, activeId, filesRefusal, isBusy, isReady, shapesToText, summaryLine, textToShapes,
 } from "../lib/hookStyles";
 import { FAMILY_WORDS, SERIES, builtinCopy, builtinNumbered, quickShape } from "../lib/hookBank";
+
+const BUILTIN_N = builtinNumbered().length;      // 19: six shapes were retired as unnatural (1 Dec 2026), the numbers did not move
 import Card from "./ui/Card";
 import Button from "./ui/Button";
 import { Input, Label, TextArea } from "./ui/Field";
@@ -97,7 +99,7 @@ export default function HookStyles({ settings, save, onToast }) {
     if (error) return onToast(/source|PGRST204|column/.test(errText(error)) ? t("Jalankan supabase/067_hook_bank_writing_styles.sql sekali dahulu.", "Run supabase/067_hook_bank_writing_styles.sql once first.") : errText(error), "danger");
     rows.reload?.();
     if (data?.[0]?.id) setOpen(data[0].id);
-    onToast(t("25 bentuk disalin. Ubah, tambah, kemudian tekan \"Guna sebagai lalai\".", "The 25 are copied. Edit, add, then press \"Use as default\"."), "ok");
+    onToast(t(`${BUILTIN_N} bentuk disalin. Ubah, tambah, kemudian tekan "Guna sebagai lalai".`, `The ${BUILTIN_N} are copied. Edit, add, then press "Use as default".`), "ok");
   }
 
   async function choose(id) {
@@ -105,7 +107,7 @@ export default function HookStyles({ settings, save, onToast }) {
     try {
       await save("hook_style", { id });
       onToast(id ? t("Gaya ini dipakai untuk semua post baharu.", "This style is now used for every new post.")
-        : t("Kembali kepada 25 bentuk terbina.", "Back to the built-in 25."), "ok");
+        : t(`Kembali kepada ${BUILTIN_N} bentuk terbina.`, `Back to the built-in ${BUILTIN_N}.`), "ok");
     } catch (e) { onToast(/0 rows/.test(e.message) ? t("Jalankan supabase/060_hook_styles.sql dahulu.", "Run supabase/060_hook_styles.sql first.") : e.message, "danger"); }
     setBusy("");
   }
@@ -146,14 +148,14 @@ export default function HookStyles({ settings, save, onToast }) {
       <div>
         <h2 className="flex items-center gap-2 text-lg"><Sparkles size={16} /> {t("Set hook", "Hook sets")}</h2>
         <p className="mt-1 max-w-2xl text-[12px] text-muted">
-          {t("Set yang dipakai menentukan baris pertama setiap post: penulis mesti membina hook atas salah satu bentuknya (___ untuk setiap butiran). Salin 25 bentuk terbina untuk diubah, tulis set sendiri, atau biar bot membuatnya daripada tangkapan skrin. Peraturan lain tetap mengatasi mana-mana set.",
-            "The set in use decides every post's first line: the writer must build the hook on one of its shapes (___ for every specific). Copy the built-in 25 to edit, write a set yourself, or let the bot make one from screenshots. The standing rules still outrank any set.")}
+          {t("Set yang dipakai menentukan baris pertama setiap post: penulis mesti membina hook atas salah satu bentuknya (___ untuk setiap butiran). Salin bentuk terbina untuk diubah, tulis set sendiri, atau biar bot membuatnya daripada tangkapan skrin. Peraturan lain tetap mengatasi mana-mana set.",
+            "The set in use decides every post's first line: the writer must build the hook on one of its shapes (___ for every specific). Copy the built-in shapes to edit, write a set yourself, or let the bot make one from screenshots. The standing rules still outrank any set.")}
         </p>
       </div>
 
       <ul className="space-y-2">
         <li className="flex flex-wrap items-center gap-2 rounded-tile border border-line p-3 text-sm" data-hook-style="builtin">
-          <span className="font-medium">{t("25 bentuk terbina", "The built-in 25")}</span>
+          <span className="font-medium">{t(`${BUILTIN_N} bentuk terbina`, `The built-in ${BUILTIN_N}`)}</span>
           <span className="text-xs text-muted">{t("lima kumpulan, panduan lalai", "five groups, the default guidance")}</span>
           <span className="ml-auto flex flex-wrap items-center gap-2">
             {current === BUILTIN
@@ -162,7 +164,7 @@ export default function HookStyles({ settings, save, onToast }) {
             <Button size="sm" variant="soft" onClick={copyBuiltin} disabled={busy === "copy"} data-hook-copy>
               {busy === "copy" ? <Loader2 size={12} className="animate-spin" /> : <Copy size={12} />} {t("Salin untuk diubah", "Copy to edit")}</Button>
             <Button size="sm" variant="ghost" onClick={() => setShowBuiltin(!showBuiltin)} data-hook-show-builtin>
-              {showBuiltin ? <ChevronUp size={13} /> : <ChevronDown size={13} />} {showBuiltin ? t("Sembunyi", "Hide") : t("Lihat 25", "See the 25")}</Button>
+              {showBuiltin ? <ChevronUp size={13} /> : <ChevronDown size={13} />} {showBuiltin ? t("Sembunyi", "Hide") : t(`Lihat ${BUILTIN_N}`, `See the ${BUILTIN_N}`)}</Button>
           </span>
           {showBuiltin && (
             <div className="mt-2 grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-3" data-hook-builtin-list>

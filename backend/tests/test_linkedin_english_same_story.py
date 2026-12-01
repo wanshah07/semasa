@@ -38,7 +38,7 @@ def _store():
 
 def _li(hook="The thing nobody tells you: KKM acts before the report.", slides=None, **kw):
     cap = hook + "\n\nKKM can sample a product on one complaint.\n\nFollow me for more like this."
-    out = {"fit": True, "hook": hook, "hook_shape": 3, "angle": "A", "citation": "Food Act 1983",
+    out = {"fit": True, "hook": hook, "hook_shape": 4, "angle": "A", "citation": "Food Act 1983",
            "text": {"en": {"linkedin": cap}}, "visual_prompt": "a lab", "alt": "a lab"}
     if slides is not None:
         out["slides"] = slides
@@ -95,15 +95,15 @@ def test_a_linkedin_answer_that_stays_malay_fails_with_a_reason_and_writes_no_dr
 
 def test_ws_regulab_keeps_its_malay_hook_and_is_never_asked_to_translate():
     store = _store()
-    cap = "Soalan yang takde sapa tanya pasal sunscreen: adakah ia masuk darah? Jawapannya, ya.\n\nFollow untuk tip regulatori."
-    out = {"fit": True, "hook": "Soalan yang takde sapa tanya pasal sunscreen: adakah ia masuk darah? Jawapannya, ya",
-           "hook_shape": 3,
+    cap = "Takde sapa cakap pasal sunscreen tapi ni sebab ia masuk darah.\n\nFollow untuk tip regulatori."
+    out = {"fit": True, "hook": "Takde sapa cakap pasal sunscreen tapi ni sebab ia masuk darah",
+           "hook_shape": 1,
            "domain": "kosmetik", "citation": "NPRA", "text": {"bm": {"instagram": cap, "facebook": cap, "threads": cap}},
            "visual_prompt": "x", "alt": "x"}
     llm = Seq(out)
     idea = {"id": "i1", "stream": "regulab", "source_title": "T", "created_by": "u", "make_media": "none"}
     ideas.process_idea(store, llm, idea, ideas.load_settings(store))
-    assert len(llm.seen) == 1 and store.tables["semasa_posts"][0]["hook"].startswith("Soalan yang takde sapa tanya")
+    assert len(llm.seen) == 1 and store.tables["semasa_posts"][0]["hook"].startswith("Takde sapa cakap pasal sunscreen")
 
 
 def test_the_linkedin_prompt_says_english_only():

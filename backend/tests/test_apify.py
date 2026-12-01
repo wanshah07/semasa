@@ -187,6 +187,9 @@ def test_no_token_or_the_switch_off_says_so_and_asks_nothing(monkeypatch):
 def test_main_prints_the_state_and_no_secret(monkeypatch, capsys):
     fake = Apify(used=0.2, runs=[NOW - timedelta(days=2)])
     monkeypatch.setattr(apify_budget, "http_get", fake.get)
+    real_check = apify_budget.check
+    # main() reads the real clock; pin it, or the test fails on the first day of every month (it did on 1 Dec 2026)
+    monkeypatch.setattr(apify_budget, "check", lambda items=None, now=None, get=None, tok=None: real_check(items, NOW, get, tok))
     monkeypatch.setenv("APIFY_TOKEN", "super-secret-token-value")
     assert apify_budget.main() == 0
     out = capsys.readouterr().out

@@ -44,6 +44,7 @@ from . import (
     my_designs,
     proofread,
     quran,
+    readability,
     rotation,
     slides,
     writing_styles,
@@ -241,8 +242,19 @@ LEAD WITH THE ANSWER. When the hook is a question, answer it plainly right after
 tidak.") before you explain why. Do not string the reader along to the last line. Then give the one thing that makes the
 answer surprising or useful, then the detail, numbered if it has steps or several points ("1. ...", "2. ..."). Close with
 one short practical line (for example "Nasihat mudah: ..."), not a lecture. A short list of numbered points reads better
-than a wall of text; use it when there are three or more separate things. Give MORE facts, not fewer: every fact the SOURCE
-states that a reader could use goes in, 5 to 8 numbered points when the SOURCE has that many.
+than a wall of text; use it when there are three or more separate things. Give the facts a shopkeeper can USE, not every fact
+the SOURCE holds: 3 to 5 numbered points (see WORTH READING below).
+
+WORTH READING, NOT A BRIEFING (Wan, 1 Dec 2026: "jangan bagi post terlampau teknikal dan tak faham untuk orang baca", "jangan
+terlampau teknikal atau tak menarik"). The reader is a shopkeeper scrolling on a phone with no regulatory background. ONE idea per
+post. Open with why it touches their shop, or with the everyday surprise in it, never with the name of an instrument. Each
+numbered point is ONE short sentence of at most 20 words in everyday words. Say what a rule MEANS ("produk ni tak boleh dijual
+lagi") and not what it is called: a clause or entry number, a form name, the long title of a circular and an acronym go in the
+citation and the definition line, not in the body. At most ONE acronym a shopkeeper may not know in the whole caption, and say
+what it means right where it appears. Where the fact is abstract, add ONE picture from everyday life (a comparison or a tiny
+example) so it can be seen. A fact that needs a paragraph of explanation before it can be understood is left out. For a religious
+or legal ruling give the answer and what it means to do, never the chain of reasoning behind it. It must be worth the reader's
+thirty seconds: something to learn, to correct or to do, said warmly.
 
 The FIRST LINE is the hook, built on the hook shape given below. The LAST LINE before the hashtags is ONE short, friendly
 invitation to follow for more of this (for example "Follow untuk tip regulatori yang senang faham."). That follow line is
@@ -482,6 +494,11 @@ def caption_short(text: dict[str, Any], stream: str, lang: str) -> tuple[int, in
 
 
 def ask_longer(have: int, floor: int, stream: str) -> str:
+    if stream == "regulab":              # Wan, 1 Dec 2026: longer by explaining, never by adding technical detail
+        return (f"\n\nYOUR LAST CAPTION WAS TOO SHORT ({have} characters; at least {floor}). Write the whole answer again in the "
+                "same JSON and on the same hook shape, and make it longer by EXPLAINING, not by adding technical detail: "
+                "say what it means for the reader's shop in everyday words, add one short example or comparison from daily "
+                "life, and say what to do about it. Keep every point one short sentence. Add no fact the SOURCE does not say.")
     return (f"\n\nYOUR LAST CAPTION WAS TOO SHORT ({have} characters; at least {floor}). Write the whole answer again in "
             "the same "
             "JSON, the same hook shape, and add MORE FACTS from the SOURCE: every figure, name, date, clause, who it covers and "
@@ -1175,6 +1192,32 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
                 out, shape, text = again, got, more
                 log.info("idea %s: caption asked again for more facts (%s -> %s chars%s)", str(idea.get("id"))[:8], short[0],
                          len(str(text[lang].get(CAPTION_FLOOR[stream][0]) or "")), "" if not longer else ", still short")
+    if stream == "regulab":
+        # too technical for a shopkeeper (Wan, 1 Dec 2026): one more ask for the same post in everyday words. The plainer answer
+        # is used only when it is still on a valid hook shape, still long enough to be a post and measurably plainer, so a post
+        # is never lost to it; either way the measure is kept on the idea for Wan to see.
+        key, floor = CAPTION_FLOOR.get("regulab", ("instagram", 900))      # the tests empty the floor table; the reader counts
+        before = readability.measure(text.get(lang, {}).get(key))
+        plain = {"checked": True, "before": before, "asked": False}
+        if readability.too_technical(before):
+            plain["asked"] = True
+            again = llm.chat_json(system, user + readability.ask_plainer(before),
+                                  max_tokens=5000 if (want_slides or want_poster) else 3500)
+            if isinstance(again, dict) and again.get("fit") is not False:
+                got = hook_bank.declared(again, stream, family, bank)
+                easier = normalise_text(again.get("text"), stream, lang)
+                after = readability.measure((easier.get(lang) or {}).get(key))
+                if got is not None and (not turn.assigned or got in turn.permitted) and easier.get(lang) \
+                        and len(str((easier[lang]).get(key) or "")) >= int(floor * 0.6) \
+                        and readability.score(after) < readability.score(before):
+                    out, shape, text = again, got, easier
+                    plain["after"], plain["used"] = after, True
+                    log.info("idea %s: caption asked again in plainer words (%s -> %s)", str(idea.get("id"))[:8], before, after)
+                else:
+                    plain["after"], plain["used"] = after, False
+        plain_note = plain
+    else:
+        plain_note = None
     # grammar and spelling, in the post's own language, before anything is stored (Wan, 10 Nov 2026); never changes a fact
     text = fit_captions(text, stream)           # a caption over the platform's hard limit is trimmed by whole paragraphs
     fixed_hook, text, fixed_slides, corrected = proofread.post(llm, out, text, lang)
@@ -1288,6 +1331,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
              "hook_shape": shape, **({"hook_style": bank.id} if bank else {}),
              "hook_in_caption": hook_bank.lead_matches(post["hook"], caption),
              **({"hook_on_cover": cover_state} if cover_state else {}),
+             **({"readability": plain_note} if plain_note else {}),
              "post_id": post_id, "media_jobs": len(jobs), "written_at": datetime.now(UTC).isoformat(),
              "model": getattr(llm, "last_model", "") or llm.s.model}
     if corrected:

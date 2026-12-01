@@ -74,6 +74,7 @@ jobs:
           ZERNIO_API_KEY_1: ${{ secrets.ZERNIO_API_KEY_1 }}
           ZERNIO_API_KEY_2: ${{ secrets.ZERNIO_API_KEY_2 }}
           ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
+          ZERNIO_API_KEY_4: ${{ secrets.ZERNIO_API_KEY_4 }}
           # the picture makers and the writer the redraw needs (the same as media.yml): without them only the ChatGPT login held in the
           # database was tried, and its 402 failed every redraw on 23 Nov 2026
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}

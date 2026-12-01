@@ -277,3 +277,67 @@ def test_the_nasihat_writer_never_types_the_verse_and_gives_no_ruling_and_the_si
     idea = {"stream": "regulab", "source_title": "T", "brief": {"extra_kind": "sirah"}}
     text = "".join(ideas.build_request(idea, {"ok": False}, {}))
     assert "SIRAH" in text and "no hadith you were not given" in text
+
+
+# ---------------------------------------------------------------------- a refused source is never offered again (1 Dec 2026)
+def test_history_skips_a_page_the_writer_refused_and_gives_up_after_three_and_avoids_off_limits_events():
+    ev = [{"year": 2005, "text": "The Civil Partnership Act comes into effect in the United Kingdom.", "page": "https://w/Civil"},
+          {"year": 1971, "text": "During a concert by Frank Zappa the casino burns.", "page": "https://w/Zappa"},
+          {"year": 1928, "text": "Fleming notices that a mould kills bacteria, leading to penicillin.", "page": "https://w/Pen"},
+          {"year": 1990, "text": "A famous bridge is opened to traffic.", "page": "https://w/Bridge"},
+          {"year": 1980, "text": "A railway reaches a coastal town.", "page": "https://w/Rail"},
+          {"year": 1970, "text": "A museum opens its doors.", "page": "https://w/Museum"}]
+    assert history.choose(ev)["page"] == "https://w/Pen", "off-limits events are not offered at all"
+    assert history.choose(ev, {"https://w/Pen"})["page"] == "https://w/Bridge", "the refused page is passed over"
+    assert history.choose(ev, {"https://w/Pen", "https://w/Bridge"})["page"] == "https://w/Rail"
+    three = {"https://w/Pen", "https://w/Bridge", "https://w/Rail"}
+    assert history.choose(ev, three) is None, "three refusals for a date: no history that day, not a loop"
+
+
+def test_a_refused_history_idea_is_not_written_again_on_the_next_run(monkeypatch):
+    """The 1 Dec loop: the writer refused the event, the idea was deleted, nothing remembered it, and the next run drew it again
+    (about 100 times in three hours). The tombstone idea_failures leaves is now read."""
+    from semasa import db, idea_failures
+    _plain(monkeypatch)
+    store = _store(faqs=[])
+    settings = {"brand": BRAND, "autofill": {**ON, "history": True, "evergreen": False}}
+    autofill.run(store, settings, NOW)
+    first = [m for m in store.tables["semasa_ideas"] if m["brief"].get("extra_kind") == "history"]
+    assert first
+    refused = {m["source_url"] for m in first}
+    store.tables["semasa_ideas"].clear()                              # the writer refused them and they were deleted
+    store.tables[db.SETTINGS] = [{"key": idea_failures.SKIP_KEY, "value": {"keys": sorted(refused)}}]
+    autofill.run(store, settings, NOW)
+    assert not [m for m in store.tables["semasa_ideas"] if m["source_url"] in refused], "not drawn again"
+
+
+def test_nasihat_and_faq_and_sirah_also_pass_over_what_was_refused():
+    skip = {f"quran://{islamic.ref_for('2026-09-25')[0]}"}
+    got = islamic.item_for("2026-09-25", fetch=_verse, skip=skip)
+    assert got["ayat_ref"] != islamic.ref_for("2026-09-25")[0] and got["ayat_ref"] in {r for r, _ in islamic.NASIHAT}
+    every = {f"quran://{r}" for r, _ in islamic.NASIHAT}
+    assert islamic.item_for("2026-09-25", fetch=_verse, skip=every) is None
+    from semasa import db, idea_failures
+    store = _store()
+    store.tables[db.SETTINGS] = [{"key": idea_failures.SKIP_KEY, "value": {"keys": ["faq://f1", "faq://f2"]}}]
+    extras = autofill.DayExtras(store)
+    got = extras._faq("2026-09-25", ("apply", "docs"))
+    assert got is None, "both how-to answers were refused: nothing else of the kind in the bank"
+
+
+def test_the_history_feed_is_read_once_and_a_failed_read_is_retried_soon(monkeypatch):
+    history._CACHE.clear()
+    calls = []
+
+    def fake(url, headers=None, timeout=0):
+        calls.append(url)
+
+        class R:
+            status_code = 200
+
+            def json(self):
+                return {"events": [{"year": 1928, "text": "x", "pages": [{"content_urls": {"desktop": {"page": "https://w/P"}}}]}]}
+        return R()
+    monkeypatch.setattr(history.requests, "get", fake)
+    assert history.events(9, 25) and history.events(9, 25) and len(calls) == 1, "kept"
+    history._CACHE.clear()

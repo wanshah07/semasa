@@ -45,19 +45,30 @@ def sirah_cue(text: Any) -> bool:
     return bool(SIRAH_CUE.search(str(text or "")))
 
 
+MAX_TRIES = 3
+
+
 def ref_for(day: str) -> tuple[str, str]:
     """The reference and theme for a date: the list taken in turn by date, so a verse comes back only after the whole list."""
     n = _date.fromisoformat(day[:10]).toordinal()
     return NASIHAT[n % len(NASIHAT)]
 
 
-def item_for(day: str, fetch: Any = None) -> dict[str, Any] | None:
-    """The nasihat candidate for a date, or None when the verse cannot be fetched (it is never written from memory)."""
-    ref, theme = ref_for(day)
-    try:
-        got = (fetch or quran.fetch)(ref, "regulab")
-    except Exception as exc:  # noqa: BLE001 - QuranError, a network error: no verse, no post
-        log.info("nasihat %s not fetched: %s", ref, str(exc)[:100])
+def item_for(day: str, fetch: Any = None, skip: set[str] | None = None) -> dict[str, Any] | None:
+    """The nasihat candidate for a date, or None when the verse cannot be fetched (it is never written from memory). A reference
+    a writer already refused (`quran://<ref>` in `skip`) is passed over for the next one; only MAX_TRIES are tried."""
+    skip = skip or set()
+    n = _date.fromisoformat(day[:10]).toordinal()
+    tries = [NASIHAT[(n + i) % len(NASIHAT)] for i in range(len(NASIHAT))]
+    ref, theme, got = "", "", None
+    for cand in [t for t in tries if f"quran://{t[0]}" not in skip][:MAX_TRIES]:
+        try:
+            got = (fetch or quran.fetch)(cand[0], "regulab")
+            ref, theme = cand
+            break
+        except Exception as exc:  # noqa: BLE001 - QuranError, a network error: try the next, never write from memory
+            log.info("nasihat %s not fetched: %s", cand[0], str(exc)[:100])
+    if not got:
         return None
     label = quran.label(ref)
     return {"id": f"nasihat:{day}", "section": "nasihat", "source": "Al-Quran", "kind": "nasihat",

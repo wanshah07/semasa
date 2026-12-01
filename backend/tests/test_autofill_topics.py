@@ -125,7 +125,7 @@ def test_the_feed_event_is_chosen_for_its_world_not_its_grimness_and_has_a_page(
     ev = _feed(9, 25)
     assert history.choose(ev)["page"].endswith("Penicillin")
     grim_only = [e for e in ev if e["page"] and "Grim" in e["page"]]
-    assert history.choose(grim_only)["page"].endswith("Grim"), "a grim event only when nothing else exists"
+    assert history.choose(grim_only) is None, "a grim event is never offered: a date with none has no history"
     bank = {"year": 2010, "text": "Gunmen killed two guards in a bank robbery.", "page": "https://en.wikipedia.org/wiki/Bank"}
     club = {"year": 1990, "text": "A football club is renamed.", "page": "https://en.wikipedia.org/wiki/Club"}
     assert history.choose([bank, club])["page"].endswith("Club"), "grim loses even when it names a relevant word"

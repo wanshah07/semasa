@@ -11,7 +11,9 @@ NOW = datetime(2026, 9, 24, 2, 0, tzinfo=UTC)            # Thu 24 Sep, 10:00 MYT
 ROTA = ["kosmetik", "halal_my", "makanan", "farmaseutikal"]
 BRAND = {"regulab": {"slots": ["08:00", "13:00", "21:00"], "schedule": {str(d): ROTA for d in range(7)}},
          "linkedin": {"slots": ["06:00"]}}
-ON = {"enabled": True, "days_ahead": 2, "per_run": 5, "streams": ["regulab"], "min_drafts": 0, "history": False}
+# the newspaper is only read when `news` is ticked (Wan, 1 Dec 2026: "buang isu semasa"): these tests are about what happens then
+ON = {"enabled": True, "days_ahead": 2, "per_run": 5, "streams": ["regulab"], "min_drafts": 0, "history": False,
+      "evergreen": False, "news": True}
 
 
 def _news(i, category, title, summary="", hours_ago=3):
@@ -27,6 +29,15 @@ def _store(news=(), ideas_=(), posts=()):
 
 def _written(store):
     return [m["source_title"] for m in store.tables["semasa_ideas"] if (m.get("brief") or {}).get("auto")]
+
+
+def test_headlines_no_longer_ride_in_with_the_unofficial_sources():
+    # 30 Nov: `unofficial` (on by default) brought the newspaper in, and eight posts Wan rejected came from it
+    store = _store(news=[_news(1, "makanan", "Peniaga kopi kena saman"), _news(2, "ekonomi", "Ringgit mengukuh")])
+    on = {k: v for k, v in ON.items() if k != "news"}
+    autofill.run(store, {"brand": BRAND, "autofill": {**on, "unofficial": True}}, NOW)
+    assert store.tables["semasa_ideas"] == []
+    assert autofill.config({"autofill": {"enabled": True}})["news"] is False
 
 
 # ------------------------------------------------------------------------------------------- the cooking-oil blocklist

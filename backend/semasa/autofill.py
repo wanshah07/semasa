@@ -24,7 +24,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import buffer_queue, db, history, idea_failures
+from . import buffer_queue, db, evergreen, history, idea_failures
 from .ideas import ANY_DAY_DOMAINS, FAQ_SOURCE, MYT
 from .log import get_logger
 
@@ -131,7 +131,8 @@ def config(settings: dict[str, Any], now: datetime | None = None) -> dict[str, A
     topics = raw.get("blocked_topics")
     blocked = tuple(str(t).strip().lower() for t in topics if str(t).strip()) if isinstance(topics, list) else BLOCKED_TOPICS
     return {"enabled": on, "days_ahead": days, "blocked": blocked,
-            "history": raw.get("history") is not False, "per_run": per, "streams": streams, "focus": focus, "focus_every": every,
+            "history": raw.get("history") is not False, "evergreen": raw.get("evergreen") is not False, "per_run": per,
+            "streams": streams, "focus": focus, "focus_every": every,
             "regulab_only": only, "linkedin_papers": papers,
             "unofficial": raw.get("unofficial") is not False,      # on unless Wan switches it off (26 Nov 2026)
             "news": raw.get("news") is True,              # the newspaper headline (isu semasa) is OFF unless Wan turns it on
@@ -650,7 +651,9 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
                   .execute().data or [])
     if unofficial and not news:
         social += expert_candidates(store, since)
-    rows = ((news_candidates(store, now) if (news or unofficial) else []) + rows + bank + (faq_candidates(store) if faq else [])
+    # THE NEWSPAPER (isu semasa) IS ONLY READ WHEN `news` IS TICKED (Wan, 1 Dec 2026: "buang isu semasa"). It used to come in with
+    # every unofficial source, which is how the cooking-oil headlines reached the drafts Wan rejected on 30 Nov.
+    rows = ((news_candidates(store, now) if news else []) + rows + bank + (faq_candidates(store) if faq else [])
             + social)
     # a row with no words to write from is no candidate: the OneDrive angle bank carried spreadsheet cells titled "40" and "0"
     # (25 Nov 2026), and the floor spent two of its first three ideas on them, each one failing "no fit" at the writer
@@ -842,6 +845,9 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         if is_open(item):
             brief["open_topic"] = True         # economy, a disaster or sport: written plainly, no rule forced onto it
             brief.pop("relate_regulatory")
+    if item.get("evergreen"):
+        brief.update({"evergreen": item["evergreen"], "evergreen_date": item.get("evergreen_date"),
+                      "instrument_missing": bool(item.get("instrument_missing"))})
     if item.get("section") == "history":
         brief.pop("watch_id")                 # not a feed row: the date says where it came from
         brief.update({"history": True, "history_date": item.get("history_date"), "source_priority": "current"})
@@ -892,31 +898,66 @@ def guideline_first(pool: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(pool, key=guide)
 
 
-class DayHistory:
-    """One history fact for every date (Wan, 30 Nov 2026: "setiap hari ada sejarah"). The first free ws.regulab position of a date
-    takes that date's fact, once: a date that already has a history idea (any status) is done, and so is one whose feed gave
-    nothing, until the next run. LinkedIn never takes one (it cites no encyclopaedia, rule 7)."""
+class DayExtras:
+    """The evergreen posts of a date (Wan, 30 Nov and 1 Dec 2026: "setiap hari ada sejarah", "tambah trivia, cara nak apply/mohon,
+    dokumen apa yang perlu"). The first free ws.regulab position of a date takes that date's HISTORY fact, the next one a FAQ post
+    (how to apply, the documents needed or a trivia fact, by turns), each once: a date that already has one (any status) is
+    done, and so is one the feed or the bank gave nothing for, until the next run. LinkedIn never takes either (it cites no
+    encyclopaedia and the FAQ bank is ws.regulab's, rule 7)."""
 
-    def __init__(self, store: Any, on: bool = True):
-        self.store, self.on, self.seen = store, on, set()
+    def __init__(self, store: Any, history_on: bool = True, evergreen_on: bool = True):
+        self.store, self.history_on, self.evergreen_on = store, history_on, evergreen_on
+        self.done: dict[str, set[str]] = {"history": set(), "evergreen": set()}
+        self._faqs: list[dict[str, Any]] | None = None
+        self._spent: tuple[set[str], set[str]] | None = None
+
+    def _has(self, key: str, date: str) -> bool:
+        try:
+            return bool(self.store.table(db.IDEAS).select("id").eq(f"brief->>{key}", date).limit(1).execute().data)
+        except Exception as exc:  # noqa: BLE001 - a failed read must not write a second one
+            log.info("%s idea check failed: %s", key, str(exc)[:100])
+            return True
+
+    def _bank(self) -> tuple[list[dict[str, Any]], set[str], set[str]]:
+        if self._faqs is None:
+            try:
+                cols = ("id,category,question_bm,question_en,raw_question,answer_bm,answer_en,instrument,answer_source,"
+                        "created_at")
+                self._faqs = (self.store.table(FAQS).select(cols).eq("status", "ready").eq("needs_check", False)
+                              .order("created_at", desc=True).limit(1500).execute().data or [])
+                used = self.store.table(db.IDEAS).select("source_title,brief").eq("source_name", FAQ_SOURCE).execute().data or []
+            except Exception as exc:  # noqa: BLE001
+                log.info("evergreen bank not read: %s", str(exc)[:100])
+                self._faqs, used = [], []
+            self._spent = ({str((u.get("brief") or {}).get("faq_id")) for u in used if isinstance(u.get("brief"), dict)},
+                           {str(u.get("source_title") or "").strip().lower() for u in used})
+        return self._faqs, *(self._spent or (set(), set()))
 
     def item(self, stream: str, date: str) -> dict[str, Any] | None:
-        if not self.on or stream != "regulab" or date in self.seen:
+        if stream != "regulab":
             return None
-        self.seen.add(date)
-        try:
-            if self.store.table(db.IDEAS).select("id").eq("brief->>history_date", date).limit(1).execute().data:
-                return None
-        except Exception as exc:  # noqa: BLE001 - a failed read must not write a second one
-            log.info("history idea check failed: %s", str(exc)[:100])
-            return None
-        return history.item_for(date)
+        if self.history_on and date not in self.done["history"]:
+            self.done["history"].add(date)
+            if not self._has("history_date", date):
+                got = history.item_for(date)
+                if got:
+                    return got                        # the feed gave nothing: this position goes to the FAQ post instead
+        if self.evergreen_on and date not in self.done["evergreen"]:
+            self.done["evergreen"].add(date)
+            if not self._has("evergreen_date", date):
+                rows, ids, titles = self._bank()
+                got = evergreen.choose(rows, date, FAQ_DOMAIN, ids, titles)
+                if got:
+                    got["evergreen_date"] = date
+                    self._faqs = [r for r in rows if f"faq:{r['id']}" != got["id"]]     # not offered again this run
+                    return got
+        return None
 
 
 def fill_floor(store: Any, brand: dict[str, Any], streams: list[str], taken: dict[str, set[tuple[str, str]]],
                pool: list[dict[str, Any]], cfg: dict[str, Any], now: datetime | None = None,
                focus: Focus | None = None, papers: PaperQuota | None = None,
-               hist: DayHistory | None = None) -> tuple[int, int]:
+               hist: DayExtras | None = None) -> tuple[int, int]:
     """Top the drafts waiting for Wan up to `min_drafts`, looking as far ahead as `floor_days` (the 25 Nov 2026 floor). Returns
     (ideas written, still short). Streams take turns, nearest free position first, the rota and each stream's own pick order kept;
     a guideline or a new circular from a regulator is drawn first. A video slot is skipped (a film waits for Start, it is no
@@ -988,7 +1029,7 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
         else:
             streams = cfg["streams"]
         pool = rank_candidates(candidates(store, now, cfg["news"], "faq" in cfg["focus"], cfg["unofficial"], cfg["blocked"]), now)
-        hist = DayHistory(store, cfg["history"])
+        hist = DayExtras(store, cfg["history"], cfg["evergreen"])
         seen = {"pool": len(pool), "faq": sum(1 for x in pool if x.get("section") == "faq")}
         focus = Focus.load(store, cfg)
         papers = PaperQuota.read(store, cfg["linkedin_papers"], now) if "linkedin" in streams else None

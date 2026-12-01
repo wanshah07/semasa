@@ -244,7 +244,7 @@ function AutofillSettings({ settings, save, onToast }) {
       focus: Array.isArray(a?.focus) ? a.focus : ["drgd", "fsqd", "faq"], every: String(a?.focus_every || 3), unofficial: a?.unofficial !== false,
       streams: Array.isArray(a?.streams) ? a.streams : ["regulab", "linkedin"], news: a?.news === true,
       regulabOnly: Array.isArray(a?.regulab_only) ? a.regulab_only : [], papers: String(a?.linkedin_papers_per_week ?? 1),
-      history: a?.history !== false, blocked: (Array.isArray(a?.blocked_topics) ? a.blocked_topics : ["minyak masak", "cooking oil", "ecoss"]).join(", ") });
+      history: a?.history !== false, evergreen: a?.evergreen !== false, blocked: (Array.isArray(a?.blocked_topics) ? a.blocked_topics : ["minyak masak", "cooking oil", "ecoss"]).join(", ") });
   }, [JSON.stringify(a)]); // eslint-disable-line react-hooks/exhaustive-deps -- a change elsewhere must not wipe an edit here
   if (!f) return null;
   const toggleFocus = (k) => setF((x) => ({ ...x, focus: x.focus.includes(k) ? x.focus.filter((y) => y !== k) : [...x.focus, k] }));
@@ -255,7 +255,7 @@ function AutofillSettings({ settings, save, onToast }) {
     try {
       await save("autofill", { enabled: f.enabled, days_ahead: Number(f.days), per_run: Number(f.per), min_drafts: Number(f.floor), focus: f.focus, focus_every: Number(f.every), unofficial: f.unofficial,
         ...(f.reach ? { floor_days: Number(f.reach) } : {}), streams: f.streams, news: f.news, regulab_only: f.regulabOnly, linkedin_papers_per_week: Number(f.papers),
-        history: f.history, blocked_topics: f.blocked.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean) });
+        history: f.history, evergreen: f.evergreen, blocked_topics: f.blocked.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean) });
       onToast(f.enabled ? t("Auto-isi dihidupkan. Larian Semasa seterusnya menulis idea untuk slot kosong; semuanya draf.",
         "Autofill is on. The next Semasa run writes ideas for empty slots; all of them stay drafts.")
         : t("Auto-isi dimatikan.", "Autofill is off."), "ok");
@@ -279,7 +279,7 @@ function AutofillSettings({ settings, save, onToast }) {
         <input type="checkbox" checked={f.news} onChange={(e) => setF((x) => ({ ...x, news: e.target.checked }))} />
         {t("Benarkan berita akhbar (isu semasa) mengisi slot, selepas sumber rasmi", "Let newspaper headlines (isu semasa) fill slots, after the official sources")}</label>
       <p className="mt-1 text-[12px] text-muted">{t("Dimatikan secara lalai: isu semasa datang daripada Hermes (Nous) melalui import. Anda masih boleh Jadikan idea daripada mana-mana berita dengan tangan.",
-        "Off by default: isu semasa comes from Hermes (Nous) through the import route. You can still make an idea of any news item by hand.")}</p>
+        "Off by default and best left off (Wan, 1 Dec 2026: \"buang isu semasa\"): isu semasa comes from Hermes (Nous) through the import route. You can still make an idea of any news item by hand.")}</p>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label><Label>{t("Berapa hari ke depan", "How many days ahead")}</Label><Select value={f.days} onChange={(v) => setF((x) => ({ ...x, days: v }))} options={days} /></label>
         <label><Label>{t("Idea paling banyak setiap larian", "Most ideas per run")}</Label><Select value={f.per} onChange={(v) => setF((x) => ({ ...x, per: v }))} options={per} /></label>
@@ -307,12 +307,17 @@ function AutofillSettings({ settings, save, onToast }) {
       </fieldset>
       <label className="mt-3 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={f.unofficial} onChange={(e) => setF((x) => ({ ...x, unofficial: e.target.checked }))} />
-        {t("Benarkan sumber tidak rasmi (pakar halal dan sains kosmetik, Threads, Facebook, Instagram, YouTube, Reddit, berita) mengisi slot selepas semua sumber rasmi", "Let unofficial sources (the halal and cosmetic-science experts, Threads, Facebook, Instagram, YouTube, Reddit, news) fill slots after every official one")}</label>
+        {t("Benarkan sumber tidak rasmi (pakar halal dan sains kosmetik, Threads, Facebook, Instagram, YouTube, Reddit) mengisi slot selepas semua sumber rasmi", "Let unofficial sources (the halal and cosmetic-science experts, Threads, Facebook, Instagram, YouTube, Reddit) fill slots after every official one")}</label>
       <p className="mt-1 text-[12px] text-muted">{t("Anda menyemak setiap draf sebelum meluluskannya; draf daripada sumber tidak rasmi ditulis daripada soalan di sebaliknya dan dijawab dengan instrumen yang boleh dinamakan. LinkedIn kekal rasmi sahaja.",
         "You review every draft before approving it; a draft from an unofficial source is written from the question behind it and answered from an instrument that can be named. LinkedIn stays official only.")}</p>
       <label className="mt-3 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={f.history} onChange={(e) => setF((x) => ({ ...x, history: e.target.checked }))} />
         {t("Hari ini dalam sejarah: satu fakta sejarah untuk setiap tarikh (ws.regulab sahaja)", "On this day in history: one history fact for every date (ws.regulab only)")}</label>
+      <label className="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={f.evergreen} onChange={(e) => setF((x) => ({ ...x, evergreen: e.target.checked }))} />
+        {t("Kandungan sentiasa relevan daripada bank FAQ: cara mohon, dokumen yang diperlukan dan trivia (ws.regulab sahaja)", "Evergreen posts from the FAQ bank: how to apply, documents needed and trivia (ws.regulab only)")}</label>
+      <p className="mt-1 text-[12px] text-muted">{t("Setiap tarikh dapat satu fakta sejarah dan satu post FAQ (bergilir: cara mohon, dokumen, trivia). Jawapan yang tidak menamakan instrumen ditandakan [SAHKAN] supaya anda lengkapkan sebelum lulus.",
+        "Every date gets one history fact and one FAQ post (taking turns: how to apply, documents, trivia). An answer that names no instrument carries [SAHKAN] so you complete it before approving.")}</p>
       <label className="mt-3 block text-sm"><Label>{t("Topik yang tidak ditulis (asingkan dengan koma)", "Topics never written (comma separated)")}</Label>
         <input className="mt-1 w-full rounded-card border border-line bg-surface px-2 py-1.5 text-sm" value={f.blocked}
           onChange={(e) => setF((x) => ({ ...x, blocked: e.target.value }))} placeholder="minyak masak, cooking oil, ecoss" /></label>

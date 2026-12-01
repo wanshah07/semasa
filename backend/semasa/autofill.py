@@ -938,6 +938,7 @@ class DayExtras:
     def __init__(self, store: Any, history_on: bool = True, evergreen_on: bool = True):
         self.store, self.history_on, self.evergreen_on = store, history_on, evergreen_on
         self.todo: dict[str, list[str]] = {}
+        self.skip = idea_failures.skipped(store)            # what a writer already refused: never offered again
         self._faqs: list[dict[str, Any]] | None = None
         self._spent: tuple[set[str], set[str]] = (set(), set())
 
@@ -972,7 +973,8 @@ class DayExtras:
 
     def _faq(self, date: str, kinds: tuple[str, ...]) -> dict[str, Any] | None:
         rows = self._bank()
-        got = evergreen.choose(rows, date, FAQ_DOMAIN, self._spent[0], self._spent[1], kinds)
+        refused = {k[len("faq://"):] for k in self.skip if k.startswith("faq://")}
+        got = evergreen.choose(rows, date, FAQ_DOMAIN, self._spent[0] | refused, self._spent[1], kinds)
         if got:
             got["evergreen_date"] = date
             got["extra"] = "trivia" if got["evergreen"] == "trivia" else "faq"
@@ -995,22 +997,26 @@ class DayExtras:
         except Exception as exc:  # noqa: BLE001
             log.info("sirah rows not read: %s", str(exc)[:100])
             return None
-        left = [r for r in rows if r["url"] not in spent]
+        left = [r for r in rows if r["url"] not in spent and r["url"] not in self.skip]
         return {**left[0], "open": True, "extra": "sirah"} if left else None
 
     def _resolve(self, token: str, date: str) -> dict[str, Any] | None:
         from . import islamic
         got: dict[str, Any] | None = None
         if token == "history" and self.history_on:
-            got = history.item_for(date)
+            got = history.item_for(date, skip=self.skip)
             if got:
                 got["extra"] = "history"
         elif token == "faq" and self.evergreen_on:
             got = self._faq(date, ("apply", "docs"))
         elif token == "other" and self.evergreen_on:
             for kind in others_order(date):
-                got = (self._faq(date, ("trivia",)) if kind == "trivia" else islamic.item_for(date) if kind == "nasihat"
-                       else self._sirah())
+                if kind == "trivia":
+                    got = self._faq(date, ("trivia",))
+                elif kind == "nasihat":
+                    got = islamic.item_for(date, skip=self.skip)
+                else:
+                    got = self._sirah()
                 if got:
                     break
         if got:

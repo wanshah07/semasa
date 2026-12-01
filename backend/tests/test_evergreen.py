@@ -1,11 +1,13 @@
-"""Evergreen posts (Wan, 1 Dec 2026: "buang isu semasa, tambah trivia, sejarah, cara nak apply/mohon, dokumen apa yang perlu"):
-one history fact and one FAQ post (how to apply, documents needed, trivia) for every date, from Wan's FAQ bank."""
+"""Evergreen posts and the balanced mix (Wan, 1 Dec 2026: "buang isu semasa, tambah trivia, sejarah, cara nak apply/mohon, dokumen
+apa yang perlu", then "nisbah seimbang FAQ Regulator 3, yang lain macam sejarah, sirah, trivia, sejarah apa hari ini, nasihat
+islamik 3"). The core (regulator, FAQ how-to-apply and documents) and the others (history, trivia, nasihat, sirah) are 3:3 over
+two days."""
 
 from datetime import UTC, datetime
 
 from fakestore import FakeStore
 
-from semasa import autofill, evergreen, history
+from semasa import autofill, evergreen, history, islamic
 
 NOW = datetime(2026, 9, 24, 2, 0, tzinfo=UTC)            # Thu 24 Sep, 10:00 MYT: the gaps are 25 and 26 Sep
 ROTA = ["kosmetik", "halal_my", "makanan", "farmaseutikal"]
@@ -82,76 +84,175 @@ def test_an_answer_with_an_instrument_is_preferred_and_cited_and_one_without_is_
     assert evergreen.choose(two, "2026-09-25", autofill.FAQ_DOMAIN)["raw"]["faq_id"] == "f2", "an instrument first"
 
 
+# --------------------------------------------------------------------------------------------------------- the plan
+def test_the_mix_is_three_to_three_over_two_days_and_history_is_every_date():
+    for d in range(1, 29):
+        a, b = f"2026-09-{d:02d}", f"2026-09-{d + 1:02d}"
+        two = autofill.plan_for(a) + autofill.plan_for(b)
+        core = [t for t in two if t in ("faq", "regulator")]
+        other = [t for t in two if t in ("history", "other")]
+        assert len(core) == 3 and len(other) == 3, (a, two)
+        assert autofill.plan_for(a)[0] == "history" and autofill.plan_for(a)[-1] == "regulator"
+        assert autofill.plan_for(a) != autofill.plan_for(b), "the two days differ: 2 core + 1 other, then 1 core + 2 others"
+
+
+def test_the_other_kinds_take_turns_on_the_odd_dates():
+    firsts = []
+    for d in range(1, 29):
+        day = f"2026-09-{d:02d}"
+        if "other" in autofill.plan_for(day):
+            firsts.append(autofill.others_order(day)[0])
+            assert sorted(autofill.others_order(day)) == sorted(autofill.OTHERS)
+    assert set(firsts) == set(autofill.OTHERS) and firsts[0] != firsts[1]
+
+
 # --------------------------------------------------------------------------------------------------------- the run
 def _feed(month, day, get=None):
     return [{"year": 1928, "text": "Alexander Fleming notices that a mould kills bacteria, leading to penicillin.",
              "page": "https://en.wikipedia.org/wiki/Penicillin"}]
 
 
-def test_a_date_gets_its_history_fact_first_then_one_faq_post_and_then_the_ordinary_pick(monkeypatch):
+def _verse(ref, stream, client=None):
+    return {"ayat": ref, "ayat_ar": "x", "ayat_tr": f"Terjemahan sebenar bagi {ref}.", "ayat_ed": "ms.basmeih@alquran.cloud"}
+
+
+def _plain(monkeypatch):
     monkeypatch.setattr(history, "events", _feed)
+    monkeypatch.setattr(islamic.quran, "fetch", _verse)
+
+
+def _by_date(store):
+    out = {}
+    for m in store.tables["semasa_ideas"]:
+        out.setdefault(m["brief"]["position"]["date"], []).append(m)
+    return out
+
+
+def _kinds(rows):
+    return [(m["brief"].get("extra_kind"), m["brief"]["position"]["slot"]) for m in rows]
+
+
+def test_each_date_follows_its_plan_and_the_regulators_slot_is_left_to_the_ordinary_pick(monkeypatch):
+    _plain(monkeypatch)
     store = _store()
     autofill.run(store, {"brand": BRAND, "autofill": {**ON, "history": True}}, NOW)
-    made = store.tables["semasa_ideas"]
-    by_date = {}
-    for m in made:
-        by_date.setdefault(m["brief"]["position"]["date"], []).append(m)
-    for date, rows in by_date.items():
-        assert rows[0]["brief"].get("history_date") == date and rows[0]["brief"]["position"]["slot"] == "08:00"
-        assert rows[1]["brief"].get("evergreen") in evergreen.KINDS and rows[1]["brief"]["position"]["slot"] == "13:00"
-        assert rows[1]["brief"]["evergreen_date"] == date
-        assert len(rows) == 2, "no official item exists, so the third slot stays a gap"
-    assert set(by_date) == {"2026-09-25", "2026-09-26"}
+    by = _by_date(store)
+    assert set(by) == {"2026-09-25", "2026-09-26"}
+    for date, rows in by.items():
+        want = [t for t in autofill.plan_for(date) if t != "regulator"]
+        assert len(rows) == len(want), "no official item exists, so the regulator's slot stays a gap"
+        assert rows[0]["brief"]["extra_kind"] == "history" and rows[0]["brief"]["position"]["slot"] == "08:00"
+        second = rows[1]["brief"]["extra_kind"]
+        assert second == ("faq" if want[1] == "faq" else second) and second != "history"
+        if want[1] == "other":
+            assert second in autofill.OTHERS and second in ("trivia", "nasihat")     # sirah has no row here
+        assert all(m["brief"]["extra_date"] == date for m in rows)
 
 
-def test_the_faq_idea_carries_its_kind_its_missing_instrument_and_no_source_url():
+def test_a_nasihat_idea_rests_on_the_fetched_translation_and_names_its_ayat_and_cites_no_page(monkeypatch):
+    _plain(monkeypatch)
+    store = _store(faqs=[])
+    odd = next(d for d in ("2026-09-25", "2026-09-26") if "other" in autofill.plan_for(d))
+    pick = autofill.others_order(odd)[0]
+    autofill.run(store, {"brand": BRAND, "autofill": {**ON, "history": False}}, NOW)
+    got = [m for m in _by_date(store).get(odd, []) if m["brief"].get("extra_kind") == "nasihat"]
+    if pick != "nasihat":              # that date takes trivia first and the empty bank has none: nasihat is the next in order
+        assert got
+    m = got[0]
+    ref = m["brief"]["ayat_ref"]
+    assert m["source_url"] == f"quran://{ref}" and m["source_name"] == "Al-Quran" and m["domain"] is None
+    assert f"Terjemahan sebenar bagi {ref}." in m["source_summary"] and "watch_id" not in m["brief"]
+
+
+def test_no_verse_no_nasihat_and_the_position_goes_to_the_ordinary_pick(monkeypatch):
+    monkeypatch.setattr(history, "events", _feed)
+
+    def down(ref, stream, client=None):
+        raise OSError("no route")
+    monkeypatch.setattr(islamic.quran, "fetch", down)
+    assert islamic.item_for("2026-09-25") is None
+    store = _store(faqs=[])
+    autofill.run(store, {"brand": BRAND, "autofill": ON}, NOW)
+    assert not [m for m in store.tables["semasa_ideas"] if m["brief"].get("extra_kind") == "nasihat"]
+
+
+def test_the_nasihat_list_is_whole_references_that_exist_and_each_comes_round_in_turn():
+    assert len({r for r, _ in islamic.NASIHAT}) == len(islamic.NASIHAT)
+    days = {islamic.ref_for(f"2026-10-{d:02d}")[0] for d in range(1, 29)}
+    assert len(days) == len(islamic.NASIHAT)
+    assert islamic.ref_for("2026-09-25") != islamic.ref_for("2026-09-26")
+    item = islamic.item_for("2026-09-25", fetch=_verse)
+    assert item["section"] == "nasihat" and item["open"] is True and item["url"].startswith("quran://")
+    assert item["extra"] == "nasihat" and item["ayat_ref"] == islamic.ref_for("2026-09-25")[0]
+
+
+def test_a_sirah_row_from_the_feed_is_used_once_and_none_means_no_sirah_post(monkeypatch):
+    _plain(monkeypatch)
+    row = {"id": "w1", "section": "regulatory", "source": "Mufti WP", "title": "Bayan Linnas: pengajaran sirah hijrah Nabi",
+           "url": "https://muftiwp.gov.my/sirah-1", "summary": "Pengajaran daripada sirah hijrah Nabi.", "domain": "fatwa",
+           "relevant": True, "dismissed": False, "raw": {}, "created_at": "2026-11-20T00:00:00+00:00"}
+    other = {**row, "id": "w2", "title": "Notis halal", "url": "https://x/halal", "summary": "Sijil halal."}
+    store = _store(faqs=[])
+    store.tables["semasa_watch"] = [row, other]
+    extras = autofill.DayExtras(store)
+    got = extras._sirah()
+    assert got["id"] == "w1" and got["extra"] == "sirah" and got["open"] is True
+    store.tables["semasa_ideas"].append({"source_url": row["url"]})
+    assert extras._sirah() is None, "used once"
+    assert autofill.DayExtras(_store(faqs=[]))._sirah() is None, "an empty feed: no sirah, nothing from memory"
+
+
+# -------------------------------------------------------------------------------------------------------- the FAQ post
+def test_the_faq_idea_carries_its_kind_its_missing_instrument_and_no_source_url(monkeypatch):
+    _plain(monkeypatch)
     store = _store()
     autofill.run(store, {"brand": BRAND, "autofill": ON}, NOW)
     got = _evergreen(store)
-    assert len(got) == 2
+    assert got, "an even date makes a FAQ post"
     for m in got:
         assert m["source_url"] is None and m["source_name"] == autofill.FAQ_SOURCE and m["stream"] == "regulab"
         assert m["brief"]["faq_id"] and "watch_id" not in m["brief"]
         assert m["brief"]["instrument_missing"] is (m["brief"]["faq_id"] != "f2")
 
 
-def test_a_faq_row_is_used_once_across_dates_and_runs():
+def test_a_faq_row_is_used_once_across_dates_and_runs(monkeypatch):
+    _plain(monkeypatch)
     store = _store()
     settings = {"brand": BRAND, "autofill": ON}
     autofill.run(store, settings, NOW)
-    first = {m["brief"]["faq_id"] for m in _evergreen(store)}
-    assert len(first) == 2
+    n = len(store.tables["semasa_ideas"])
     autofill.run(store, settings, NOW)
-    assert len(_evergreen(store)) == 2, "each date already has its FAQ post"
-    later = datetime(2026, 9, 26, 2, 0, tzinfo=UTC)
-    autofill.run(store, settings, later)
+    assert len(store.tables["semasa_ideas"]) == n, "each date already holds its kinds"
+    autofill.run(store, settings, datetime(2026, 9, 26, 2, 0, tzinfo=UTC))
     ids = [m["brief"]["faq_id"] for m in _evergreen(store)]
     assert len(ids) == len(set(ids)), "a row is never written twice"
 
 
-def test_a_history_feed_that_is_down_leaves_the_slot_to_the_faq_post(monkeypatch):
+def test_a_history_feed_that_is_down_leaves_its_position_to_the_ordinary_pick(monkeypatch):
     monkeypatch.setattr(history, "events", lambda m, d, get=None: [])
+    monkeypatch.setattr(islamic.quran, "fetch", _verse)
     store = _store()
     autofill.run(store, {"brand": BRAND, "autofill": {**ON, "history": True}}, NOW)
-    got = store.tables["semasa_ideas"]
-    assert [m["brief"]["position"]["slot"] for m in got] == ["08:00", "08:00"]
-    assert all(m["brief"].get("evergreen") for m in got)
+    assert not [m for m in store.tables["semasa_ideas"] if m["brief"].get("extra_kind") == "history"]
+    assert all(m["brief"]["position"]["slot"] == "13:00" for m in store.tables["semasa_ideas"]), "slot 1 stays for the pick"
 
 
-def test_evergreen_is_switchable_and_never_goes_to_linkedin():
+def test_evergreen_is_switchable_and_never_goes_to_linkedin(monkeypatch):
+    _plain(monkeypatch)
     store = _store()
     autofill.run(store, {"brand": BRAND, "autofill": {**ON, "evergreen": False}}, NOW)
     assert store.tables["semasa_ideas"] == []
-    autofill.run(store, {"brand": BRAND, "autofill": {**ON, "streams": ["linkedin"]}}, NOW)
+    autofill.run(store, {"brand": BRAND, "autofill": {**ON, "streams": ["linkedin"], "history": True}}, NOW)
     assert store.tables["semasa_ideas"] == []
     assert autofill.config({"autofill": {"enabled": True}})["evergreen"] is True
     assert autofill.config({"autofill": {"enabled": True, "evergreen": False}})["evergreen"] is False
 
 
-def test_an_empty_bank_writes_nothing_and_does_not_crash():
+def test_an_empty_bank_writes_no_faq_post_and_does_not_crash(monkeypatch):
+    _plain(monkeypatch)
     store = _store(faqs=[])
-    autofill.run(store, {"brand": BRAND, "autofill": ON}, NOW)
-    assert store.tables["semasa_ideas"] == []
+    autofill.run(store, {"brand": BRAND, "autofill": {**ON, "history": False, "evergreen": True}}, NOW)
+    assert not [m for m in store.tables["semasa_ideas"] if m["brief"].get("extra_kind") == "faq"]
 
 
 def test_the_writer_is_told_what_each_kind_is_for_and_not_to_invent_an_instrument():
@@ -163,3 +264,16 @@ def test_the_writer_is_told_what_each_kind_is_for_and_not_to_invent_an_instrumen
         assert word in text and "not news" in text and "NO instrument" in text and "SAHKAN" in text
     idea = {"stream": "regulab", "source_title": "T", "brief": {"evergreen": "docs", "instrument_missing": False}}
     assert "NO instrument" not in "".join(ideas.build_request(idea, {"ok": False}, {}))
+
+
+def test_the_nasihat_writer_never_types_the_verse_and_gives_no_ruling_and_the_sirah_writer_invents_nothing():
+    from semasa import ideas
+    idea = {"stream": "regulab", "source_title": "T", "source_url": "quran://2:168",
+            "source_summary": "Al-Baqarah 2:168. Terjemahan: x", "brief": {"extra_kind": "nasihat", "ayat_ref": "2:168"}}
+    system, user = ideas.build_request(idea, ideas.stored_source(idea), {})
+    text = system + user
+    assert '"ayat": "2:168"' in text and "NEVER type the Arabic" in text and "No ruling, no fatwa" in text
+    assert "an ayat of the Quran with its published translation" in text
+    idea = {"stream": "regulab", "source_title": "T", "brief": {"extra_kind": "sirah"}}
+    text = "".join(ideas.build_request(idea, {"ok": False}, {}))
+    assert "SIRAH" in text and "no hadith you were not given" in text

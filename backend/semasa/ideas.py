@@ -124,7 +124,7 @@ def faq_source(idea: dict[str, Any]) -> dict[str, Any] | None:
             **({} if text else {"why": "the FAQ entry had no answer"})}
 
 
-STORED_SCHEMES = ("onedrive://", "myra://")
+STORED_SCHEMES = ("onedrive://", "myra://", "quran://")
 STORED_HOSTS = ("reddit.com", "youtube.com", "youtu.be", "threads.net", "threads.com", "facebook.com", "instagram.com")
 
 
@@ -140,7 +140,9 @@ def stored_source(idea: dict[str, Any]) -> dict[str, Any] | None:
         return None
     text = str(idea.get("source_summary") or "").strip()
     label = ("an argument people are having in public (never name the platform, a subreddit, a channel or a person)"
-             if not url.startswith(STORED_SCHEMES) else "an angle from Wan's own reference library")
+             if not url.startswith(STORED_SCHEMES) else
+             "an ayat of the Quran with its published translation" if url.startswith("quran://")
+             else "an angle from Wan's own reference library")
     return {"ok": bool(text), "url": None, "title": str(idea.get("source_title") or ""), "description": "",
             "image": None, "text": text[:SOURCE_TEXT_MAX], "label": label,
             **({} if text else {"why": "the row carried no summary"})}
@@ -679,6 +681,22 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
                      f"Use ONLY what the FAQ answer says: {kind[1]} Never add a fee, a duration, a form number, a clause or an "
                      "agency the answer "
                      "does not name, and never say \"mengikut peraturan terkini\" or any claim that it is current." + missing)
+    if flags.get("extra_kind") == "nasihat" and flags.get("ayat_ref"):
+        ref = flags["ayat_ref"]
+        lines.append(
+            f"NASIHAT ISLAMIK (Wan, 1 Dec 2026): a short, humble reminder anchored on ONE ayat, {ref}. The SOURCE gives its "
+            "published translation: read it and say in your own plain words what it asks of a business owner (halal and good, "
+            "a just measure, trusts, checking before believing), nothing it does not say. "
+            f"Put the ayat on ONE slide as \"ayat\": \"{ref}\" (title \"Peringatan\", no points): Semasa fetches the Arabic and "
+            "the translation itself, so NEVER type the Arabic or the translation yourself, in a slide or in the caption. "
+            "No ruling, no fatwa, no hadith, no \"hukumnya\", no tafsir you were not given, nothing that tells a reader they "
+            "are sinful. A reminder to ourselves, in the first person plural. Never the cover.")
+    if flags.get("extra_kind") == "sirah":
+        lines.append(
+            "SIRAH (Wan, 1 Dec 2026): the SOURCE is a scholar's or an authority's own words about the Prophet's life. Use ONLY "
+            "what it says: no event, date, name or saying it does not give, no hadith you were not given, and no dramatised "
+            "dialogue. Say what the episode teaches in plain words, respectfully (\"Nabi Muhammad SAW\"). If the SOURCE gives "
+            "too little to write one true paragraph, answer {\"fit\": false, \"why_not\": \"what is missing\"}.")
     if flags.get("history"):
         lines.append("HARI INI DALAM SEJARAH (Wan, 30 Nov 2026: a history fact for every date). The SOURCE is one dated event "
                      "from a public encyclopaedia's \"on this day\" list: tell it as a short, true story of THAT event, opening "

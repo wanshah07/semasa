@@ -848,9 +848,15 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
     if item.get("evergreen"):
         brief.update({"evergreen": item["evergreen"], "evergreen_date": item.get("evergreen_date"),
                       "instrument_missing": bool(item.get("instrument_missing"))})
-    if item.get("section") == "history":
+    if item.get("extra"):
+        brief.update({"extra_kind": item["extra"], "extra_date": item.get("extra_date") or date})
+    if item.get("ayat_ref"):
+        brief["ayat_ref"] = item["ayat_ref"]
+    if item.get("section") in ("history", "nasihat"):
         brief.pop("watch_id")                 # not a feed row: the date says where it came from
-        brief.update({"history": True, "history_date": item.get("history_date"), "source_priority": "current"})
+        brief["source_priority"] = "current"
+    if item.get("section") == "history":
+        brief.update({"history": True, "history_date": item.get("history_date")})
     if fmt:
         brief["slot_format"] = fmt             # the rota's format for this slot, shown on the idea
     if fmt in ("carousel", "poster"):
@@ -898,27 +904,58 @@ def guideline_first(pool: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(pool, key=guide)
 
 
+# THE BALANCED MIX (Wan, 1 Dec 2026: "nisbah seimbang FAQ Regulator 3, yang lain macam sejarah, sirah, trivia, sejarah apa
+# hari ini, nasihat islamik 3"). Half of ws.regulab's positions are the CORE (the regulator feed and the FAQ bank's how-to-
+# apply and documents answers) and half are OTHERS (today in history, trivia, a nasihat on an ayat, a sirah row from the
+# feed). The three slots a day do not split in half, so the mix is 3:3 over TWO days: an even date is history + FAQ +
+# regulator (1 other, 2 core), an odd date is history + one of trivia / nasihat / sirah + regulator (2 others, 1 core).
+# History is every date, as Wan asked on 30 Nov.
+OTHERS = ("trivia", "nasihat", "sirah")
+SIRAH_ROWS = 200
+PLAN_EVEN = ("history", "faq", "regulator")
+PLAN_ODD = ("history", "other", "regulator")
+
+
+def plan_for(day: str) -> list[str]:
+    """The kinds of a date's positions in slot order: history, then a FAQ post (even dates) or one of the others (odd dates), then
+    the regulator's own pick. `regulator` is never made here: the caller's ordinary pick fills it."""
+    return list(PLAN_EVEN if datetime.strptime(day[:10], "%Y-%m-%d").toordinal() % 2 == 0 else PLAN_ODD)
+
+
+def others_order(day: str) -> list[str]:
+    """The OTHERS in the order a date tries them, one start per odd date so each comes round in turn."""
+    n = datetime.strptime(day[:10], "%Y-%m-%d").toordinal() // 2
+    return [OTHERS[(n + i) % len(OTHERS)] for i in range(len(OTHERS))]
+
+
 class DayExtras:
-    """The evergreen posts of a date (Wan, 30 Nov and 1 Dec 2026: "setiap hari ada sejarah", "tambah trivia, cara nak apply/mohon,
-    dokumen apa yang perlu"). The first free ws.regulab position of a date takes that date's HISTORY fact, the next one a FAQ post
-    (how to apply, the documents needed or a trivia fact, by turns), each once: a date that already has one (any status) is
-    done, and so is one the feed or the bank gave nothing for, until the next run. LinkedIn never takes either (it cites no
-    encyclopaedia and the FAQ bank is ws.regulab's, rule 7)."""
+    """The balanced mix's own positions (see PLAN_EVEN and PLAN_ODD). `item(stream, date)` is asked once per free ws.regulab
+    position of a date, in slot order, and answers the item that position takes, or None when it goes to the ordinary pick: the
+    regulator's turn, or a kind that has nothing today (the feed is down, the bank holds nothing fit, no sirah row exists).
+    A kind a date already holds (any status) is not made twice, so a run, or the next run, never doubles a date. LinkedIn takes
+    none of it (it cites no encyclopaedia, and the FAQ bank and the ayat are ws.regulab's, rule 7)."""
 
     def __init__(self, store: Any, history_on: bool = True, evergreen_on: bool = True):
         self.store, self.history_on, self.evergreen_on = store, history_on, evergreen_on
-        self.done: dict[str, set[str]] = {"history": set(), "evergreen": set()}
+        self.todo: dict[str, list[str]] = {}
         self._faqs: list[dict[str, Any]] | None = None
-        self._spent: tuple[set[str], set[str]] | None = None
+        self._spent: tuple[set[str], set[str]] = (set(), set())
 
-    def _has(self, key: str, date: str) -> bool:
+    def _present(self, date: str) -> set[str]:
+        """The plan's kinds the date already holds. A failed read says everything is held: it must not write a second one."""
+        have: set[str] = set()
         try:
-            return bool(self.store.table(db.IDEAS).select("id").eq(f"brief->>{key}", date).limit(1).execute().data)
-        except Exception as exc:  # noqa: BLE001 - a failed read must not write a second one
-            log.info("%s idea check failed: %s", key, str(exc)[:100])
-            return True
+            for key in ("history_date", "evergreen_date", "extra_date"):
+                for r in (self.store.table(db.IDEAS).select("brief").eq(f"brief->>{key}", date).limit(20).execute().data or []):
+                    b = r.get("brief") if isinstance(r.get("brief"), dict) else {}
+                    kind = str(b.get("extra_kind") or ("history" if key == "history_date" else b.get("evergreen") or ""))
+                    have.add({"history": "history", "apply": "faq", "docs": "faq", "faq": "faq"}.get(kind, "other"))
+        except Exception as exc:  # noqa: BLE001
+            log.info("extras check failed: %s", str(exc)[:100])
+            return {"history", "faq", "other"}
+        return have
 
-    def _bank(self) -> tuple[list[dict[str, Any]], set[str], set[str]]:
+    def _bank(self) -> list[dict[str, Any]]:
         if self._faqs is None:
             try:
                 cols = ("id,category,question_bm,question_en,raw_question,answer_bm,answer_en,instrument,answer_source,"
@@ -931,26 +968,64 @@ class DayExtras:
                 self._faqs, used = [], []
             self._spent = ({str((u.get("brief") or {}).get("faq_id")) for u in used if isinstance(u.get("brief"), dict)},
                            {str(u.get("source_title") or "").strip().lower() for u in used})
-        return self._faqs, *(self._spent or (set(), set()))
+        return self._faqs
+
+    def _faq(self, date: str, kinds: tuple[str, ...]) -> dict[str, Any] | None:
+        rows = self._bank()
+        got = evergreen.choose(rows, date, FAQ_DOMAIN, self._spent[0], self._spent[1], kinds)
+        if got:
+            got["evergreen_date"] = date
+            got["extra"] = "trivia" if got["evergreen"] == "trivia" else "faq"
+            self._faqs = [r for r in rows if f"faq:{r['id']}" != got["id"]]        # not offered again this run
+        return got
+
+    def _sirah(self) -> dict[str, Any] | None:
+        """A row the regulator feed already holds about the sirah, unused. None while the feed holds none (nothing is written
+        from memory)."""
+        from . import islamic
+        try:
+            since = (datetime.now(UTC) - timedelta(days=FATWA_DAYS)).isoformat()
+            rows = (self.store.table(WATCH).select(SELECT).eq("relevant", True).eq("dismissed", False).eq("domain", "fatwa")
+                    .gte("created_at", since).order("created_at", desc=True).limit(SIRAH_ROWS).execute().data or [])
+            rows = [r for r in rows if islamic.sirah_cue(f"{r.get('title') or ''} {r.get('summary') or ''}") and r.get("url")]
+            spent: set[str] = set()
+            for chunk in db._in_filter_chunks([r["url"] for r in rows]):
+                spent |= {x.get("source_url") for x in (self.store.table(db.IDEAS).select("source_url").in_("source_url", chunk)
+                                                        .execute().data or [])}
+        except Exception as exc:  # noqa: BLE001
+            log.info("sirah rows not read: %s", str(exc)[:100])
+            return None
+        left = [r for r in rows if r["url"] not in spent]
+        return {**left[0], "open": True, "extra": "sirah"} if left else None
+
+    def _resolve(self, token: str, date: str) -> dict[str, Any] | None:
+        from . import islamic
+        got: dict[str, Any] | None = None
+        if token == "history" and self.history_on:
+            got = history.item_for(date)
+            if got:
+                got["extra"] = "history"
+        elif token == "faq" and self.evergreen_on:
+            got = self._faq(date, ("apply", "docs"))
+        elif token == "other" and self.evergreen_on:
+            for kind in others_order(date):
+                got = (self._faq(date, ("trivia",)) if kind == "trivia" else islamic.item_for(date) if kind == "nasihat"
+                       else self._sirah())
+                if got:
+                    break
+        if got:
+            got["extra_date"] = date
+        return got
 
     def item(self, stream: str, date: str) -> dict[str, Any] | None:
         if stream != "regulab":
             return None
-        if self.history_on and date not in self.done["history"]:
-            self.done["history"].add(date)
-            if not self._has("history_date", date):
-                got = history.item_for(date)
-                if got:
-                    return got                        # the feed gave nothing: this position goes to the FAQ post instead
-        if self.evergreen_on and date not in self.done["evergreen"]:
-            self.done["evergreen"].add(date)
-            if not self._has("evergreen_date", date):
-                rows, ids, titles = self._bank()
-                got = evergreen.choose(rows, date, FAQ_DOMAIN, ids, titles)
-                if got:
-                    got["evergreen_date"] = date
-                    self._faqs = [r for r in rows if f"faq:{r['id']}" != got["id"]]     # not offered again this run
-                    return got
+        if date not in self.todo:
+            have = self._present(date)
+            self.todo[date] = [t for t in plan_for(date) if t not in have]
+        while self.todo[date]:
+            token = self.todo[date].pop(0)
+            return None if token == "regulator" else self._resolve(token, date)
         return None
 
 

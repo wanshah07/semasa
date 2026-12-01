@@ -305,7 +305,9 @@ def test_a_caption_under_its_floor_is_asked_again_for_more_facts():
     assert ideas.caption_short({"bm": {"instagram": longer}}, "regulab", "bm") is None
     assert ideas.caption_short({"en": {"linkedin": "x" * 1499}}, "linkedin", "en") is not None
     assert ideas.caption_short({"en": {"linkedin": "x" * 1500}}, "linkedin", "en") is None
-    assert "TOO SHORT" in ideas.ask_longer(10, 900, "regulab") and "MORE FACTS" in ideas.ask_longer(10, 900, "regulab")
+    reg, li = ideas.ask_longer(10, 900, "regulab"), ideas.ask_longer(10, 1500, "linkedin")
+    assert "TOO SHORT" in reg and "EXPLAINING" in reg and "MORE FACTS" not in reg, "ws.regulab is made longer by explaining"
+    assert "TOO SHORT" in li and "MORE FACTS" in li, "LinkedIn is made longer by more facts: its readers are peers"
 
 
 @pytest.mark.caption_floor

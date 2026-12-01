@@ -24,7 +24,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import buffer_queue, db, evergreen, history, idea_failures
+from . import buffer_queue, db, evergreen, history, idea_failures, irsyad
 from .ideas import ANY_DAY_DOMAINS, FAQ_SOURCE, MYT
 from .log import get_logger
 
@@ -824,7 +824,7 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
     # headline or a social post (both off unless Wan switched `news` on) is "current". An announcement by a regulator
     # or the government is flagged so the writer opens with who announced what and from when.
     faq = item.get("section") == "faq"
-    official = item.get("section") in OFFICIAL_SECTIONS or faq               # an FAQ answer rests on its instrument
+    official = item.get("section") in (*OFFICIAL_SECTIONS, "hadith", "sirah") or faq    # the Mufti's own page, or an FAQ answer
     brief = {"position": {"date": date, "slot": slot}, "auto": True, "watch_id": item["id"],
              "hook_required": True, "story_mode": True, "source_priority": "official" if official else "current"}
     topic = topic_of(item)
@@ -941,6 +941,7 @@ class DayExtras:
         self.skip = idea_failures.skipped(store)            # what a writer already refused: never offered again
         self._faqs: list[dict[str, Any]] | None = None
         self._spent: tuple[set[str], set[str]] = (set(), set())
+        self._irsyad: list[dict[str, Any]] | None = None
 
     def _present(self, date: str) -> set[str]:
         """The plan's kinds the date already holds. A failed read says everything is held: it must not write a second one."""
@@ -981,7 +982,7 @@ class DayExtras:
             self._faqs = [r for r in rows if f"faq:{r['id']}" != got["id"]]        # not offered again this run
         return got
 
-    def _sirah(self) -> dict[str, Any] | None:
+    def _sirah(self, date: str) -> dict[str, Any] | None:
         """A row the regulator feed already holds about the sirah, unused. None while the feed holds none (nothing is written
         from memory)."""
         from . import islamic
@@ -998,10 +999,29 @@ class DayExtras:
             log.info("sirah rows not read: %s", str(exc)[:100])
             return None
         left = [r for r in rows if r["url"] not in spent and r["url"] not in self.skip]
-        return {**left[0], "open": True, "extra": "sirah"} if left else None
+        if left:
+            return {**left[0], "open": True, "extra": "sirah"}
+        return irsyad.item_for("sirah", date, self._irsyad_entries(), self.skip)       # the Mufti's own series, in Malay
+
+    def _irsyad_entries(self) -> list[dict[str, Any]]:
+        if self._irsyad is None:
+            self._irsyad = irsyad.entries()
+        return self._irsyad
+
+    def _nasihat(self, date: str) -> dict[str, Any] | None:
+        """A reminder: an ayat (fetched, never typed) or a hadith the Mufti's Office explains (written from its page), the two
+        taking turns in blocks of six days, the other one standing in when the first has nothing."""
+        from . import islamic
+        ayat_first = (datetime.strptime(date[:10], "%Y-%m-%d").toordinal() // 6) % 2 == 0
+        ayat = lambda: islamic.item_for(date, skip=self.skip)  # noqa: E731
+        hadith = lambda: irsyad.item_for("hadith", date, self._irsyad_entries(), self.skip)  # noqa: E731
+        for make in ((ayat, hadith) if ayat_first else (hadith, ayat)):
+            got = make()
+            if got:
+                return got
+        return None
 
     def _resolve(self, token: str, date: str) -> dict[str, Any] | None:
-        from . import islamic
         got: dict[str, Any] | None = None
         if token == "history" and self.history_on:
             got = history.item_for(date, skip=self.skip)
@@ -1014,9 +1034,9 @@ class DayExtras:
                 if kind == "trivia":
                     got = self._faq(date, ("trivia",))
                 elif kind == "nasihat":
-                    got = islamic.item_for(date, skip=self.skip)
+                    got = self._nasihat(date)
                 else:
-                    got = self._sirah()
+                    got = self._sirah(date)
                 if got:
                     break
         if got:

@@ -243,7 +243,8 @@ function AutofillSettings({ settings, save, onToast }) {
       floor: String(a?.min_drafts ?? 2), reach: a?.floor_days,
       focus: Array.isArray(a?.focus) ? a.focus : ["drgd", "fsqd", "faq"], every: String(a?.focus_every || 3), unofficial: a?.unofficial !== false,
       streams: Array.isArray(a?.streams) ? a.streams : ["regulab", "linkedin"], news: a?.news === true,
-      regulabOnly: Array.isArray(a?.regulab_only) ? a.regulab_only : [], papers: String(a?.linkedin_papers_per_week ?? 1) });
+      regulabOnly: Array.isArray(a?.regulab_only) ? a.regulab_only : [], papers: String(a?.linkedin_papers_per_week ?? 1),
+      history: a?.history !== false, blocked: (Array.isArray(a?.blocked_topics) ? a.blocked_topics : ["minyak masak", "cooking oil", "ecoss"]).join(", ") });
   }, [JSON.stringify(a)]); // eslint-disable-line react-hooks/exhaustive-deps -- a change elsewhere must not wipe an edit here
   if (!f) return null;
   const toggleFocus = (k) => setF((x) => ({ ...x, focus: x.focus.includes(k) ? x.focus.filter((y) => y !== k) : [...x.focus, k] }));
@@ -253,7 +254,8 @@ function AutofillSettings({ settings, save, onToast }) {
     setBusy(true);
     try {
       await save("autofill", { enabled: f.enabled, days_ahead: Number(f.days), per_run: Number(f.per), min_drafts: Number(f.floor), focus: f.focus, focus_every: Number(f.every), unofficial: f.unofficial,
-        ...(f.reach ? { floor_days: Number(f.reach) } : {}), streams: f.streams, news: f.news, regulab_only: f.regulabOnly, linkedin_papers_per_week: Number(f.papers) });
+        ...(f.reach ? { floor_days: Number(f.reach) } : {}), streams: f.streams, news: f.news, regulab_only: f.regulabOnly, linkedin_papers_per_week: Number(f.papers),
+        history: f.history, blocked_topics: f.blocked.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean) });
       onToast(f.enabled ? t("Auto-isi dihidupkan. Larian Semasa seterusnya menulis idea untuk slot kosong; semuanya draf.",
         "Autofill is on. The next Semasa run writes ideas for empty slots; all of them stay drafts.")
         : t("Auto-isi dimatikan.", "Autofill is off."), "ok");
@@ -308,6 +310,14 @@ function AutofillSettings({ settings, save, onToast }) {
         {t("Benarkan sumber tidak rasmi (pakar halal dan sains kosmetik, Threads, Facebook, Instagram, YouTube, Reddit, berita) mengisi slot selepas semua sumber rasmi", "Let unofficial sources (the halal and cosmetic-science experts, Threads, Facebook, Instagram, YouTube, Reddit, news) fill slots after every official one")}</label>
       <p className="mt-1 text-[12px] text-muted">{t("Anda menyemak setiap draf sebelum meluluskannya; draf daripada sumber tidak rasmi ditulis daripada soalan di sebaliknya dan dijawab dengan instrumen yang boleh dinamakan. LinkedIn kekal rasmi sahaja.",
         "You review every draft before approving it; a draft from an unofficial source is written from the question behind it and answered from an instrument that can be named. LinkedIn stays official only.")}</p>
+      <label className="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={f.history} onChange={(e) => setF((x) => ({ ...x, history: e.target.checked }))} />
+        {t("Hari ini dalam sejarah: satu fakta sejarah untuk setiap tarikh (ws.regulab sahaja)", "On this day in history: one history fact for every date (ws.regulab only)")}</label>
+      <label className="mt-3 block text-sm"><Label>{t("Topik yang tidak ditulis (asingkan dengan koma)", "Topics never written (comma separated)")}</Label>
+        <input className="mt-1 w-full rounded-card border border-line bg-surface px-2 py-1.5 text-sm" value={f.blocked}
+          onChange={(e) => setF((x) => ({ ...x, blocked: e.target.value }))} placeholder="minyak masak, cooking oil, ecoss" /></label>
+      <p className="mt-1 text-[12px] text-muted">{t("Berita, notis atau post yang tajuk atau ringkasannya menyebut salah satu perkataan ini tidak ditulis. Cerita di sebalik post yang anda tolak juga tidak ditulis semula. Berita ekonomi, bencana alam dan sukan dibenarkan.",
+        "A headline, notice or post whose title or summary names one of these words is not written. The story behind a post you rejected is never written again either. Economy, natural-disaster and sport news are allowed.")}</p>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <span className="flex gap-3 text-sm">
           {[["drgd", "DRGD"], ["fsqd", "FSQD"], ["faq", "FAQ"]].map(([k, l]) => (

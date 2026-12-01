@@ -484,7 +484,7 @@ def test_the_cover_picture_is_the_whole_drawing_made_once_and_kept(monkeypatch):
                               draw_fn=broken)
 
 
-def test_the_cover_title_is_short_and_never_invents(monkeypatch):
+def test_the_cover_title_is_five_words_at_most_and_never_invents(monkeypatch):
     from semasa import carousel
     hook = "Aku: esok lah aku fikir pasal mikrobiom kulit kepala. Lepas tu aku: baca kajian 12 minggu ni."
 
@@ -495,17 +495,21 @@ def test_the_cover_title_is_short_and_never_invents(monkeypatch):
         def chat_json(self, system, user, max_tokens=0):
             return {"title": self.title}
 
+    assert carousel.COVER_TITLE_WORDS == 5, "Wan, 30 Nov 2026: cover title max 5 words"
     assert carousel.short_title(Said("Kajian *mikrobiom* kulit kepala"), hook) == "Kajian *mikrobiom* kulit kepala"
-    first = "Aku: esok lah aku fikir pasal mikrobiom kulit kepala"
-    many = "Aku esok fikir pasal mikrobiom kulit kepala lepas tu baca kajian " + "kajian " * 7
-    long = carousel.short_title(Said(many), hook)
-    assert long == first, "a too-long answer falls back to the first WHOLE sentence"
-    assert carousel.short_title(None, hook) == first
-    assert carousel.short_title(Said("Kajian"), hook) == first, "a fragment is refused"
-    # a hook of 12 words or fewer is the cover title whole: never a few words cut from it (Wan, 23 Nov 2026: "ayat lengkap")
-    whole = "Perasaan tu bila kau dah submit borang NPRA tapi tak tahu status"
+    first_words = "Aku: esok lah aku fikir"
+    six = carousel.short_title(Said("Kajian mikrobiom kulit kepala yang baru"), hook)
+    assert six == first_words, "a six-word answer is refused for the hook's first five words"
+    assert carousel.short_title(None, hook) == first_words
+    assert carousel.short_title(Said("Kajian"), hook) == first_words, "a single word is refused"
+    for t in (carousel.short_title(Said("x y z a b c d"), hook), carousel.short_title(None, hook * 3)):
+        assert len(t.replace("*", "").split()) <= 5
+    # a hook of five words or fewer is the cover title whole
+    whole = "Submit borang NPRA tapi senyap"
     assert carousel.short_title(None, whole) == whole
-    blocked = carousel.short_title(Said("Produk ini dijamin lulus NPRA"), hook)
+    # a longer hook whose first clause is short keeps that clause
+    assert carousel.short_title(None, "Status borang NPRA. Kau tunggu berminggu tanpa jawapan langsung.") == "Status borang NPRA"
+    blocked = carousel.short_title(Said("Produk ini dijamin lulus"), hook)
     assert "dijamin" not in blocked, "a title that breaks a blocking rule is dropped"
     assert carousel.short_title(Said("x"), "Tajuk pendek sahaja") == "Tajuk pendek sahaja", "a short hook is the title"
 

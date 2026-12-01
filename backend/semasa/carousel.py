@@ -448,24 +448,26 @@ def cover_card(title: str, lead: str = "", eyebrow: str = "", *, ground: bytes |
     return canvas
 
 
-COVER_TITLE_WORDS = 12     # the cover's title: ONE COMPLETE SENTENCE of at most this many words (Wan, 23 Nov 2026)
+# the cover's title: at most this many words (Wan, 30 Nov 2026: "cover page tak perlu ayat hook panjang, max 5 perkataan"; from
+# 23 Nov it was one complete sentence of 12 words: the long hook stays on page one)
+COVER_TITLE_WORDS = 5
 COVER_TITLE_SYSTEM = (
-    "You write the TITLE on the cover of a social-media carousel. It must be ONE COMPLETE SENTENCE that a stranger understands "
-    "without reading the post: a whole thought with its subject and its point, never a fragment, never a quote cut from the "
-    "middle of a longer line, never a bare question mark of words. Write at most %d words, in the SAME language and voice as "
-    "the hook (Malaysian Malay mix stays Malaysian Malay; never Bahasa Indonesia), no emoji, no hashtag. Take only words and "
-    "facts that are in the hook: add no number, name, date or claim of your own. Put *asterisks* round the ONE word that "
-    "carries the idea. Answer with ONE JSON object: {\"title\": \"...\"}")
+    "You write the TITLE on the cover of a social-media carousel: a short punchy phrase, NOT a sentence and NOT the hook "
+    "(the long hook is on the next page). Write at most %d words, at least 2, that name what the post is about so a stranger "
+    "wants to swipe, in the SAME language and voice as the hook (Malaysian Malay mix stays Malaysian Malay; never Bahasa "
+    "Indonesia), no emoji, no hashtag, no full stop. Take only words and facts that are in the hook: add no number, name, date "
+    "or claim of your own. Put *asterisks* round the ONE word that carries the idea. "
+    "Answer with ONE JSON object: {\"title\": \"...\"}")
 
 
 def short_title(llm: Any, hook: str, stream: str = "regulab") -> str:
-    """The title for the cover: the hook itself when it is short enough, else ONE COMPLETE sentence of it. The writer shortens
-    the hook; any answer that is long, too short or breaks a rule that blocks a post is dropped for the hook's own first whole
-    sentence, so the cover is always a sentence a stranger understands and never invents anything."""
+    """The title for the cover: the hook itself when it is COVER_TITLE_WORDS words or fewer, else a short phrase of it. The
+    writer shortens the hook; any answer that is long, too short or breaks a rule that blocks a post is dropped for the hook's
+    own first clause (or its first words), so the cover never runs past the limit and never invents anything."""
     from . import compliance
     hook = _clean(hook)
     plain = hook.replace("*", "")
-    fallback = _lead_sentence(plain)
+    fallback = _lead_words(plain, COVER_TITLE_WORDS)
     if len(plain.split()) <= COVER_TITLE_WORDS:
         return hook
     got = ""
@@ -476,7 +478,7 @@ def short_title(llm: Any, hook: str, stream: str = "regulab") -> str:
         got = ""
         log.info("cover title not shortened (%s)", str(exc)[:100])
     words = got.replace("*", "").split()
-    if not got or len(words) > COVER_TITLE_WORDS + 2 or len(words) < 3:
+    if not got or len(words) > COVER_TITLE_WORDS or len(words) < 2:
         return fallback
     flags = compliance.scan({"stream": stream, "media": [{"artwork": [{"title": got.replace("*", ""), "points": []}]}]})
     if compliance.hard_count([f for f in flags if str(f.get("where") or "").startswith(("Design", "Slide", "Artwork"))]):

@@ -851,6 +851,8 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
             # picture 1 is the branded cover: logo, a SHORT title and the hook's illustration as a transparent cut-out. It is
             # what Instagram's profile grid shows for the post, and the first slide (the long hook) follows it as page one.
             title = str(meta.get("cover_title") or "").strip()
+            if len(title.replace("*", "").split()) > carousel.COVER_TITLE_WORDS:     # a title kept from before the 5-word limit
+                title = ""
             if not title:
                 title = carousel.short_title(llm, cover_words[0], stream)
                 meta["cover_title"] = title

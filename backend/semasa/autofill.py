@@ -24,7 +24,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import buffer_queue, db, idea_failures
+from . import buffer_queue, db, history, idea_failures
 from .ideas import ANY_DAY_DOMAINS, FAQ_SOURCE, MYT
 from .log import get_logger
 
@@ -40,6 +40,15 @@ FATWA_DAYS = 360                # a fatwa is guidance, not news (Wan, 30 Nov 202
 EXPERT = "expert"
 EXPERT_DOMAIN = {"halal": "halal_my", "cosmetic_science": "kosmetik"}
 EXPERT_ROWS = 60                # the newest rows of each category read a run
+# TOPICS NEVER WRITTEN FROM (Wan, 30 Nov 2026: "isu semasa jangan letak pasal kerajaan minyak masak"). Eight ws.regulab posts were
+# rejected that day, most of them cooking-oil subsidy stories (eCOSS, KPDN, the PAC). A headline, a notice or a post whose title
+# or summary holds one of these words is no candidate, whatever its section; `settings.autofill.blocked_topics` replaces the list
+# ([] = none). Whole words, any case.
+BLOCKED_TOPICS = ("minyak masak", "cooking oil", "ecoss")
+# NEWS THAT IS NOT THIS BRAND'S SUBJECT BUT IS ALLOWED (Wan, 30 Nov 2026: "isu semasa pasal ekonomi, bencana alam, sukan boleh").
+# These headlines are OPEN: they pass the ws.regulab-only list and the rota's domains (they have no domain), rank after every
+# official item like any headline, and are written as a plain, neutral update with no rule forced onto them.
+OPEN_CATEGORIES = ("ekonomi", "alam_sekitar", "sukan")
 MAX_DAYS, MAX_PER_RUN = 7, 5
 # A FLOOR OF DRAFTS (Wan, 25 Nov 2026: "make sure every hours ada at least 2 draft post, ambil dari guideline/new circular dulu
 # if no idea relevant"). The gap pass above only looks `days_ahead` days out, so once the next few days are full (or Wan has
@@ -119,7 +128,10 @@ def config(settings: dict[str, Any], now: datetime | None = None) -> dict[str, A
         papers = max(0, min(7, int(raw["linkedin_papers_per_week"]))) if "linkedin_papers_per_week" in raw else PAPERS_PER_WEEK
     except (TypeError, ValueError):
         papers = PAPERS_PER_WEEK
-    return {"enabled": on, "days_ahead": days, "per_run": per, "streams": streams, "focus": focus, "focus_every": every,
+    topics = raw.get("blocked_topics")
+    blocked = tuple(str(t).strip().lower() for t in topics if str(t).strip()) if isinstance(topics, list) else BLOCKED_TOPICS
+    return {"enabled": on, "days_ahead": days, "blocked": blocked,
+            "history": raw.get("history") is not False, "per_run": per, "streams": streams, "focus": focus, "focus_every": every,
             "regulab_only": only, "linkedin_papers": papers,
             "unofficial": raw.get("unofficial") is not False,      # on unless Wan switches it off (26 Nov 2026)
             "news": raw.get("news") is True,              # the newspaper headline (isu semasa) is OFF unless Wan turns it on
@@ -441,13 +453,45 @@ def used_stories(store: Any, days: int = 14, now: datetime | None = None) -> set
     return {k for k in (story_key(t) for t in titles) if k}
 
 
+def is_open(item: dict[str, Any]) -> bool:
+    """An open item (a day's history fact, an economy, disaster or sports headline) is not held to the ws.regulab-only list or
+    the rota's domains: Wan asked for these on purpose."""
+    return bool(item.get("open"))
+
+
+def blocked_by(item: dict[str, Any], terms: tuple[str, ...] | list[str]) -> str | None:
+    """The blocked topic an item's title or summary names (whole words, any case), else None."""
+    text = f"{item.get('title') or ''} {item.get('summary') or ''}".lower()
+    for t in terms:
+        if t and re.search(rf"(?<!\w){re.escape(t)}(?!\w)", text):
+            return t
+    return None
+
+
+def rejected_stories(store: Any) -> list[tuple[str, str]]:
+    """(title, summary) of the source of EVERY rejected post, all time (Wan, 30 Nov 2026: "related dengan post yang dah
+    direject"). used_stories looks back 14 days; a story Wan rejected is never written again under another headline, however
+    old. Never raises: a failed read is no memory, and the 14-day check still holds."""
+    try:
+        ids = [r["idea_id"] for r in (store.table(db.POSTS).select("idea_id").eq("status", "rejected").limit(3000).execute().data
+                                      or []) if r.get("idea_id")]
+        out: list[tuple[str, str]] = []
+        for chunk in db._in_filter_chunks(sorted(set(ids))):
+            out += [(str(r.get("source_title") or ""), str(r.get("source_summary") or "")) for r in
+                    (store.table(db.IDEAS).select("source_title,source_summary").in_("id", chunk).execute().data or [])]
+        return [x for x in out if x[0]]
+    except Exception as exc:  # noqa: BLE001
+        log.info("rejected stories not read: %s", str(exc)[:100])
+        return []
+
+
 def news_candidates(store: Any, now: datetime | None = None) -> list[dict[str, Any]]:
     """Newspaper headlines from the last NEWS_HOURS in a regulatory-adjacent category that no idea has used, shaped like feed
     items. Never raises: no table yet, or a failed read, is no news and the feed still fills the gaps."""
     since = ((now or datetime.now(UTC)) - timedelta(hours=NEWS_HOURS)).isoformat()
     try:
         rows = (store.table(TRENDS).select("id,title,source,url,summary,category,published_at,created_at")
-                .in_("category", list(NEWS_CATEGORIES)).gte("created_at", since).order("created_at", desc=True)
+                .in_("category", [*NEWS_CATEGORIES, *OPEN_CATEGORIES]).gte("created_at", since).order("created_at", desc=True)
                 .limit(120).execute().data or [])
         if not rows:
             return []
@@ -466,6 +510,8 @@ def news_candidates(store: Any, now: datetime | None = None) -> list[dict[str, A
                 "url": r["url"], "summary": r.get("summary"), "why": None, "domain": NEWS_DOMAIN.get(r.get("category")),
                 "raw": {}, "published_at": r.get("published_at"), "created_at": r.get("created_at"), "trend_id": r["id"]}
         item["regulatory_link"] = regulatory_link(item)
+        if r.get("category") in OPEN_CATEGORIES:
+            item["open"] = True
         out.append(item)
     return out
 
@@ -572,7 +618,7 @@ def expert_candidates(store: Any, since: str) -> list[dict[str, Any]]:
 
 
 def candidates(store: Any, now: datetime | None = None, news: bool = False, faq: bool = False,
-               unofficial: bool = False) -> list[dict[str, Any]]:
+               unofficial: bool = False, blocked: tuple[str, ...] = BLOCKED_TOPICS) -> list[dict[str, Any]]:
     """Feed items an idea has not used yet. A regulator's notice is fresh for FRESH_DAYS; the OneDrive angle bank is not news and
     has no age limit (its rows are written once, when a file is first read, and wait until they are used). Only OFFICIAL sections
     are read, and the newspaper headlines with them only when `news` is on (settings.autofill.news): facts first."""
@@ -608,7 +654,7 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
             + social)
     # a row with no words to write from is no candidate: the OneDrive angle bank carried spreadsheet cells titled "40" and "0"
     # (25 Nov 2026), and the floor spent two of its first three ideas on them, each one failing "no fit" at the writer
-    rows = [r for r in rows if usable_title(r.get("title"))]
+    rows = [r for r in rows if usable_title(r.get("title")) and not blocked_by(r, blocked)]
     # a row the writer already refused (no fit, or the same event) was deleted with its idea and is not picked again (26 Nov 2026)
     skip = idea_failures.skipped(store)
     if skip:
@@ -620,8 +666,10 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
     for chunk in db._in_filter_chunks(urls):
         spent |= {r.get("source_url") for r in (store.table(db.IDEAS).select("source_url").in_("source_url", chunk)
                                                 .execute().data or [])}
-    return one_per_story([r for r in rows if r["url"] not in spent], used_stories(store, now=now),
-                         used_profiles(store, now=now))
+    gone = rejected_stories(store)         # a story behind a rejected post is spent for good, not for 14 days
+    return one_per_story([r for r in rows if r["url"] not in spent],
+                         used_stories(store, now=now) | {k for k in (story_key(t) for t, _ in gone) if k},
+                         used_profiles(store, now=now) + [p for p in (story_profile(t, sm) for t, sm in gone) if p[0]])
 
 
 # What an official announcement looks like in a title or a summary: a recall, a ban, a warning, a circular or a notice. Whole
@@ -678,7 +726,7 @@ def pick(pool: list[dict[str, Any]], stream: str, allow: list[str] | None, day: 
     """An urgent file for THIS date first (Studio's `urgent post/DDMMYY` override), then the first item that fits. `prefer` (the
     focus topics, when this position is due one) keeps only the fitting items on those topics, if there are any."""
     if stream == "regulab" and only:
-        pool = [x for x in pool if x.get("domain") in only]        # the list Wan limited ws.regulab's autofill to
+        pool = [x for x in pool if x.get("domain") in only or is_open(x)]   # the list Wan limited ws.regulab's autofill to
     if stream == "linkedin" and papers and not papers.ok(day):
         pool = [x for x in pool if x.get("section") != "publication"]    # this week's paper is already written (27 Nov 2026)
     for x in pool:
@@ -743,7 +791,7 @@ def fits(item: dict[str, Any], stream: str, allow: list[str] | None) -> bool:
     if stream == "linkedin":
         return item.get("section") in LINKEDIN_SECTIONS
     dom = item.get("domain")
-    if not allow:
+    if not allow or is_open(item):
         return True
     return dom in allow or dom in ANY_DAY_DOMAINS
 
@@ -761,7 +809,7 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
     urgent = (item.get("raw") or {}).get("urgent_for") == date
     if stream == "regulab":
         domain = item.get("domain") if item.get("domain") and (urgent or fits(item, stream, allow)) else None
-        if allow and domain not in allow and domain not in ANY_DAY_DOMAINS and not urgent:
+        if allow and domain not in allow and domain not in ANY_DAY_DOMAINS and not urgent and not is_open(item):
             domain = allow[0]
     fmt = slot_format(brand, stream, slot)
     if fmt == "video":
@@ -791,6 +839,12 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         brief["relate_regulatory"] = True      # a newspaper story: a rule where a real one governs it
         brief.pop("watch_id")                 # not a regulator-feed row: trend_id says where it came from
         brief["news"] = True
+        if is_open(item):
+            brief["open_topic"] = True         # economy, a disaster or sport: written plainly, no rule forced onto it
+            brief.pop("relate_regulatory")
+    if item.get("section") == "history":
+        brief.pop("watch_id")                 # not a feed row: the date says where it came from
+        brief.update({"history": True, "history_date": item.get("history_date"), "source_priority": "current"})
     if fmt:
         brief["slot_format"] = fmt             # the rota's format for this slot, shown on the idea
     if fmt in ("carousel", "poster"):
@@ -838,9 +892,31 @@ def guideline_first(pool: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(pool, key=guide)
 
 
+class DayHistory:
+    """One history fact for every date (Wan, 30 Nov 2026: "setiap hari ada sejarah"). The first free ws.regulab position of a date
+    takes that date's fact, once: a date that already has a history idea (any status) is done, and so is one whose feed gave
+    nothing, until the next run. LinkedIn never takes one (it cites no encyclopaedia, rule 7)."""
+
+    def __init__(self, store: Any, on: bool = True):
+        self.store, self.on, self.seen = store, on, set()
+
+    def item(self, stream: str, date: str) -> dict[str, Any] | None:
+        if not self.on or stream != "regulab" or date in self.seen:
+            return None
+        self.seen.add(date)
+        try:
+            if self.store.table(db.IDEAS).select("id").eq("brief->>history_date", date).limit(1).execute().data:
+                return None
+        except Exception as exc:  # noqa: BLE001 - a failed read must not write a second one
+            log.info("history idea check failed: %s", str(exc)[:100])
+            return None
+        return history.item_for(date)
+
+
 def fill_floor(store: Any, brand: dict[str, Any], streams: list[str], taken: dict[str, set[tuple[str, str]]],
                pool: list[dict[str, Any]], cfg: dict[str, Any], now: datetime | None = None,
-               focus: Focus | None = None, papers: PaperQuota | None = None) -> tuple[int, int]:
+               focus: Focus | None = None, papers: PaperQuota | None = None,
+               hist: DayHistory | None = None) -> tuple[int, int]:
     """Top the drafts waiting for Wan up to `min_drafts`, looking as far ahead as `floor_days` (the 25 Nov 2026 floor). Returns
     (ideas written, still short). Streams take turns, nearest free position first, the rota and each stream's own pick order kept;
     a guideline or a new circular from a regulator is drawn first. A video slot is skipped (a film waits for Start, it is no
@@ -858,7 +934,8 @@ def fill_floor(store: Any, brand: dict[str, Any], streams: list[str], taken: dic
                 break
             while reach[stream]:
                 date, slot, allow = reach[stream].pop(0)
-                item = pick(pool, stream, allow, date, focus.prefer() if focus else None, cfg.get("regulab_only"), papers)
+                item = (hist.item(stream, date) if hist else None) or pick(
+                    pool, stream, allow, date, focus.prefer() if focus else None, cfg.get("regulab_only"), papers)
                 if not item:
                     continue
                 pool = spend(pool, item)
@@ -910,7 +987,8 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
                         + f" at {queue['limit']}); ideas resume when a post goes out")
         else:
             streams = cfg["streams"]
-        pool = rank_candidates(candidates(store, now, cfg["news"], "faq" in cfg["focus"], cfg["unofficial"]), now)
+        pool = rank_candidates(candidates(store, now, cfg["news"], "faq" in cfg["focus"], cfg["unofficial"], cfg["blocked"]), now)
+        hist = DayHistory(store, cfg["history"])
         seen = {"pool": len(pool), "faq": sum(1 for x in pool if x.get("section") == "faq")}
         focus = Focus.load(store, cfg)
         papers = PaperQuota.read(store, cfg["linkedin_papers"], now) if "linkedin" in streams else None
@@ -924,7 +1002,7 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
             for date, slot, allow in gaps(stream, brand, busy, cfg["days_ahead"], now):
                 if made >= cfg["per_run"]:
                     break
-                item = pick(pool, stream, allow, date, focus.prefer(), cfg["regulab_only"], papers)
+                item = hist.item(stream, date) or pick(pool, stream, allow, date, focus.prefer(), cfg["regulab_only"], papers)
                 if not item:
                     empty += 1
                     continue
@@ -938,7 +1016,7 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
                 made += 1
         floored, short = 0, 0
         if cfg["min_drafts"]:
-            floored, short = fill_floor(store, brand, streams, taken, pool, cfg, now, focus, papers)
+            floored, short = fill_floor(store, brand, streams, taken, pool, cfg, now, focus, papers, hist)
         if not (made or floored) and (empty or short):
             note_once(store, "warn", "idea.autofill_idle",
                       f"Auto-isi: tiada idea ditulis (kolam {seen['pool']}, FAQ {seen['faq']}, slot tiada padanan {empty}, "

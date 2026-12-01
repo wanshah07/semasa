@@ -71,11 +71,11 @@ def test_two_scripts_without_a_shape_fail_the_film_with_a_plain_reason():
 
 
 def test_a_shape_the_company_account_may_not_use_is_refused_but_linkedin_may_use_it():
-    first_person = plan(hook_shape=12, hook="Kegagalan terbesar aku dgn label ajar aku sabar")
+    first_person = plan(hook_shape=13, hook="Aku hampir give up bila label ditolak tapi lepas tu aku baca semula")
     with pytest.raises(RuntimeError):
         motion.plan_scenes(Seq([first_person, first_person]), ROW, "", "", "")
     got = motion.plan_scenes(Seq([first_person]), {**ROW, "stream": "linkedin", "language": "en"}, "", "", "")
-    assert got["hook_shape"] == 12
+    assert got["hook_shape"] == 13
 
 
 def test_a_style_made_from_screenshots_replaces_the_shapes_and_its_number_is_checked():

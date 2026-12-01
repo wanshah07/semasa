@@ -3,9 +3,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fakestore import FakeStore
 
 from semasa import db, hook_bank, hook_learning, motion
+
+pytestmark = pytest.mark.retired_shapes
 
 NOW = datetime(2026, 11, 7, 6, 0, tzinfo=UTC)
 
@@ -91,13 +94,13 @@ def test_learn_writes_the_setting_and_says_nothing_until_two_shapes_are_ranked()
 
 def test_the_hint_is_a_hint_with_room_to_explore_and_quotes_nothing():
     specs = [(f"a{i}", 17, "", 900, 45) for i in range(3)] + [(f"b{i}", 21, "", 100, 2) for i in range(3)] \
-        + [(f"c{i}", 9, "", 500, 20) for i in range(3)] + [(f"d{i}", 4, "", 50, 1) for i in range(3)]
+        + [(f"c{i}", 10, "", 500, 20) for i in range(3)] + [(f"d{i}", 4, "", 50, 1) for i in range(3)]
     s = world(specs)
     hook_learning.learn(s, NOW)
     text = hook_learning.hint(s, None)
     assert text.startswith("WHAT HAS WORKED FOR THIS ACCOUNT") and "only a hint" in text
     assert "every rule above still outranks it" in text
-    assert "shapes 17, 9, 21 earned" in text, "the top three, best first"
+    assert "shapes 17, 10, 21 earned" in text, "the top three, best first"
     assert "when it fits the story" in text and "fewer than 3 results" in text
     assert "Never reuse an earlier hook's words" in text
 
@@ -122,3 +125,13 @@ def test_the_hint_rides_in_both_writers_prompts_after_the_rules_and_before_the_s
         assert text.index("HOOK") < text.index(hint) < text.index("Shapes you may use:")
     assert hint not in hook_bank.block(None, "regulab") and hint not in hook_bank.film_block("regulab")
     assert hint in motion.build_script_system({"voice": "off", "language": "bm", "stream": "regulab"}, "", 4, None, hint)
+
+
+def test_the_hint_never_points_at_a_retired_shape():
+    # shape 16 was the best performer, then Wan retired it (1 Dec 2026): the writer is not told to prefer a shape it cannot use
+    specs = [(f"a{i}", 16, "", 900, 45) for i in range(3)] + [(f"b{i}", 21, "", 400, 20) for i in range(3)] \
+        + [(f"c{i}", 10, "", 300, 12) for i in range(3)] + [(f"d{i}", 4, "", 50, 1) for i in range(3)]
+    s = world(specs)
+    hook_learning.learn(s, NOW)
+    text = hook_learning.hint(s, None)
+    assert "shapes 21, 10, 4 earned" in text and "16" not in text

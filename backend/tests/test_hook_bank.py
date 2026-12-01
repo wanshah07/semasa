@@ -19,6 +19,8 @@ from semasa import hook_bank, ideas  # noqa: E402
 from semasa.config import LLMSettings  # noqa: E402
 from semasa.llm import LLM  # noqa: E402
 
+pytestmark = pytest.mark.retired_shapes
+
 
 def _request(stream="regulab", family=None, writer=None):
     idea = {"id": "i", "stream": stream, "source_title": "T", "hook_family": family}
@@ -26,27 +28,36 @@ def _request(stream="regulab", family=None, writer=None):
     return ideas.build_request(idea, source, {}, writer=writer)
 
 
-def test_all_twenty_five_shapes_are_kept_and_numbered_in_series_order():
+def test_six_unnatural_shapes_are_retired_and_no_number_moves():
+    # Wan, 1 Dec 2026: "check 25 hook mana yang unnatural, kalau ada remove je". The record keeps all 25; a retired number
+    # is never offered and never reused, because a post's hook_shape and the hook learning are stored by number.
     assert sum(len(v) for v in ideas.HOOK_FAMILIES.values()) == 25
     assert set(ideas.HOOK_FAMILIES) == {"curiosity", "transform", "vulnerable", "bold", "relatable"}
+    assert hook_bank.RETIRED == {3, 9, 12, 15, 16, 18}
     rows = hook_bank.numbered()
-    assert [r[0] for r in rows] == list(range(1, 26))
-    assert rows[0][1:] == ("curiosity", "Takde sapa cakap pasal ___ tapi ni sebab aku ___")
-    assert rows[10][1] == "vulnerable" and rows[15][1] == "bold"
-    assert rows[24][1:] == ("relatable", "Orang lain: ___. Aku: masih figuring out ___")
+    assert [r[0] for r in rows] == [n for n in range(1, 26) if n not in hook_bank.RETIRED]
+    by = {r[0]: r for r in rows}
+    assert by[1][1:] == ("curiosity", "Takde sapa cakap pasal ___ tapi ni sebab aku ___")
+    assert by[11][1] == "vulnerable" and by[17][1:] == ("bold", "Berhenti buat ___ kalau kau nak ___")
+    assert by[25][1:] == ("relatable", "Orang lain: ___. Aku: masih figuring out ___"), "numbers did not shift"
+    offered = " ".join(r[2] for r in rows)
+    for gone in ("Soalan yang takde sapa tanya", "Dulu ___ vs sekarang", "Kegagalan terbesar", "jumpa jalan",
+                 "realitinya", "dah mati"):
+        assert gone not in offered, gone
 
 
 def test_every_post_is_given_the_shapes_even_when_no_family_is_named():
     for family in (None, "", "zzz"):
         system, _ = _request(family=family)
         assert "HOOK SHAPE (REQUIRED" in system and "MUST be built on exactly one" in system
-        assert "RELATABLE:" in system and "Semua orang cakap ___, tapi realitinya ___" in system
+        assert "RELATABLE:" in system and "Berhenti buat ___ kalau kau nak ___" in system
+        assert "realitinya" not in system and "dah mati" not in system
 
 
 def test_a_named_family_narrows_the_shapes_but_stays_required():
     system, _ = _request(family="bold")
     assert "HOOK SHAPE (REQUIRED" in system and "BOLD:" in system and "RELATABLE:" not in system
-    assert "16. Semua orang cakap ___, tapi realitinya ___" in system
+    assert "17. Berhenti buat ___ kalau kau nak ___" in system and "16." not in system
 
 
 def test_the_company_account_never_gets_the_first_person_family():
@@ -54,7 +65,7 @@ def test_the_company_account_never_gets_the_first_person_family():
         system, _ = _request(family=family)
         assert "Takde sapa nampak part mana aku" not in system and "VULNERABLE:" not in system
     assert {r[1] for r in hook_bank.allowed("regulab")} == {"curiosity", "transform", "bold", "relatable"}
-    assert len(hook_bank.allowed("regulab")) == 20 and len(hook_bank.allowed("linkedin")) == 25
+    assert len(hook_bank.allowed("regulab")) == 16 and len(hook_bank.allowed("linkedin")) == 19
 
 
 def test_the_first_person_family_does_reach_the_linkedin_stream():
@@ -93,8 +104,9 @@ def test_declared_accepts_only_a_usable_shape():
     assert hook_bank.declared({"hook": "x"}, "regulab") is None and hook_bank.declared(None, "regulab") is None
     assert hook_bank.declared({**ok, "hook": ""}, "regulab") is None
     assert hook_bank.declared({**ok, "hook": "Ni apa sebenarnya jadi bila kau ___"}, "regulab") is None, "blanks left in the hook"
-    assert hook_bank.declared({**ok, "hook_shape": 12}, "regulab") is None, "a confession on the company account"
-    assert hook_bank.declared({**ok, "hook_shape": 12}, "linkedin") == 12
+    assert hook_bank.declared({**ok, "hook_shape": 13}, "regulab") is None, "a confession on the company account"
+    assert hook_bank.declared({**ok, "hook_shape": 13}, "linkedin") == 13
+    assert hook_bank.declared({**ok, "hook_shape": 12}, "linkedin") is None, "a retired shape is never accepted"
     assert hook_bank.declared({**ok, "hook_shape": 4}, "regulab", family="bold") is None, "outside the family the idea named"
     # a writer cannot declare one shape number while writing another shape's opening words
     mismatch = {"hook": "Berhenti buat label sendiri kalau nak produk selamat", "hook_shape": 4}

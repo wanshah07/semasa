@@ -53,6 +53,15 @@ FAMILIES = {
                   "Cuba nak ___ sambil ___ memang macam ni",
                   "Orang lain: ___. Aku: masih figuring out ___"],
 }
+# SHAPES TAKEN OUT BECAUSE NOBODY TALKS LIKE THAT (Wan, 1 Dec 2026: "check 25 hook mana yang unnatural, kalau ada remove
+# je, tengok dekat threads macam mana natural post diorang"). Real Malaysian Threads posts are short, casual and specific
+# ("Kenapa di KL banyak gerai melayu tak ada sijil halal... susah sangat ke...", "dah skrg camne aku nak maintain"). These
+# six read as translated templates: 3 a three-blank quiz ("Soalan yang takde sapa tanya...: ___. Jawapannya, ___"), 9 a
+# "Dulu vs sekarang" formula, 12 "Kegagalan terbesar" (formal), 15 "jumpa jalan ___" (not a sentence), 16 "realitinya"
+# (formal; people say "sebenarnya"), 18 "___ dah mati" (the English "X is dead"). The NUMBERS ARE NOT REUSED: a post's
+# `brief.hook_shape` and the hook learning's ranking are stored by number, so the list keeps its place and a retired
+# number is simply never offered. FAMILIES stays whole, as the record (and so the page's copy).
+RETIRED = frozenset({3, 9, 12, 15, 16, 18})
 # Order matters: a brand account opens with recognition and only earns the assertive families later.
 ORDER = ("relatable", "curiosity", "bold", "transform")
 # Series order, which is also the number the writer reports: CURIOSITY 1-5, TRANSFORM 6-10, VULNERABLE 11-15, BOLD 16-20,
@@ -73,12 +82,14 @@ class Bank:
 
 
 def numbered() -> list[tuple[int, str, str]]:
-    """[(number, family, shape)] for all 25, numbered 1 to 25 in series order."""
+    """[(number, family, shape)] for every shape still offered, numbered by its place in the full 25 in series order; a number in
+    RETIRED is skipped and never reused."""
     out, n = [], 0
     for family in SERIES:
         for shape in FAMILIES[family]:
             n += 1
-            out.append((n, family, shape))
+            if n not in RETIRED:
+                out.append((n, family, shape))
     return out
 
 

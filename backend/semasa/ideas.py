@@ -662,6 +662,23 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
                      "a licence, an approval, an enforcement notice or a standard. If the story is about a person, an accident, "
                      "an award, a business or an event with no authority's instrument in it, answer "
                      "{\"fit\": false, \"why_not\": \"what is missing\"} and write nothing.")
+    if flags.get("evergreen"):
+        kind = {"apply": ("HOW TO APPLY (cara mohon)",
+                          "write it as the steps in the order the ANSWER gives them: who applies, where, in what order and what "
+                          "happens after. One short numbered line per step."),
+                "docs": ("DOCUMENTS NEEDED (dokumen yang diperlukan)",
+                         "write it as a checklist of the documents the ANSWER names, one short line each, with who issues it or "
+                         "when it is needed only if the ANSWER says so."),
+                "trivia": ("TRIVIA (Tahukah anda)",
+                           "tell the ONE fact the ANSWER holds as a surprising, easy-to-repeat line, then one sentence on why it "
+                           "matters to a small business.")}.get(str(flags.get("evergreen")), ("", ""))
+        missing = (" The FAQ names NO instrument: do not cite one and do not guess one. If the post needs a reference, put "
+                   "[SAHKAN: instrumen yang menetapkannya] in the citation so Wan supplies it before approval."
+                   if flags.get("instrument_missing") else "")
+        lines.append(f"EVERGREEN POST (Wan, 1 Dec 2026): {kind[0]}. This is not news: no date, no \"baru-baru ini\". "
+                     f"Use ONLY what the FAQ answer says: {kind[1]} Never add a fee, a duration, a form number, a clause or an "
+                     "agency the answer "
+                     "does not name, and never say \"mengikut peraturan terkini\" or any claim that it is current." + missing)
     if flags.get("history"):
         lines.append("HARI INI DALAM SEJARAH (Wan, 30 Nov 2026: a history fact for every date). The SOURCE is one dated event "
                      "from a public encyclopaedia's \"on this day\" list: tell it as a short, true story of THAT event, opening "

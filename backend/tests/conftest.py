@@ -22,6 +22,11 @@ def no_network(monkeypatch):
     def refuse(*a, **k):
         raise AssertionError(f"a test tried to reach the network: {a[:2]}")
     monkeypatch.setattr(requests.Session, "request", refuse)
+    try:      # quran.py and the other httpx callers: a test that needs a verse passes its own client
+        import httpx
+        monkeypatch.setattr(httpx.Client, "send", refuse)
+    except ImportError:
+        pass
 
 
 @pytest.fixture(autouse=True)

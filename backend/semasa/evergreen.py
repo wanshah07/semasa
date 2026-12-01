@@ -67,8 +67,8 @@ def item_from(row: dict[str, Any], kind: str, domain: str | None) -> dict[str, A
 
 
 def choose(rows: list[dict[str, Any]], day: str, domains: dict[str, str], spent_ids: set[str] | None = None,
-           spent_titles: set[str] | None = None) -> dict[str, Any] | None:
-    """The FAQ item for a date: the first kind in the date's order that has an unused row, newest row first. A row with an
+           spent_titles: set[str] | None = None, kinds: tuple[str, ...] = KINDS) -> dict[str, Any] | None:
+    """The FAQ item for a date: the first of `kinds` in the date's order that has an unused row, newest row first. A row with an
     instrument is preferred inside a kind. None when the bank holds nothing fit."""
     spent_ids, spent_titles = spent_ids or set(), spent_titles or set()
     ready = []
@@ -80,7 +80,7 @@ def choose(rows: list[dict[str, Any]], day: str, domains: dict[str, str], spent_
         k = kind_of(q, a)
         if k:
             ready.append((k, r))
-    for kind in kind_for(day):
+    for kind in (k for k in kind_for(day) if k in kinds):
         mine = [r for k, r in ready if k == kind]
         mine.sort(key=lambda r: len(str(r.get("instrument") or "").strip()) < 4)       # stable: newest first inside a group
         if mine:

@@ -214,7 +214,9 @@ def process_zernio(store: Any, settings: dict[str, Any], hub: Any, now: datetime
     counts = {"read": 0, "written": 0, "linked": 0, "no_figures": 0, "other_accounts": 0}
     start = (now - timedelta(days=min(int(settings.get("days_back") or DEFAULTS["days_back"]), 360))).isoformat()
     index = post_index(store, ZERNIO_CHANNELS)
-    known = {str(a) for a in (getattr(hub, "by_account", None) or {})}
+    held = {str(a) for a in (getattr(hub, "by_account", None) or {})}
+    apart = {str(a) for a in (getattr(hub, "apart", None) or ())}           # another brand's accounts (Valorith)
+    known = held - apart
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for post in hub.analytics(start, (now + timedelta(days=1)).isoformat()):
@@ -222,7 +224,7 @@ def process_zernio(store: Any, settings: dict[str, Any], hub: Any, now: datetime
             if row["external_id"] in seen:
                 continue
             seen.add(row["external_id"])
-            if known and row["channel_id"] and row["channel_id"] not in known:
+            if held and row["channel_id"] and row["channel_id"] not in known:
                 counts["other_accounts"] += 1
                 continue
             counts["read"] += 1

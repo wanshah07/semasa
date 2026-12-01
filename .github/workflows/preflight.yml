@@ -38,6 +38,7 @@ jobs:
           ZERNIO_API_KEY_1: ${{ secrets.ZERNIO_API_KEY_1 }}
           ZERNIO_API_KEY_2: ${{ secrets.ZERNIO_API_KEY_2 }}
           ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
+          ZERNIO_API_KEY_4: ${{ secrets.ZERNIO_API_KEY_4 }}
           LIVE: ${{ inputs.live }}
         run: |
           args=""

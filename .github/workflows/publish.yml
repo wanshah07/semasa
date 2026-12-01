@@ -49,6 +49,7 @@ jobs:
           ZERNIO_API_KEY_1: ${{ secrets.ZERNIO_API_KEY_1 }}
           ZERNIO_API_KEY_2: ${{ secrets.ZERNIO_API_KEY_2 }}
           ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
+          ZERNIO_API_KEY_4: ${{ secrets.ZERNIO_API_KEY_4 }}
           COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
           COMPOSIO_CONSUMER_KEY: ${{ secrets.COMPOSIO_CONSUMER_KEY }}
           # an approved post that missed its slot is moved to the next free one and Wan is told here (backend/semasa/rollforward.py)

@@ -248,19 +248,25 @@ def zernio_extra_accounts(zcfg: dict[str, Any]) -> dict[str, dict[str, str]]:
     for name, acc in (zcfg.get("extra") or {}).items():
         if isinstance(acc, dict) and acc.get("id") and acc.get("platform") and acc.get("on", True) is not False:
             out[str(name)] = {"id": str(acc["id"]), "key": str(acc.get("key") or "1"), "platform": str(acc["platform"]),
-                              "label": str(acc.get("label") or name)}
+                              "label": str(acc.get("label") or name), "brand": str(acc.get("brand") or "")}
     return out
 
 
 def zernio_hub(zcfg: dict[str, Any]) -> Any:
-    """The Zernio sender, or None. Each login's key is a secret named ZERNIO_API_KEY_<key> (three logins: 1, 2, 3)."""
+    """The Zernio sender, or None. Each login's key is a secret named ZERNIO_API_KEY_<key> (four logins: 1, 2, 3, 4 for Valorith).
+    An extra account with a `brand` (Valorith, 1 Dec 2026) is another business's: it can be sent to but its posts never enter
+    ws.regulab's Prestasi figures (`hub.apart`)."""
     by_account: dict[str, Any] = {}
     made: dict[str, Any] = {}
-    for acc in [*zernio_accounts(zcfg).values(), *zernio_extra_accounts(zcfg).values()]:
+    apart: set[str] = set()
+    extras = zernio_extra_accounts(zcfg)
+    for acc in [*zernio_accounts(zcfg).values(), *extras.values()]:
         secret = os.environ.get(f"ZERNIO_API_KEY_{acc['key']}")
         if secret:
             by_account[acc["id"]] = made.setdefault(acc["key"], senders.Zernio(secret))
-    return senders.ZernioHub(by_account) if by_account else None
+            if acc.get("brand"):
+                apart.add(acc["id"])
+    return senders.ZernioHub(by_account, apart) if by_account else None
 
 
 def format_of(pictures: list[str], video: dict[str, Any] | None) -> str:

@@ -62,6 +62,7 @@ jobs:
           ZERNIO_API_KEY_1: ${{ secrets.ZERNIO_API_KEY_1 }}
           ZERNIO_API_KEY_2: ${{ secrets.ZERNIO_API_KEY_2 }}
           ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
+          ZERNIO_API_KEY_4: ${{ secrets.ZERNIO_API_KEY_4 }}
           # inputs arrive as environment variables; a caption with quotes/`$` is safe here
           ZP_LIST: ${{ inputs.list_accounts }}
           ZP_VIDEO_URL: ${{ inputs.video_url }}

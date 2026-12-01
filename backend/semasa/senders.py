@@ -536,8 +536,10 @@ class ZernioHub:
     """Wan's Zernio is three logins (Instagram and Threads; LinkedIn and Facebook; TikTok), so three keys. The hub is one
     sender for the publisher: each social account id goes to the login that holds it."""
 
-    def __init__(self, by_account: dict[str, Zernio]):
+    def __init__(self, by_account: dict[str, Zernio], apart: set[str] | None = None):
         self.by_account = dict(by_account)
+        # another brand's accounts (Valorith): sent to, never counted in ws.regulab's figures
+        self.apart = {str(a) for a in (apart or ())}
 
     def _for(self, account_id: str) -> Zernio:
         client = self.by_account.get(str(account_id))

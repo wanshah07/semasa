@@ -1087,6 +1087,11 @@ def main() -> int:
         log.exception("publisher: the run failed before it could finish")
         counts = {"failed": 1}
     log.info("publisher: %s", counts)
+    try:
+        from . import valorith
+        log.info("valorith: %s", valorith.run(store))          # Valorith's Instagram, from Wan's approved Wangian rows
+    except Exception:  # noqa: BLE001 - never stops the archive or the sheet
+        log.exception("publisher: Valorith's Instagram failed")
     from . import archive, sheet
     archived = archive.run(store)                     # before the sheet, so today's archive rows go with it
     archived += "; " + archive.purge_rejected(store)   # rejected 72 hours ago (021)

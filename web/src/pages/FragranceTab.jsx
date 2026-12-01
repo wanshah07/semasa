@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { AlertTriangle, CheckCircle2, Clock, Download, Droplets, ImagePlus, Loader2, Maximize2, Pencil, Plus, RotateCcw, Save, Search,
-  Trash2, Wand2, X } from "lucide-react";
+  Send, Trash2, Wand2, X } from "lucide-react";
 import { fadeUp } from "../design/motion";
 import { timeAgo } from "../lib/format";
 import { sizeLabel, sizeMeta } from "../lib/sizes";
@@ -10,6 +10,7 @@ import { refusal, removeReference, uploadReference } from "../lib/storage";
 import { TABLES, errText, supabase } from "../lib/SupabaseClient";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
+import ValorithPosts, { sendToValorith } from "../components/ValorithPosts";
 import SizePicker from "../components/SizePicker";
 import { BlogsSection } from "@/components/ui/blogs-3";
 import { SegmentedProgress, ShimmerProgress } from "@/components/ui/progress-styled";
@@ -36,6 +37,7 @@ export default function FragranceTab({ user, gens, onToast }) {
   const [error, setError] = useState("");
   const [sel, setSel] = useState("");
   const [editing, setEditing] = useState(null);             // null | "new" | a perfume row
+  const [vKey, setVKey] = useState(0);                      // bumped when a design is sent to Valorith: its list looks again
 
   async function load() {
     const { data, error: e } = await supabase.from(TABLES.fragrances).select("*").order("created_at");
@@ -124,7 +126,8 @@ export default function FragranceTab({ user, gens, onToast }) {
               <FindConcepts p={p} user={user} gens={gens} onToast={onToast} />
             </Card>
           )}
-          {p && <Jobs rows={jobs} user={user} gens={gens} onToast={onToast} />}
+          {p && <Jobs rows={jobs} user={user} gens={gens} onToast={onToast} onSent={() => setVKey((k) => k + 1)} />}
+          <ValorithPosts onToast={onToast} refreshKey={vKey} />
         </div>
       </div>
 
@@ -316,16 +319,16 @@ function FindConcepts({ p, user, gens, onToast }) {
   );
 }
 
-function Jobs({ rows, user, gens, onToast }) {
+function Jobs({ rows, user, gens, onToast, onSent }) {
   const { t } = useLang();
   if (!rows.length) {
     return <p className="rounded-card border border-dashed border-line p-10 text-center text-sm text-muted">
       {t("Belum ada reka bentuk untuk wangian ini.", "No designs for this perfume yet.")}</p>;
   }
-  return <div className="space-y-4">{rows.map((r) => <Job key={r.id} r={r} mine={user && r.created_by === user.id} gens={gens} onToast={onToast} />)}</div>;
+  return <div className="space-y-4">{rows.map((r) => <Job key={r.id} r={r} mine={user && r.created_by === user.id} user={user} gens={gens} onToast={onToast} onSent={onSent} />)}</div>;
 }
 
-function Job({ r, mine, gens, onToast }) {
+function Job({ r, mine, user, gens, onToast, onSent }) {
   const { t, lang } = useLang();
   const L = (pair) => (lang === "en" ? pair[1] : pair[0]);
   const m = r.meta || {};
@@ -458,7 +461,22 @@ function Job({ r, mine, gens, onToast }) {
           )}
         </div>
       ))}
-      {step === "saved" && <p className="mt-2 text-[11px] text-muted">{t("Akan dijadualkan ke Valorith bila penerbitan Semasa dihidupkan. Buat masa ini, muat turun.", "It will be scheduled to Valorith once Semasa's publishing is switched on. For now, download it.")}</p>}
+      {step === "saved" && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+          <Button size="sm" variant="soft" disabled={busy || !user || !(m.renders || [])[0]?.url} onClick={async () => {
+            const x = (m.renders || [])[0];
+            setBusy(true);
+            const res = await sendToValorith({ user, fragranceId: m.fragrance_id, jobId: r.id, url: x.url,
+              alt: [m.product?.brand, m.product?.name].filter(Boolean).join(" ") });
+            setBusy(false);
+            if (res.error) return onToast(res.error, "danger");
+            if (res.exists) return onToast(t("Reka bentuk ini sudah ada dalam senarai post Valorith.", "This design is already in the Valorith posts."), "info");
+            onSent?.();
+            onToast(t("Dihantar. Kapsyen ditulis dalam beberapa minit; semak dan luluskan di bawah.", "Sent. The caption is written within a few minutes; read it and approve it below."), "ok");
+          }}><Send size={12} /> {t("Hantar ke Valorith (Instagram)", "Send to Valorith (Instagram)")}</Button>
+          <span>{t("Anda semak kapsyen, pilih masa dan luluskan; tiada apa dihantar tanpa Approve anda.", "You read the caption, choose the time and approve; nothing is sent without your Approve.")}</span>
+        </div>
+      )}
 
       {(m.concepts || []).length > 0 && (step === "choose" || (step === "pick" && again) || (r.status === "error" && step === "render")) && (
         <Concepts m={m} mine={mine} busy={busy || working} onRender={(patch) => send({ step: "render", ...patch }, t("Dihantar. Dua versi dalam beberapa minit.", "Sent. Two versions within a few minutes."))} />

@@ -1731,4 +1731,10 @@ def run_all(store: Any, llm: LLM) -> str:
     if moved:
         log.info("%d post(s) already sent on every channel moved to posted", moved)
     repair = repair_picture_only(store, llm) if llm.configured else "Poster repair: waiting for a writer"
+    if llm.configured:
+        try:
+            from . import valorith
+            valorith.write_captions(store, llm)                 # Valorith's Wangian captions (Wan, 1 Dec 2026)
+        except Exception:  # noqa: BLE001 - never stops the drafts
+            log.exception("valorith captions failed")
     return "\n".join([fill, run(store, llm), revise_posts(store, llm), repair])

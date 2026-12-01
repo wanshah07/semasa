@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from fakestore import FakeStore
 
-from semasa import autofill, evergreen, history, islamic
+from semasa import autofill, evergreen, history, irsyad, islamic
 
 NOW = datetime(2026, 9, 24, 2, 0, tzinfo=UTC)            # Thu 24 Sep, 10:00 MYT: the gaps are 25 and 26 Sep
 ROTA = ["kosmetik", "halal_my", "makanan", "farmaseutikal"]
@@ -195,11 +195,14 @@ def test_a_sirah_row_from_the_feed_is_used_once_and_none_means_no_sirah_post(mon
     store = _store(faqs=[])
     store.tables["semasa_watch"] = [row, other]
     extras = autofill.DayExtras(store)
-    got = extras._sirah()
+    extras._irsyad = []                                  # the Mufti's series is covered by its own tests below
+    got = extras._sirah("2026-09-25")
     assert got["id"] == "w1" and got["extra"] == "sirah" and got["open"] is True
     store.tables["semasa_ideas"].append({"source_url": row["url"]})
-    assert extras._sirah() is None, "used once"
-    assert autofill.DayExtras(_store(faqs=[]))._sirah() is None, "an empty feed: no sirah, nothing from memory"
+    assert extras._sirah("2026-09-25") is None, "used once"
+    empty = autofill.DayExtras(_store(faqs=[]))
+    empty._irsyad = []
+    assert empty._sirah("2026-09-25") is None, "an empty feed and no entry: no sirah, nothing from memory"
 
 
 # -------------------------------------------------------------------------------------------------------- the FAQ post
@@ -341,3 +344,94 @@ def test_the_history_feed_is_read_once_and_a_failed_read_is_retried_soon(monkeyp
     monkeypatch.setattr(history.requests, "get", fake)
     assert history.events(9, 25) and history.events(9, 25) and len(calls) == 1, "kept"
     history._CACHE.clear()
+
+
+# ------------------------------------------------------------------------- the Mufti's Irsyad al-Hadith series (1 Dec 2026)
+PAGE = """
+<a href="/ms/artikel/irsyad-al-hadith/6399-irsyad-al-hadith-siri-ke-572-benarkah-nabi-saw-melarang-memakan-ikan">
+  IRSYAD AL-HADITH SIRI KE 572: BENARKAH NABI SAW MELARANG MEMAKAN IKAN YANG TIDAK BERSISIK?</a>
+<a href="/ms/artikel/irsyad-al-hadith/5985-irsyad-al-hadith-siri-ke-561-penjelasan-riwayat-memakan-secubit-garam">
+  <span>IRSYAD AL-HADITH SIRI KE 561: PENJELASAN RIWAYAT MEMAKAN SECUBIT GARAM SEBELUM MAKAN</span></a>
+<a href="/ms/artikel/irsyad-al-hadith/6232-irsyad-al-hadith-siri-ke-569-adakah-nabi-dihantar-ke-bani-saad-halimah">
+  IRSYAD AL-HADITH SIRI KE 569: ADAKAH NABI DIHANTAR KE PERKAMPUNGAN BANI SA’AD UNTUK DISUSUKAN OLEH HALIMAH AL-SA’DIAH</a>
+<a href="/ms/artikel/irsyad-al-hadith/6433-irsyad-al-hadith-siri-ke-573-kefahaman-hadis-satu-dosa">
+  IRSYAD AL-HADITH SIRI KE 573: KEFAHAMAN HADIS SATU DOSA SATU TITIK HITAM PADA HATI</a>
+<a href="/ms/artikel/irsyad-al-hadith/6399-irsyad-al-hadith-siri-ke-572-benarkah-nabi-saw-melarang-memakan-ikan">dup</a>
+<a href="/ms/artikel/irsyad-al-hadith/100-irsyad-al-hadith-siri-ke-9-hukum-solat-sambil-makan">
+  IRSYAD AL-HADITH SIRI KE 9: HUKUM SOLAT SAMBIL MAKAN</a>
+<a href="/ms/artikel/bayan-linnas/1-bayan">not an entry</a>
+"""
+
+
+def test_the_index_is_parsed_once_per_entry_with_the_series_number_and_a_clean_title():
+    found = irsyad.parse(PAGE)
+    assert [e["siri"] for e in found] == [572, 561, 569, 573, 9]
+    assert found[0]["title"] == "BENARKAH NABI SAW MELARANG MEMAKAN IKAN YANG TIDAK BERSISIK?"
+    assert found[0]["url"] == ("https://muftiwp.gov.my/ms/artikel/irsyad-al-hadith/"
+                               "6399-irsyad-al-hadith-siri-ke-572-benarkah-nabi-saw-melarang-memakan-ikan")
+    assert irsyad.entries(lambda *a, **k: (_ for _ in ()).throw(OSError("down"))) == []
+
+
+def test_an_entry_is_a_hadith_post_a_sirah_post_or_nothing_by_its_title():
+    k = irsyad.kind_of
+    assert k("BENARKAH NABI SAW MELARANG MEMAKAN IKAN YANG TIDAK BERSISIK?") == "hadith"
+    assert k("PENJELASAN RIWAYAT MEMAKAN SECUBIT GARAM SEBELUM MAKAN") == "hadith"
+    assert k("ADAKAH NABI DIHANTAR KE PERKAMPUNGAN BANI SA’AD UNTUK DISUSUKAN OLEH HALIMAH AL-SA’DIAH") == "sirah"
+    assert k("KEFAHAMAN HADIS SATU DOSA SATU TITIK HITAM PADA HATI") is None, "not food, health or trade"
+    assert k("HUKUM SOLAT SAMBIL MAKAN") is None, "a ruling on prayer is not this brand's to explain"
+    assert k("KELEBIHAN MENINGGAL DUNIA HARI JUMAAT TERLEPAS DARIPADA AZAB KUBUR") is None
+    assert k("STATUS HADIS MINUM AIR KENCING NABI SAW TERSELAMAT DARIPADA API NERAKA") is None
+
+
+def test_the_titles_keep_their_honorifics_and_names():
+    assert irsyad.tidy("KISAH NABI SAW MERAWAT UMAR AL-KHATTAB DENGAN LEMAK BURUNG UNTA") == \
+        "Kisah Nabi SAW merawat Umar al-Khattab dengan lemak burung unta"
+    assert irsyad.tidy("Pemahaman terhadap lafaz hadith habbatussauda’") == "Pemahaman terhadap lafaz hadith habbatussauda’"
+
+
+def test_an_irsyad_item_takes_its_turn_by_date_passes_over_a_refused_page_and_is_the_mufti_page_itself():
+    found = irsyad.parse(PAGE)
+    a = irsyad.item_for("hadith", "2026-09-25", found)
+    b = irsyad.item_for("hadith", "2026-09-26", found)
+    assert a["url"] != b["url"] and a["section"] == "hadith" and a["extra"] == "hadith" and a["open"] is True
+    assert a["url"].startswith("https://muftiwp.gov.my/ms/artikel/irsyad-al-hadith/")
+    assert "Irsyad al-Hadith siri ke-" in a["summary"]
+    assert irsyad.item_for("hadith", "2026-09-25", found, {a["url"]})["url"] != a["url"]
+    every = {e["url"] for e in found}
+    assert irsyad.item_for("hadith", "2026-09-25", found, every) is None
+    assert irsyad.item_for("sirah", "2026-09-25", found)["title"].startswith("Adakah Nabi dihantar")
+
+
+def test_the_odd_dates_nasihat_is_an_ayat_or_a_hadith_in_blocks_of_six_days_and_the_other_stands_in(monkeypatch):
+    _plain(monkeypatch)
+    found = irsyad.parse(PAGE)
+    extras = autofill.DayExtras(_store(faqs=[]))
+    extras._irsyad = found
+    kinds = {}
+    for d in range(1, 29):
+        day = f"2026-10-{d:02d}"
+        got = extras._nasihat(day)
+        kinds[day] = got["section"] if got else None
+    assert set(kinds.values()) == {"nasihat", "hadith"}, "both are used in turn"
+    extras2 = autofill.DayExtras(_store(faqs=[]))
+    extras2._irsyad = []
+    only_ayat = {extras2._nasihat(f"2026-10-{d:02d}")["section"] for d in range(1, 29)}
+    assert only_ayat == {"nasihat"}, "no hadith entry: the ayat stands in"
+    monkeypatch.setattr(islamic.quran, "fetch", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
+    extras2._irsyad = found
+    assert {extras2._nasihat(f"2026-10-{d:02d}")["section"] for d in range(1, 29)} == {"hadith"}, "no verse: the hadith stands in"
+
+
+def test_a_hadith_idea_reads_the_mufti_page_as_official_and_never_types_the_hadith(monkeypatch):
+    from semasa import ideas
+    found = irsyad.parse(PAGE)
+    item = irsyad.item_for("hadith", "2026-09-25", found)
+    store = _store(faqs=[])
+    brand = {"regulab": {"slots": ["08:00"]}}
+    autofill.write_idea(store, brand, "regulab", item, "2026-09-25", "08:00", None)
+    m = store.tables["semasa_ideas"][0]
+    assert m["source_url"] == item["url"] and m["brief"]["extra_kind"] == "hadith" and m["brief"]["source_priority"] == "official"
+    idea = {"stream": "regulab", "source_title": m["source_title"], "brief": m["brief"]}
+    text = "".join(ideas.build_request(idea, {"ok": False}, {}))
+    assert "HADITH" in text and "EXACTLY as the page gives it" in text and "Never type a hadith's wording" in text
+    assert "no \"hukumnya\"" in text or "hukumnya" in text

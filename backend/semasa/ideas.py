@@ -691,6 +691,16 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
             "the translation itself, so NEVER type the Arabic or the translation yourself, in a slide or in the caption. "
             "No ruling, no fatwa, no hadith, no \"hukumnya\", no tafsir you were not given, nothing that tells a reader they "
             "are sinful. A reminder to ourselves, in the first person plural. Never the cover.")
+    if flags.get("extra_kind") == "hadith":
+        lines.append(
+            "HADITH (Wan, 1 Dec 2026): the SOURCE is a page of the Mufti of the Federal Territories' Irsyad al-Hadith series, "
+            "which answers whether a hadith is true and what it means. Write what THAT PAGE says: the question, the Mufti's "
+            "verdict on the hadith's status (sahih, hasan, daif, maudhu) EXACTLY as the page gives it, and what follows for "
+            "the reader. If the page gives no verdict do not give one. Never type a hadith's wording yourself: quote it only "
+            "if the page prints it in Malay, exactly. No ruling of your own, no fatwa, no \"hukumnya\", nothing that tells a "
+            "reader they are sinful. Name the source once as \"Pejabat Mufti Wilayah Persekutuan, Irsyad al-Hadith siri "
+            "ke-N\" (N from the title). If the page cannot be read or does not answer its own title, answer "
+            "{\"fit\": false, \"why_not\": \"what is missing\"}.")
     if flags.get("extra_kind") == "sirah":
         lines.append(
             "SIRAH (Wan, 1 Dec 2026): the SOURCE is a scholar's or an authority's own words about the Prophet's life. Use ONLY "

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BUILTIN_FAMILIES, DEFAULT_GUIDANCE, SERIES, builtinCopy, builtinNumbered, quickShape } from "./src/lib/hookBank.js";
+import { BUILTIN_FAMILIES, DEFAULT_GUIDANCE, RETIRED, SERIES, builtinCopy, builtinNumbered, quickShape } from "./src/lib/hookBank.js";
 
 // the page's copy of the 25 is the worker's, word for word and in the same order
 const py = readFileSync(new URL("../backend/semasa/hook_bank.py", import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -8,6 +8,8 @@ const block = py.slice(py.indexOf("FAMILIES = {"), py.indexOf("\n}\n", py.indexO
 const fromPy = {};
 for (const m of block.matchAll(/"(\w+)":\s*\[([\s\S]*?)\]/g)) fromPy[m[1]] = [...m[2].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((x) => x[1]);
 assert.deepEqual(BUILTIN_FAMILIES, fromPy, "web/src/lib/hookBank.js must match backend/semasa/hook_bank.py FAMILIES");
+const retired = /RETIRED = frozenset\(\{([^}]*)\}\)/.exec(py)[1].split(",").map((x) => Number(x.trim())).sort((a, b) => a - b);
+assert.deepEqual([...RETIRED].sort((a, b) => a - b), retired, "the retired shape numbers must match hook_bank.RETIRED");
 const series = /SERIES = \(([^)]*)\)/.exec(py)[1].match(/"(\w+)"/g).map((x) => x.replace(/"/g, ""));
 assert.deepEqual(SERIES, series, "the series order (the shape numbers) must match");
 // DEFAULT_GUIDANCE may span several lines and contain ")" inside the text, so take from the opening paren to the line
@@ -18,12 +20,16 @@ const guidance = py.slice(gStart, gEnd).match(/"(?:[^"\\]|\\.)*"/g).map((x) => x
 assert.equal(DEFAULT_GUIDANCE, guidance, "the copy's starting instruction is the worker's default guidance");
 
 const n = builtinNumbered();
-assert.equal(n.length, 25); assert.deepEqual([n[0].n, n[0].family], [1, "curiosity"]); assert.deepEqual([n[15].n, n[15].family], [16, "bold"]);
-assert.equal(n[24].text, "Orang lain: ___. Aku: masih figuring out ___");
+// six unnatural shapes are retired (1 Dec 2026) and no number moves: 19 are offered, numbered by their place in the full 25
+assert.equal(n.length, 25 - RETIRED.length); assert.deepEqual([n[0].n, n[0].family], [1, "curiosity"]);
+assert.deepEqual(n.map((r) => r.n), Array.from({ length: 25 }, (_, i) => i + 1).filter((k) => !RETIRED.includes(k)));
+assert.deepEqual(n.find((r) => r.n === 17), { n: 17, family: "bold", text: "Berhenti buat ___ kalau kau nak ___" });
+assert.equal(n[n.length - 1].n, 25); assert.equal(n[n.length - 1].text, "Orang lain: ___. Aku: masih figuring out ___");
+for (const gone of ["realitinya", "dah mati", "Kegagalan terbesar", "vs sekarang", "jumpa jalan", "Soalan yang takde sapa"]) assert.ok(!n.some((r) => r.text.includes(gone)), gone);
 
 const copy = builtinCopy("  ", "u1");
 assert.equal(copy.name, "Bank hook saya"); assert.equal(copy.source, "manual"); assert.equal(copy.status, "ready");
-assert.deepEqual(copy.images, []); assert.equal(copy.created_by, "u1"); assert.equal(copy.shapes.length, 25);
+assert.deepEqual(copy.images, []); assert.equal(copy.created_by, "u1"); assert.equal(copy.shapes.length, n.length);
 assert.deepEqual(copy.shapes[0], { family: "curiosity", text: "Takde sapa cakap pasal ___ tapi ni sebab aku ___" });
 assert.equal(builtinCopy("x".repeat(80), "u").name.length, 60);
 

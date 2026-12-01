@@ -80,6 +80,26 @@ def shape_order(stream: str, bank: hook_bank.Bank | None = None, family: str | N
     out: list[int] = []
     for i in range(max((len(x) for x in lanes), default=0)):
         out.extend(lane[i] for lane in lanes if i < len(lane))
+    return _spread(out, {n: f for f, lane in by_family.items() for n in lane})
+
+
+def _spread(order: list[int], family_of: dict[int, str]) -> list[int]:
+    """Two shapes of one family never come one after the other when the lanes allow it. Lanes of unequal length (some shapes were
+    retired, 1 Dec 2026) leave the longest lane's last shapes together at the end of the round; each is moved to the latest place
+    where both its neighbours are another family. The head of an evenly filled order is untouched."""
+    out = list(order)
+    for _ in range(len(out)):
+        bad = next((i for i in range(1, len(out)) if family_of[out[i]] == family_of[out[i - 1]]), None)
+        if bad is None:
+            break
+        item = out.pop(bad)
+        fam = family_of[item]
+        spot = next((k for k in range(len(out), 0, -1)
+                     if family_of[out[k - 1]] != fam and (k == len(out) or family_of[out[k]] != fam)), None)
+        if spot is None:
+            out.insert(bad, item)
+            break
+        out.insert(spot, item)
     return out
 
 

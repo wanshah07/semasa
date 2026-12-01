@@ -26,7 +26,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import db
+from . import db, hook_bank
 from .log import get_logger
 
 log = get_logger("semasa.hook_learning")
@@ -173,7 +173,8 @@ def hint(store: Any, bank: Any = None) -> str:
         return ""
     style = str(getattr(bank, "id", "") or "")
     style = "" if style == "builtin" else style
-    ranked = [r for r in value.get("ranking") or [] if str(r.get("style") or "") == style]
+    ranked = [r for r in value.get("ranking") or [] if str(r.get("style") or "") == style
+              and not (not style and r.get("shape") in hook_bank.RETIRED)]     # never point at a shape no longer offered
     if len(ranked) < MIN_RANKED:
         return ""
     top = ranked[:TOP]

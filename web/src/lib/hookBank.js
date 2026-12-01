@@ -4,7 +4,10 @@
    of Wan's own (semasa_hook_styles, source "manual", supabase/067) holding a copy he edits, adds to and applies like any other. */
 
 export const SERIES = ["curiosity", "transform", "vulnerable", "bold", "relatable"];
-export const OFF_BRAND = ["vulnerable"];       // first person about a named human: never on the company account (ws.regulab)
+export const OFF_BRAND = ["vulnerable"];
+/* Numbers taken out as unnatural (Wan, 1 Dec 2026); the same set as hook_bank.RETIRED, checked by hookBank.test.mjs. The numbers
+   are never reused: a post's hook_shape and the learning's ranking are stored by number. */
+export const RETIRED = [3, 9, 12, 15, 16, 18];       // first person about a named human: never on the company account (ws.regulab)
 
 export const BUILTIN_FAMILIES = {
   curiosity: ["Takde sapa cakap pasal ___ tapi ni sebab aku ___",
@@ -39,10 +42,12 @@ export const FAMILY_WORDS = {
   bold: ["Berani", "Bold"], relatable: ["Dekat di hati", "Relatable"], other: ["Lain-lain", "Other"],
 };
 
-/** [{n, family, text}] for all 25, numbered 1 to 25 in series order (the number the writer reports as hook_shape). */
+/** [{n, family, text}] for every shape still offered, numbered by its place in the full 25 in series order (the number the writer
+    reports as hook_shape); a RETIRED number is skipped. */
 export function builtinNumbered() {
   const out = [];
-  for (const family of SERIES) for (const text of BUILTIN_FAMILIES[family]) out.push({ n: out.length + 1, family, text });
+  let n = 0;
+  for (const family of SERIES) for (const text of BUILTIN_FAMILIES[family]) { n += 1; if (!RETIRED.includes(n)) out.push({ n, family, text }); }
   return out;
 }
 
@@ -72,7 +77,7 @@ export const DEFAULT_GUIDANCE = "Write a Malay post's hook as the shape is writt
 export function builtinCopy(name, uid) {
   return { name: String(name || "").trim().slice(0, 60) || "Bank hook saya", source: "manual", status: "ready", images: [], created_by: uid,
     instruction: DEFAULT_GUIDANCE, shapes: builtinNumbered().map(({ family, text }) => ({ family, text })),
-    summary: "Salinan 25 bentuk terbina untuk diubah suai." };
+    summary: `Salinan ${builtinNumbered().length} bentuk terbina untuk diubah suai.` };
 }
 
 /** A shape added from the one-line box: "family | text" or just the text; "" when it has no ___ (not a shape). */

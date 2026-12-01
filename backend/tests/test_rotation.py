@@ -13,6 +13,8 @@ from test_hook_bank import CAP, GOOD, Seq  # noqa: E402
 
 from semasa import compliance, hook_bank, ideas, rotation  # noqa: E402
 
+pytestmark = pytest.mark.retired_shapes
+
 
 def _store(briefs=(), hooks=(), stream="regulab"):
     """Ideas written for `regulab`, newest first, each with a brief; posts with these hooks, newest first."""
@@ -27,19 +29,19 @@ def _store(briefs=(), hooks=(), stream="regulab"):
 
 def test_the_turn_goes_round_the_families_so_two_in_a_row_never_share_one():
     order = rotation.shape_order("regulab")
-    assert len(order) == 20 and sorted(order) == sorted(r[0] for r in hook_bank.allowed("regulab"))
+    assert len(order) == 16 and sorted(order) == sorted(r[0] for r in hook_bank.allowed("regulab"))
     fam = {n: f for n, f, _ in hook_bank.numbered()}
-    assert order[:4] == [1, 6, 16, 21], "one from each family the company account may use, in turn"
+    assert order[:4] == [1, 6, 17, 21], "one from each family the company account may use, in turn"
     assert all(fam[a] != fam[b] for a, b in zip(order, order[1:], strict=False))
-    assert len(rotation.shape_order("linkedin")) == 25 and rotation.shape_order("linkedin")[:5] == [1, 6, 11, 16, 21]
+    assert len(rotation.shape_order("linkedin")) == 19 and rotation.shape_order("linkedin")[:5] == [1, 6, 11, 17, 21]
 
 
 def test_the_first_post_takes_the_first_shape_and_the_next_takes_the_next_never_the_same():
     assert rotation.turn_for(_store(), "regulab").assigned == 1
     t = rotation.turn_for(_store([{"hook_shape": 1}]), "regulab")
-    assert t.assigned == 6 and t.fallbacks == [16, 21]
-    t = rotation.turn_for(_store([{"hook_shape": 16}, {"hook_shape": 6}, {"hook_shape": 1}]), "regulab")
-    assert t.assigned == 21, "after 16 comes 21, and 16 is not asked for again"
+    assert t.assigned == 6 and t.fallbacks == [17, 21]
+    t = rotation.turn_for(_store([{"hook_shape": 17}, {"hook_shape": 6}, {"hook_shape": 1}]), "regulab")
+    assert t.assigned == 21, "after 17 comes 21, and 17 is not asked for again"
 
 
 def test_the_turn_never_repeats_inside_its_window_and_goes_all_the_way_round():
@@ -62,7 +64,7 @@ def test_the_writer_is_told_the_shape_the_fallbacks_and_the_latest_hooks():
     t = rotation.turn_for(_store([{"hook_shape": 1}], ["Semua orang cakap A, tapi realitinya B", "Soalan yang takde sapa tanya"]),
                           "regulab")
     hint = t.hint()
-    assert "NUMBER 6" in hint and "use shape 16, then 21" in hint
+    assert "NUMBER 6" in hint and "use shape 17, then 21" in hint
     assert "Semua orang cakap A, tapi realitinya B" in hint and "never echo" in hint
     assert "NOT THIS POST'S TURN" in t.ask_again() and "shape 6" in t.ask_again()
     assert rotation.Turn().hint() == "" and rotation.Turn().permitted == []

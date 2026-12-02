@@ -21,8 +21,9 @@ at a third host. Each card:
 Under the cards: tokens a day, stacked by gateway, and who spends them (scrape, media, idea, receipt, probe).
 
 ## Two writers, two sources of truth
-1. **The probe** — `backend/semasa/api_status.py`, `.github/workflows/api.yml` every 6 hours (`40 */6 * * *` UTC) and on
-   demand — writes `semasa_api_status`. It uses the same secrets and variables as the scrape, so it probes exactly the
+1. **The probe** — `backend/semasa/api_status.py`, `.github/workflows/api.yml` every 3 hours (`40 */3 * * *` UTC; it was every 6
+   until 2 Dec 2026, when GitHub's dropped schedule slots left Claude, whose key only api.yml can reach, past the page's
+   13-hour limit) and on demand — writes `semasa_api_status`. It uses the same secrets and variables as the scrape, so it probes exactly the
    configuration the workers run with, after the page's AI settings (016) are laid over GitHub's.
 2. **The usage sink** — every runner that builds an `LLM` calls `api_status.attach(store, area)` first (scrape, media,
    idea, receipt). From then on `llm.py` records one `semasa_api_usage` row per call: gateway (by host), model, the

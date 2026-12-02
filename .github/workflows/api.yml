@@ -4,9 +4,14 @@ name: API status
 # key is accepted, which models they list, whether the configured model is among them, and what balance they report, then
 # write semasa_api_status for the API tab. Token USAGE is not read here: every worker run writes it as it goes
 # (api_status.attach). Same secrets and variables as the scrape, because it probes the same configuration.
+#
+# Every 3 hours since 2 Dec 2026 (was every 6). GitHub drops scheduled runs now and then: between 29 Nov and 2 Dec only
+# three of about twelve scheduled slots ran, and Claude's key is only a GitHub secret, so this probe is the only thing that checks it
+# (the 5-minute edge pulse cannot reach it, supabase/functions/semasa-pulse). The API page calls a robot Offline once its
+# check is older than 13 hours, so one or two dropped slots must still leave a fresh row.
 on:
   schedule:
-    - cron: "40 */6 * * *"
+    - cron: "40 */3 * * *"
   # a pin saved on the API tab (supabase/057): probe, ask the pinned model live and record the decision at once
   repository_dispatch:
     types: [ai_team_changed]

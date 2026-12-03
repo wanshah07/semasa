@@ -57,39 +57,51 @@
         "sheet_prompt": "Photorealistic character sheet, three real people standing CLOSE together, full body, facing the camera, bright daylight, at a hypermarket loading bay / receiving area with stacked cardboard boxes, pallets of goods, a delivery truck behind them and shopping trolleys nearby: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse, surprised expression, holding a small cardboard box; in the middle, Opah, an elderly Malaysian woman wearing a headscarf, round glasses, and a traditional batik cloth, pointing toward the delivery truck; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt, serious explaining expression. The three people stand close together, the loading bay, stacked boxes and delivery truck clearly visible. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
         "scenes": [
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kedai runcit di Malaysia, Hana, perempuan bertudung merah jambu dan berbaju krim, memandang bungkusan snek kuning di tangan dengan wajah hairan. Hassan, lelaki bercermin mata hitam dan berbaju polo biru laut, berdiri di sebelah. Hana berkata eh logo halal ni ada tarikh luput ke, ingatkan kekal je. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket, tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim memegang kotak kadbod, Opah perempuan tua bertudung bercermin mata berbaju batik menunjuk ke arah lori penghantaran, Hassan lelaki bercermin mata hitam berbaju polo biru laut di sebelah. Opah berkata Hassan, lori itu campur barang halal dengan barang tak halal sekali, boleh ke. Hana dan Hassan mendengar tanpa berkata apa-apa. Tiada dialog lain. Kamera statik."
           },
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kedai runcit di Malaysia, rak makanan snek yang sama, latar yang sama persis seperti video sebelum ini, Hassan, lelaki bercermin mata hitam dan berbaju polo biru laut, terus bercakap sambil memberi isyarat tangan. Hana, perempuan bertudung merah jambu, berdiri di tempat yang sama mendengar sambil membelek bungkusan snek kuning. Hassan berkata sijil halal ni ada tempoh, makanan macam ni biasanya dua tahun, ubat dengan kosmetik pulak sampai tiga tahun. Hana tersenyum lega dan berkata baru tahu sekarang, dulu tak tahu ada tarikh luput halal ni. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat, kotak-kotak dan lori di belakang. Hana perempuan bertudung merah jambu berbaju krim terkejut dan berkata kena asingkan ke Opah. Opah dan Hassan mendengar tanpa berkata apa-apa. Tiada dialog lain. Kamera statik."
+          },
+          {
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat. Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap serius sambil menunjuk lori dan berkata tak boleh, pengangkutan mesti untuk produk halal sahaja. Hana dan Opah mendengar tanpa berkata apa-apa. Tiada dialog lain. Kamera statik."
+          },
+          {
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat. Hassan lelaki bercermin mata hitam berbaju polo biru laut berkata kalau guna kenderaan sama, kena pastikan bersih dan terkawal. Hana dan Opah mendengar tanpa berkata apa-apa. Tiada dialog lain. Kamera statik."
+          },
+          {
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat. Opah perempuan tua bertudung bercermin mata berbaju batik tersenyum sambil memandang lori dan berkata oh jadi lori untuk barang halal memang khas, tak boleh campur. Hana mengangguk. Tiada dialog lain. Kamera statik."
+          },
+          {
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat. Hassan lelaki bercermin mata hitam berbaju polo biru laut berkata betul, MPPHM Domestik 2020, Prosedur tujuh belas ayat tujuh cakap macam tu. Hana dan Opah mengangguk. Tiada dialog lain. Kamera statik."
           }
         ],
         "panel_lines": [
           {
+            "who": "Opah",
+            "text": "Hassan, lori itu campur barang halal dengan barang tak halal sekali. Boleh ke?"
+          },
+          {
             "who": "Hana",
-            "text": "Eh, logo halal kat paket ni warna hijau. Bukan sepatutnya hitam ke?"
+            "text": "Kena asingkan ke, Opah?"
           },
           {
             "who": "Hassan",
-            "text": "Jangan-jangan logo palsu?"
-          },
-          {
-            "who": "Hana",
-            "text": "Tak semestinya. Warna bukan penentu."
-          },
-          {
-            "who": "Hana",
-            "text": "Pemegang sijil boleh cetak logo ikut warna pembungkusan, asalkan spesifikasi logo tak diubah."
+            "text": "Tak boleh. Pengangkutan mesti untuk produk halal sahaja."
           },
           {
             "who": "Hassan",
-            "text": "Mana tulis tu?"
+            "text": "Kalau guna kenderaan sama, kena pastikan bersih dan terkawal."
           },
           {
-            "who": "Hana",
-            "text": "MPPHM (Domestik) 2020, Klausa 40(2)."
+            "who": "Opah",
+            "text": "Jadi lori untuk barang halal memang khas. Tak boleh campur."
+          },
+          {
+            "who": "Hassan",
+            "text": "Betul. MPPHM Domestik 2020, Prosedur tujuh belas ayat tujuh cakap macam tu."
           }
         ],
-        "credit": "Sumber: MPPHM (Domestik) 2020, Klausa 40(2)"
+        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(7)"
       }
     },
     {

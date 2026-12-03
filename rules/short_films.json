@@ -54,19 +54,19 @@
       "workflow": "nexabot-film-api.yml",
       "sheet": "web/public/comic-panels/charsheet.png",
       "script": {
-        "sheet_prompt": "Photorealistic character sheet, three real people standing CLOSE together, full body, facing the camera, plain solid black background, neutral studio lighting, nothing else in the frame: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse, holding a small lunch box; in the middle, Opah, an elderly Malaysian woman wearing a headscarf, round glasses, and a traditional batik cloth; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt. The three people stand close together, full body from head to toe, no background props, no furniture. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
+        "sheet_prompt": "Photorealistic character sheet, three real people standing CLOSE together, full body, facing the camera, plain solid black background, neutral studio lighting, nothing else in the frame: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse; in the middle, Opah, an elderly Malaysian woman wearing a headscarf, round glasses, and a traditional batik cloth; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt. The three people stand close together, full body from head to toe, no background props, no furniture. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
         "scenes": [
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a food processing factory: a long silver conveyor belt carrying packaged food products fills the background, stainless steel machinery and industrial metal pipes, workers in blue uniforms and hairnets at the production line in the distance, bright industrial ceiling lights. Absolutely no home interior, no sofa, no curtains, no living room, no office. Tiga watak berdiri rapat di depan barisan pengeluaran: Hana perempuan bertudung merah jambu berbaju krim memegang bekas makanan, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Opah, boleh ke bawa bekalan makan masuk kawasan proses halal ni. Opah berkata hmm, aku pun tak pasti, Hana. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a food processing factory office area next to the production floor: stainless steel machinery and a glass window looking into the production line behind, bright industrial ceiling lights. Absolutely no home interior, no sofa, no curtains, no living room. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Opah, pekerja baru kat kilang ni kena latihan halal ke. Opah berkata hmm, aku pun tak pasti, Hana. Tiada dialog lain. Kamera statik."
           },
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same food processing factory: a long silver conveyor belt carrying packaged food products fills the background, stainless steel machinery, workers in blue uniforms and hairnets at the production line in the distance. Absolutely no home interior, no sofa, no curtains, no living room, no office. Tiga watak berdiri rapat di depan barisan pengeluaran: Hana perempuan bertudung merah jambu berbaju krim, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil menunjuk barisan pengeluaran. Hassan berkata tak boleh, makanan dan minuman pekerja tak boleh dibawa masuk kawasan pemprosesan. Hassan berkata sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat sembilan cakap macam tu. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same food processing factory office area: stainless steel machinery and a glass window looking into the production line behind, bright industrial ceiling lights. Absolutely no home interior, no sofa, no curtains, no living room. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil memberi isyarat tangan. Hassan berkata wajib, latihan kesedaran halal dalam tiga bulan dari tarikh lantikan, ulang setiap tiga tahun. Hassan berkata sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat dua belas cakap macam tu. Tiada dialog lain. Kamera statik."
           }
         ],
         "panel_lines": [
           {
             "who": "Hana",
-            "text": "Opah, boleh ke bawa bekalan makan masuk kawasan proses halal ni?"
+            "text": "Opah, pekerja baru kat kilang ni kena latihan halal ke?"
           },
           {
             "who": "Opah",
@@ -74,14 +74,14 @@
           },
           {
             "who": "Hassan",
-            "text": "Tak boleh. Makanan dan minuman pekerja tak boleh dibawa masuk kawasan pemprosesan."
+            "text": "Wajib. Latihan kesedaran halal dalam tiga bulan dari tarikh lantikan, ulang setiap tiga tahun."
           },
           {
             "who": "Hassan",
-            "text": "Sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat sembilan cakap macam tu."
+            "text": "Sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat dua belas cakap macam tu."
           }
         ],
-        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(9)(d)"
+        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(12)(a)(b)"
       }
     },
     {

@@ -899,13 +899,15 @@ def issuer_of(url: str) -> tuple[str, str] | None:
     return None
 
 
-def pdf_text(data: bytes, limit: int = 6000) -> tuple[str, str]:
-    """(title, text) of a PDF: its own title if it has one, else the first line that reads like one."""
+def pdf_text(data: bytes, limit: int = 6000, pages: bool = False, max_pages: int = 8) -> tuple[str, str]:
+    """(title, text) of a PDF: its own title if it has one, else the first line that reads like one. With `pages`, each page
+    opens with a "[hlm N]" marker (N is the PDF's own page count), so a writer can say which page a clause is on."""
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
     parts = []
-    for page in reader.pages[:8]:
-        parts.append(page.extract_text() or "")
+    for n, page in enumerate(reader.pages[:max_pages], 1):
+        got = page.extract_text() or ""
+        parts.append(f"[hlm {n}]\n{got}" if pages and got.strip() else got)
         if sum(map(len, parts)) > limit:
             break
     text = re.sub(r"[ \t]+", " ", "\n".join(parts)).strip()

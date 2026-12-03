@@ -54,34 +54,30 @@
       "workflow": "nexabot-film-api.yml",
       "sheet": "web/public/comic-panels/charsheet.png",
       "script": {
-        "sheet_prompt": "Photorealistic character sheet, three real people standing CLOSE together, full body, facing the camera, plain solid black background, neutral studio lighting, nothing else in the frame: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse, holding a small food package; in the middle, Opah, an elderly Malaysian woman wearing a headscarf, round glasses, and a traditional batik cloth; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt. The three people stand close together, full body from head to toe, no background props, no furniture. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
+        "sheet_prompt": "Photorealistic character sheet, two real people standing CLOSE together, full body, facing the camera, plain solid black background, neutral studio lighting, nothing else in the frame: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt. The two people stand close together, full body from head to toe, no background props, no furniture. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
         "scenes": [
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no factory, no conveyor, no home interior, no sofa, no office. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim memegang bungkusan makanan, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Opah, bekas pembungkus produk halal kena khas ke. Opah berkata hmm, aku pun tak pasti, Hana. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a food factory equipment storage room: metal shelves with stainless steel pots, pans, tools and utensils, a cleaning sink. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Hassan, peralatan kilang halal kena khas ke. Tiada dialog lain. Kamera statik."
           },
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no factory, no conveyor, no home interior, no sofa, no office. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil memegang bungkusan. Hassan berkata kena, bahan pembungkusan dan pelabelan mesti halal, tak mencemarkan produk dan selamat. Hassan berkata sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat enam cakap macam tu. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same food factory equipment storage room: metal shelves with stainless steel pots, pans, tools and utensils. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil menunjuk peralatan. Hassan berkata kena, peralatan dan perkakasan untuk pemprosesan produk halal sahaja. Hassan berkata sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat lima cakap macam tu. Tiada dialog lain. Kamera statik."
           }
         ],
         "panel_lines": [
           {
             "who": "Hana",
-            "text": "Opah, bekas pembungkus produk halal kena khas ke?"
-          },
-          {
-            "who": "Opah",
-            "text": "Hmm, aku pun tak pasti, Hana."
+            "text": "Hassan, peralatan kilang halal kena khas ke?"
           },
           {
             "who": "Hassan",
-            "text": "Kena. Bahan pembungkusan dan pelabelan mesti halal, tak mencemarkan produk dan selamat."
+            "text": "Kena. Peralatan dan perkakasan untuk pemprosesan produk halal sahaja."
           },
           {
             "who": "Hassan",
-            "text": "Sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat enam cakap macam tu."
+            "text": "Sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat lima cakap macam tu."
           }
         ],
-        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(6)(a)"
+        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(5)(a)"
       }
     },
     {

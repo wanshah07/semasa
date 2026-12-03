@@ -54,54 +54,27 @@
       "workflow": "nexabot-film-api.yml",
       "sheet": "web/public/comic-panels/charsheet.png",
       "script": {
-        "sheet_prompt": "Photorealistic character sheet, three real people standing CLOSE together, full body, facing the camera, bright daylight, at a hypermarket loading bay / receiving area with stacked cardboard boxes, pallets of goods, a delivery truck behind them and shopping trolleys nearby: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse, surprised expression, holding a small cardboard box; in the middle, Opah, an elderly Malaysian woman wearing a headscarf, round glasses, and a traditional batik cloth, pointing toward the delivery truck; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt, serious explaining expression. The three people stand close together, the loading bay, stacked boxes and delivery truck clearly visible. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
+        "sheet_prompt": "Photorealistic character sheet, three real people standing CLOSE together, full body, facing the camera, bright daylight, inside a food processing factory with stainless steel equipment and conveyor lines: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse, holding a small lunch box; in the middle, Opah, an elderly Malaysian woman wearing a headscarf, round glasses, and a traditional batik cloth, listening; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt, explaining with one hand raised. The three people stand close together, the lunch box and factory equipment clearly visible. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
         "scenes": [
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket, tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim memegang kotak kadbod, Opah perempuan tua bertudung bercermin mata berbaju batik menunjuk ke arah lori penghantaran, Hassan lelaki bercermin mata hitam berbaju polo biru laut di sebelah. Opah berkata Hassan, lori itu campur barang halal dengan barang tak halal sekali, boleh ke. Hana dan Hassan mendengar tanpa berkata apa-apa. Tiada dialog lain. Kamera statik."
-          },
-          {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat, kotak-kotak dan lori di belakang. Hana perempuan bertudung merah jambu berbaju krim terkejut dan berkata kena asingkan ke Opah. Opah dan Hassan mendengar tanpa berkata apa-apa. Tiada dialog lain. Kamera statik."
-          },
-          {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat. Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap serius sambil menunjuk lori dan berkata tak boleh, pengangkutan mesti untuk produk halal sahaja. Hana dan Opah mendengar tanpa berkata apa-apa. Tiada dialog lain. Kamera statik."
-          },
-          {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat. Hassan lelaki bercermin mata hitam berbaju polo biru laut berkata kalau guna kenderaan sama, kena pastikan bersih dan terkawal. Hana dan Opah mendengar tanpa berkata apa-apa. Tiada dialog lain. Kamera statik."
-          },
-          {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat. Opah perempuan tua bertudung bercermin mata berbaju batik tersenyum sambil memandang lori dan berkata oh jadi lori untuk barang halal memang khas, tak boleh campur. Hana mengangguk. Tiada dialog lain. Kamera statik."
-          },
-          {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kawasan punggah barang hypermarket yang sama, tiga watak berdiri rapat. Hassan lelaki bercermin mata hitam berbaju polo biru laut berkata betul, MPPHM Domestik 2020, Prosedur tujuh belas ayat tujuh cakap macam tu. Hana dan Opah mengangguk. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. Di kilang makanan, tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim memegang bekas makanan, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Opah, boleh ke bawa bekalan makan masuk kawasan proses halal ni. Hassan berkata tak boleh, makanan dan minuman pekerja tak boleh dibawa masuk kawasan pemprosesan. Hassan berkata betul, MPPHM Domestik 2020, Prosedur tujuh belas ayat sembilan cakap macam tu. Tiada dialog lain. Kamera statik."
           }
         ],
         "panel_lines": [
           {
-            "who": "Opah",
-            "text": "Hassan, lori itu campur barang halal dengan barang tak halal sekali. Boleh ke?"
-          },
-          {
             "who": "Hana",
-            "text": "Kena asingkan ke, Opah?"
+            "text": "Opah, boleh ke bawa bekalan makan masuk kawasan proses halal ni?"
           },
           {
             "who": "Hassan",
-            "text": "Tak boleh. Pengangkutan mesti untuk produk halal sahaja."
+            "text": "Tak boleh. Makanan dan minuman pekerja tak boleh dibawa masuk kawasan pemprosesan."
           },
           {
             "who": "Hassan",
-            "text": "Kalau guna kenderaan sama, kena pastikan bersih dan terkawal."
-          },
-          {
-            "who": "Opah",
-            "text": "Jadi lori untuk barang halal memang khas. Tak boleh campur."
-          },
-          {
-            "who": "Hassan",
-            "text": "Betul. MPPHM Domestik 2020, Prosedur tujuh belas ayat tujuh cakap macam tu."
+            "text": "Betul. MPPHM Domestik 2020, Prosedur tujuh belas ayat sembilan cakap macam tu."
           }
         ],
-        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(7)"
+        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(9)(d)"
       }
     },
     {

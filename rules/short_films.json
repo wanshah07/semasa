@@ -57,16 +57,16 @@
         "sheet_prompt": "Photorealistic character sheet, three real people standing CLOSE together, full body, facing the camera, plain solid black background, neutral studio lighting, nothing else in the frame: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse; in the middle, Opah, an elderly Malaysian woman wearing a headscarf, round glasses, and a traditional batik cloth; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt. The three people stand close together, full body from head to toe, no background props, no furniture. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
         "scenes": [
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a food processing factory office area next to the production floor: stainless steel machinery and a glass window looking into the production line behind, bright industrial ceiling lights. Absolutely no home interior, no sofa, no curtains, no living room. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Opah, pekerja baru kat kilang ni kena latihan halal ke. Opah berkata hmm, aku pun tak pasti, Hana. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set at a hypermarket loading bay: a white delivery truck with open cargo doors behind, stacked cardboard boxes and pallets of goods, a trolley. Absolutely no home interior, no sofa, no curtains, no living room, no office. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim memegang kotak kadbod, Opah perempuan tua bertudung bercermin mata berbaju batik menunjuk lori, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Opah, lori tu campur barang halal dengan barang tak halal sekali, boleh ke. Opah berkata hmm, aku pun tak pasti, Hana. Tiada dialog lain. Kamera statik."
           },
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same food processing factory office area: stainless steel machinery and a glass window looking into the production line behind, bright industrial ceiling lights. Absolutely no home interior, no sofa, no curtains, no living room. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil memberi isyarat tangan. Hassan berkata wajib, latihan kesedaran halal dalam tiga bulan dari tarikh lantikan, ulang setiap tiga tahun. Hassan berkata sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat dua belas cakap macam tu. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set at the same hypermarket loading bay: a white delivery truck with open cargo doors behind, stacked cardboard boxes and pallets of goods. Absolutely no home interior, no sofa, no curtains, no living room, no office. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil menunjuk lori. Hassan berkata tak boleh, pengangkutan mesti untuk produk halal sahaja. Hassan berkata sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat tujuh cakap macam tu. Tiada dialog lain. Kamera statik."
           }
         ],
         "panel_lines": [
           {
             "who": "Hana",
-            "text": "Opah, pekerja baru kat kilang ni kena latihan halal ke?"
+            "text": "Opah, lori tu campur barang halal dengan barang tak halal sekali, boleh ke?"
           },
           {
             "who": "Opah",
@@ -74,14 +74,14 @@
           },
           {
             "who": "Hassan",
-            "text": "Wajib. Latihan kesedaran halal dalam tiga bulan dari tarikh lantikan, ulang setiap tiga tahun."
+            "text": "Tak boleh. Pengangkutan mesti untuk produk halal sahaja."
           },
           {
             "who": "Hassan",
-            "text": "Sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat dua belas cakap macam tu."
+            "text": "Sebab, MPPHM Domestik 2020, Prosedur tujuh belas ayat tujuh cakap macam tu."
           }
         ],
-        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(12)(a)(b)"
+        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(7)(a)"
       }
     },
     {

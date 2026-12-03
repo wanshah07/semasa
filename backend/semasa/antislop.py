@@ -43,6 +43,9 @@ PROMPT = """WRITE LIKE A PERSON, NOT A MODEL (the anti-slop rules; they apply to
 - No "not just X, it's Y" ("bukan sekadar X, malah Y"), no run of short dramatic fragments ("No templates. No defaults. No
   safety."), no forced list of three, no aphorism ("X is the language of Y"), no upbeat send-off that says nothing ("the future
   looks bright"). End on the last concrete fact.
+- Never announce that you will not guess ("Aku tak teka dapatannya", "Saya tidak akan meneka hasilnya", "I won't guess the
+  findings", "I'm not going to speculate") or any sentence like it: it says nothing about the subject. State what the SOURCE
+  gives, or leave it out.
 - Name who does what: no passive with the actor missing when the actor is known, and no object that "understands" or "decides".
 - Vary the sentence length. One short sentence for emphasis is fine; a row of them is not. Repeat the clearest word instead of
   cycling synonyms. No filler ("in order to", "it is important to note that").
@@ -119,6 +122,16 @@ _FILLERS = (
     (re.compile(r"\bdalam usaha untuk\b", re.I), "untuk"),
     (re.compile(r"\bbagi tujuan untuk\b", re.I), "untuk"),
 )
+# A sentence in which the writer announces that it will not guess (Wan, 3 Dec 2026: "tak perlu tulis aku tak teka dapatan atau
+# equivalent"): "Aku tak teka dapatannya", "Saya tidak akan meneka hasilnya", "I won't guess the findings", "I'm not going to
+# speculate". It says nothing about the subject, so the whole sentence goes. Narrow on purpose: only a first-person "will not
+# guess / speculate" sentence, never a sentence that states what a source does or does not say.
+_HEDGE_CORE = (r"(?:(?:aku|saya|kami|kita)\s+(?:tak|tidak)\s+(?:nak\s+|mahu\s+|akan\s+|ingin\s+|boleh\s+)?"
+               r"(?:meneka|teka|spekulasi)\b"
+               r"|(?:aku|saya|kami|kita)\s+(?:tidak|tak)\s+(?:akan\s+)?berspekulasi\b"
+               r"|\bI(?:'m|\s+am|'ll|\s+will|\s+won't|\s+do\s*n[o']t|\s+don't|\s+can(?:'|no)t)?(?:\s+not)?(?:\s+going\s+to)?"
+               r"\s+(?:guess|speculate)\b)")
+_HEDGE = re.compile(rf"(?mi)(^|(?<=[.!?])[ \t]+){_HEDGE_CORE}[^.!?\n]*[.!?]*[ \t]*")
 _LEAD_INS = re.compile(r"(^|[.!?]\s+|)(?:it is important to note that|adalah penting untuk diingat bahawa),?\s+(\w)", re.I)
 
 
@@ -132,7 +145,7 @@ def hits(text: str) -> int:
     if not text:
         return 0
     n = len(_DASH.findall(text)) + len(_LINE_EMOJI.findall(text)) + len(_OPENER.findall(text)) + len(_LEAD_INS.findall(text))
-    n += sum(len(rx.findall(text)) for rx, _ in _FILLERS) + len(_CLOSER.findall(text))
+    n += sum(len(rx.findall(text)) for rx, _ in _FILLERS) + len(_CLOSER.findall(text)) + len(_HEDGE.findall(text))
     return n + len(tells(text))
 
 
@@ -170,6 +183,7 @@ def _clean(text: str) -> str:
     out = re.sub(r"(?m)^[ \t]*,\s*", "", out)                         # a dash that opened a line
     out = _LINE_EMOJI.sub("", out)
     out = _OPENER.sub("", out)
+    out = _HEDGE.sub(lambda m: m.group(1), out)
     for rx, to in _FILLERS:
         out = rx.sub(lambda m, to=to: _as_cased(m, to), out)
     out = _LEAD_INS.sub(lambda m: m.group(1) + (m.group(2).upper() if m.group(1) or m.start() == 0 else m.group(2)), out)

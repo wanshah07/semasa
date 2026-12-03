@@ -134,7 +134,14 @@ def download(key: str, job_id: str, dest: Path) -> bool:
 
 
 def extract_last_frame(video: Path, out: Path) -> Path | None:
-    ffmpeg = os.environ.get("FFMPEG") or "ffmpeg"
+    ffmpeg = os.environ.get("FFMPEG")
+    if not ffmpeg:
+        try:
+            import imageio_ffmpeg  # noqa: PLC0415
+
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:  # noqa: BLE001
+            ffmpeg = "ffmpeg"
     try:
         subprocess.run([ffmpeg, "-y", "-sseof", "-1", "-i", str(video), "-frames:v", "1", str(out)],
                        check=True, capture_output=True, timeout=120)

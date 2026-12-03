@@ -47,6 +47,7 @@ from . import (
     readability,
     rotation,
     slides,
+    storyline,
     writing_styles,
 )
 from .fetch import get
@@ -72,6 +73,7 @@ HOOK_ORDER = hook_bank.ORDER
 HOOK_FAMILY_OFF_BRAND = hook_bank.OFF_BRAND
 hook_block = hook_bank.block
 SOURCE_TEXT_MAX = 6000
+PDF_SOURCE_MAX = 14000        # a guideline PDF is read further, with its page markers: the clause and the page are asked for
 
 
 class IdeaError(RuntimeError):
@@ -100,7 +102,8 @@ def read_source(url: str | None, *, timeout: int = 20) -> dict[str, Any]:
         # a regulator's circular or directive is often a PDF (pasted in Regulatory, then made an idea)
         from .watch import pdf_text
         try:
-            out["title"], out["text"] = pdf_text(r.content, SOURCE_TEXT_MAX)
+            # a guideline's pages are marked [hlm N] so the post can name the page of each clause (Wan, 3 Dec 2026)
+            out["title"], out["text"] = pdf_text(r.content, PDF_SOURCE_MAX, pages=True, max_pages=40)
         except Exception as exc:  # noqa: BLE001
             out["why"] = f"the PDF could not be read: {type(exc).__name__}: {str(exc)[:160]}"
             return out
@@ -626,7 +629,8 @@ LINKEDIN_STORY = (
 
 def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str, Any],
                   avoid: str = "", writer: dict[str, Any] | None = None,
-                  bank: hook_bank.Bank | None = None, hint: str = "", style_block: str = "") -> tuple[str, str]:
+                  bank: hook_bank.Bank | None = None, hint: str = "", style_block: str = "",
+                  story: bool = False) -> tuple[str, str]:
     stream = idea.get("stream") or "regulab"
     if stream == "linkedin":
         angles = (brand.get("linkedin") or {}).get("angles") or {}
@@ -656,16 +660,18 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
     if (idea.get("note") or "").strip():
         lines.append(f"WHAT WAN WANTS FROM THIS: {idea['note'].strip()}")
     flags = idea.get("brief") if isinstance(idea.get("brief"), dict) else {}
-    if flags.get("hook_retry"):
+    if flags.get("hook_retry") and not story:
         lines.append(f"HOOK, ATTEMPT {int(flags['hook_retry']) + 1}: your last answers did not open on one of the numbered "
                      "hook shapes. Pick ONE numbered shape from the list, copy its wording and change only its blanks, and put "
                      "its number in \"hook_shape\". Do not invent a new opening.")
-    if stream == "linkedin":
+    if story:
+        pass                                  # the storyline block at the end of the system prompt tells every post as a story
+    elif stream == "linkedin":
         lines.append(LINKEDIN_STORY)
     elif flags.get("story_mode"):
         lines.append("STORY MODE: tell it as a small true story (who did what, what happened, what was found) in the casual "
                      "voice above, with the fact inside it. The fact is never dropped for the story.")
-    if flags.get("hook_required"):
+    if flags.get("hook_required") and not story:
         lines.append("HOOK REQUIRED: the first line must be the hook; a caption that opens flat is not acceptable.")
     if flags.get("announcement"):
         lines.append(
@@ -765,7 +771,8 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
                      f"({source.get('why') or 'no article'}). Use only the facts they give; leave out any specific they do not.")
     family = str(idea.get("hook_family") or "").strip().lower() or None
     return (system + avoid + writer_block(writer, stream) + pillar_line(writer, stream, idea.get("domain"))
-            + style_block + "\n\n" + definitions.RULE + hook_block(family, stream, bank, hint), "\n\n".join(lines))
+            + style_block + "\n\n" + definitions.RULE
+            + ("" if story else hook_block(family, stream, bank, hint)), "\n\n".join(lines))
 
 
 def normalise_text(raw: Any, stream: str, lang: str) -> dict[str, dict[str, str]]:
@@ -994,8 +1001,8 @@ def kept_media(store: Any, brief: dict[str, Any]) -> list[str]:
     return [i for i in ids if i in ok]
 
 
-def english_only(llm: LLM, system: str, user: str, out: dict[str, Any], shape: int, stream: str, family: str | None,
-                 bank: hook_bank.Bank | None, max_tokens: int) -> tuple[dict[str, Any], int]:
+def english_only(llm: LLM, system: str, user: str, out: dict[str, Any], shape: int | None, stream: str, family: str | None,
+                 bank: hook_bank.Bank | None, max_tokens: int, story: bool = False) -> tuple[dict[str, Any], int | None]:
     """The LinkedIn stream is English (Wan, 9 Nov 2026). The hook shapes are casual Malay and the writer sometimes printed them on
     the hook, the cover and the last slide of an English post. One more ask names the offending fields; if the answer is still
     Malay the idea fails with a plain sentence, so a mixed-language card never leaves here. ws.regulab is not touched."""
@@ -1005,8 +1012,8 @@ def english_only(llm: LLM, system: str, user: str, out: dict[str, Any], shape: i
     if not bad:
         return out, shape
     again = llm.chat_json(system, user + language.english_ask(bad), max_tokens=max_tokens)
-    got = hook_bank.declared(again, stream, family, bank) if isinstance(again, dict) else None
-    if isinstance(again, dict) and again.get("fit") is not False and got and not language.malay_fields(again):
+    got = None if story else (hook_bank.declared(again, stream, family, bank) if isinstance(again, dict) else None)
+    if isinstance(again, dict) and again.get("fit") is not False and (story or got) and not language.malay_fields(again):
         return again, got
     raise IdeaError("the writer left Malay on a LinkedIn post that must be English (" + ", ".join(bad[:5])
                     + "; asked twice): press Cuba lagi")
@@ -1093,14 +1100,17 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     shut = linkedin_news_gate(idea, source)
     if shut:
         raise IdeaError(shut)
-    bank = hook_bank.pick(store, idea, settings)        # a hook style made from screenshots, or None: the built-in 25
-    hint = hook_learning.hint(store, bank)              # what has earned views and interaction so far (a hint, never a rule)
-    family = str(idea.get("hook_family") or "").strip().lower() or None
-    turn = rotation.turn_for(store, stream, bank, family)    # this post's hook shape: the turn goes round, never repeats
+    # a storyline from the guideline, not a hook (Wan, 3 Dec 2026): no hook style, no shape turn, no shape to declare.
+    # The numbered hooks come back only when settings.writing.hooks is true.
+    story = not storyline.hooks_on(settings)
+    bank = None if story else hook_bank.pick(store, idea, settings)    # a hook style from screenshots, or None: the built-in 25
+    hint = "" if story else hook_learning.hint(store, bank)     # what has earned views so far (a hint, never a rule)
+    family = None if story else (str(idea.get("hook_family") or "").strip().lower() or None)
+    turn = rotation.Turn() if story else rotation.turn_for(store, stream, bank, family)   # this post's hook shape, going round
     hint = "\n".join(x for x in (hint, turn.hint()) if x)
     style = writing_styles.pick(store, idea, settings)  # Wan's writing style (the voice of the caption), or None: house style
     system, user = build_request(idea, source, brand, avoid=compliance.avoid_line(indo_extra), writer=settings.get("writer"),
-                                 bank=bank, hint=hint, style_block=writing_styles.block(style, stream=stream))
+                                 bank=bank, hint=hint, style_block=writing_styles.block(style, stream=stream), story=story)
     fmt = format_of(idea)
     system += copywriting.block(copywriting.kind_of(idea, stream, fmt))
     # the mode of this post (Wan, 10 Nov 2026): Wan's own pick on the idea, else chosen from the content and rotated with the
@@ -1122,6 +1132,8 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
             system += THREADS_RULES
     if want_poster:
         system += POSTER_RULES.get(stream, POSTER_RULES["regulab"])
+    if story:
+        system += storyline.block(stream)        # last, so it outranks every hook sentence above it
     # A retry after a failure part-way (the draft written, then the picture jobs or the idea's own update failed) must
     # finish THAT draft, not write a second one holding a second slot. The draft's id is noted on the idea the moment
     # it exists, so the retry finds it.
@@ -1142,7 +1154,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     if out.get("fit") is False:
         raise IdeaError(f"the writer judged this headline no fit for {stream}: {str(out.get('why_not') or '')[:300]}. "
                         "Add a note saying what you want from it, then Cuba lagi.")
-    shape = hook_bank.declared(out, stream, family, bank)
+    shape = None if story else hook_bank.declared(out, stream, family, bank)
     if shape is not None and turn.assigned and shape not in turn.permitted:
         # not this post's turn (Wan, 20 Nov 2026): one more ask, then what the writer gave stands, so a post is never lost to it
         again = llm.chat_json(system, user + turn.ask_again(), max_tokens=5000 if (want_slides or want_poster) else 3500)
@@ -1151,18 +1163,18 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
             out, shape = again, got
         else:
             log.info("idea %s: hook shape %s is not its turn (%s); kept", str(idea.get("id"))[:8], shape, turn.assigned)
-    if shape is None:
+    if shape is None and not story:
         # every post leads with one of the hook shapes (Wan, 6 Nov 2026): one more ask, then the idea fails with a reason
         again = llm.chat_json(system, user + hook_bank.asks_again(stream, family, bank),
                               max_tokens=5000 if (want_slides or want_poster) else 3500)
         if again and again.get("fit") is not False and hook_bank.declared(again, stream, family, bank):
             out = again
             shape = hook_bank.declared(out, stream, family, bank)
-    if shape is None:
+    if shape is None and not story:
         which = f"the shapes of the hook style {bank.name!r}" if bank else "the 25 hook shapes"
         raise IdeaError(f"the writer did not build the hook on one of {which} (asked twice): press Cuba lagi")
     out, shape = english_only(llm, system, user, out, shape, stream, family, bank,
-                              5000 if (want_slides or want_poster) else 3500)
+                              5000 if (want_slides or want_poster) else 3500, story=story)
     if not str(out.get("citation") or "").strip():
         # the citation is printed on the artwork's source line (rule 8 of the writer's brief): a post never leaves
         # without one. One more ask, then the idea fails with a reason, like a hook with no shape. It sits after
@@ -1170,7 +1182,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         again = llm.chat_json(system, user + ASK_CITATION,
                               max_tokens=5000 if (want_slides or want_poster) else 3500)
         if isinstance(again, dict) and again.get("fit") is not False and str(again.get("citation") or "").strip() \
-                and hook_bank.declared(again, stream, family, bank):
+                and (story or hook_bank.declared(again, stream, family, bank)):
             out = again
     if not str(out.get("citation") or "").strip():
         raise IdeaError("the writer returned no citation (asked twice): press Cuba lagi")
@@ -1184,15 +1196,16 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         again = llm.chat_json(system, user + ask_longer(*short, stream),
                               max_tokens=5000 if (want_slides or want_poster) else 3500)
         if isinstance(again, dict) and again.get("fit") is not False:
-            got = hook_bank.declared(again, stream, family, bank)
+            got = None if story else hook_bank.declared(again, stream, family, bank)
             more = normalise_text(again.get("text"), stream, lang)
             longer = caption_short(more, stream, lang)
-            if got is not None and (not turn.assigned or got in turn.permitted) and more.get(lang) \
+            if (story or got is not None) and (not turn.assigned or got in turn.permitted) and more.get(lang) \
                     and len(str(more[lang].get(CAPTION_FLOOR[stream][0]) or "")) > short[0]:
                 out, shape, text = again, got, more
                 log.info("idea %s: caption asked again for more facts (%s -> %s chars%s)", str(idea.get("id"))[:8], short[0],
                          len(str(text[lang].get(CAPTION_FLOOR[stream][0]) or "")), "" if not longer else ", still short")
-    if stream == "regulab":
+    if stream == "regulab" and not story:
+        # (a storyline names its clauses and pages in the body on purpose, so the measure that counts them is not asked)
         # too technical for a shopkeeper (Wan, 1 Dec 2026): one more ask for the same post in everyday words. The plainer answer
         # is used only when it is still on a valid hook shape, still long enough to be a post and measurably plainer, so a post
         # is never lost to it; either way the measure is kept on the idea for Wan to see.
@@ -1328,7 +1341,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         store.table(db.MEDIA).insert(jobs).execute()
     caption = (text.get(lang) or {}).get("linkedin" if stream == "linkedin" else "instagram", "")
     brief = {"source": {k: source.get(k) for k in ("ok", "why", "url", "title", "image")},
-             "hook_shape": shape, **({"hook_style": bank.id} if bank else {}),
+             "hook_shape": shape, **({"storyline": True} if story else {}), **({"hook_style": bank.id} if bank else {}),
              "hook_in_caption": hook_bank.lead_matches(post["hook"], caption),
              **({"hook_on_cover": cover_state} if cover_state else {}),
              **({"readability": plain_note} if plain_note else {}),

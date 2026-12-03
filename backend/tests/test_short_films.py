@@ -42,15 +42,6 @@ CAT_SCENE_1 = (
 # character sheet, full body, and the no-cartoon ending. The cast and the setting change by episode and are not pinned here.
 FAMILY_SHEET_START = "Photorealistic character sheet, "
 FAMILY_SHEET_END = "no cartoon, no illustration."
-FAMILY_SCENE_1_END = "Hana berkata eh logo halal ni ada tarikh luput ke, ingatkan kekal je. Tiada dialog lain. Kamera statik."
-SUBTITLES = [
-    ("Hana", "Eh, logo halal kat paket ni warna hijau. Bukan sepatutnya hitam ke?"),
-    ("Hassan", "Jangan-jangan logo palsu?"),
-    ("Hana", "Tak semestinya. Warna bukan penentu."),
-    ("Hana", "Pemegang sijil boleh cetak logo ikut warna pembungkusan, asalkan spesifikasi logo tak diubah."),
-    ("Hassan", "Mana tulis tu?"),
-    ("Hana", "MPPHM (Domestik) 2020, Klausa 40(2)."),
-]
 
 RABBITS = {"id": "arnab-di-kebun", "name": "Arnab di kebun", "about": "Dua ekor arnab", "style": "Photorealistic video.",
            "setting": "kebun sayur di belakang rumah kampung", "scene_count": 3,
@@ -76,10 +67,12 @@ def test_the_halal_family_films_are_word_for_word_what_they_were():
     # copy must be the file's, word for word, whatever the episode says; that equality is the guard.
     family = next(c for c in sf.RULES["categories"] if c["id"] == "kisah-keluarga-halal")
     assert charsheet.CHAR_SHEET_PROMPT == family["script"]["sheet_prompt"]
-    assert len(api.SCENES) == 2 and api.SCENES[0].endswith(FAMILY_SCENE_1_END)
+    # the scenes, subtitles and credit change by episode too (ep18, ep19), so they are pinned to the file, not to words
+    assert len(api.SCENES) == 2 and api.SCENES == [x["prompt"] for x in family["script"]["scenes"]]
+    assert all(x.endswith("Tiada dialog lain. Kamera statik.") for x in api.SCENES)
     assert web_film.SCENES == api.SCENES, "the web route and the API route film the same two scenes"
-    assert comic_film.SUBTITLES == SUBTITLES
-    assert comic_film.CREDIT == "Sumber: MPPHM (Domestik) 2020, Klausa 40(2)"
+    assert comic_film.SUBTITLES == [(x["who"], x["text"]) for x in family["script"]["panel_lines"]]
+    assert comic_film.CREDIT == family["script"]["credit"] and comic_film.CREDIT.startswith("Sumber: ")
     assert api.SHEET == ROOT / "web" / "public" / "comic-panels" / "charsheet.png"
 
 

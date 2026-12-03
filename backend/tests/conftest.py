@@ -229,3 +229,15 @@ def blank_stem_shape_for_film_tests(request, monkeypatch):
         return
     from semasa import hook_bank
     monkeypatch.setattr(hook_bank, "RETIRED", hook_bank.RETIRED - {18})
+
+
+@pytest.fixture(autouse=True)
+def _numbered_hooks_unless_storyline(request, monkeypatch):
+    """Posts are written as a storyline, not on a hook shape (Wan, 3 Dec 2026), and the numbered hooks stay behind
+    `settings.writing.hooks`. The hook tests below that date are about that switched-on path, so they see it on; a test about the
+    storyline itself marks itself `storyline` and sees the real default."""
+    if request.node.get_closest_marker("storyline"):
+        return
+    from semasa import storyline
+    monkeypatch.setattr(storyline, "hooks_on", lambda settings: True)
+

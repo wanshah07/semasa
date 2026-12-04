@@ -54,34 +54,30 @@
       "workflow": "nexabot-film-api.yml",
       "sheet": "web/public/comic-panels/charsheet.png",
       "script": {
-        "sheet_prompt": "Photorealistic character sheet, three real people standing CLOSE together, full body, facing the camera, plain solid black background, neutral studio lighting, nothing else in the frame: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse; in the middle, Opah, an elderly Malaysian woman wearing a headscarf, round glasses, and a traditional batik cloth; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt. The three people stand close together, full body from head to toe, no background props, no furniture. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
+        "sheet_prompt": "Photorealistic character sheet, two real people standing CLOSE together, full body, facing the camera, plain solid black background, neutral studio lighting, nothing else in the frame: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt. The two people stand close together, full body from head to toe, no background props, no furniture. Highly detailed faces, natural skin texture, realistic proportions. No readable text, no logo, no watermark, no cartoon, no illustration.",
         "scenes": [
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no factory, no conveyor, no home interior, no sofa, no office. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Hassan, sijil halal kena renew bila. Opah berkata hmm, aku pun tak pasti, Hana. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no factory, no conveyor, no home interior, no sofa, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Hassan, kalau sijil halal dah tamat, boleh renew ke. Tiada dialog lain. Kamera statik."
           },
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no factory, no conveyor, no home interior, no sofa, no office. Tiga watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Opah perempuan tua bertudung bercermin mata berbaju batik, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil memberi isyarat tangan. Hassan berkata kena, permohonan pembaharuan kena dikemukakan seawal enam bulan dan selewat-lewatnya tiga bulan sebelum tamat tempoh. Kemudian Hassan berkata perlahan, memisahkan setiap frasa: Prosedur dua puluh dua. Kemudian Hassan berkata: MPPHM Domestik dua ribu dua puluh. Kemudian Hassan berkata: cakap macam tu. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no factory, no conveyor, no home interior, no sofa, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil menggeleng kepala. Hassan berkata tak, kalau dah tamat tempoh, permohonan dikategorikan sebagai permohonan baharu. Kemudian Hassan berkata perlahan: Prosedur dua-puluh-dua. Kemudian Hassan berkata: MPPHM Domestik dua ribu dua puluh. Kemudian Hassan berkata: cakap macam tu. Tiada dialog lain. Kamera statik."
           }
         ],
         "panel_lines": [
           {
             "who": "Hana",
-            "text": "Hassan, sijil halal kena renew bila?"
-          },
-          {
-            "who": "Opah",
-            "text": "Hmm, aku pun tak pasti, Hana."
+            "text": "Hassan, kalau sijil halal dah tamat, boleh renew ke?"
           },
           {
             "who": "Hassan",
-            "text": "Kena. Permohonan pembaharuan kena dikemukakan seawal enam bulan dan selewat-lewatnya tiga bulan sebelum tamat tempoh."
+            "text": "Tak. Kalau dah tamat tempoh, permohonan dikategorikan sebagai permohonan baharu."
           },
           {
             "who": "Hassan",
             "text": "Sebab, MPPHM Domestik 2020, Prosedur dua puluh dua cakap macam tu."
           }
         ],
-        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 22(2)"
+        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 22(3)"
       }
     },
     {

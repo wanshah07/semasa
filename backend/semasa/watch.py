@@ -1063,4 +1063,5 @@ ISSUERS = {s.name for s in SOURCES} | {name for _, name, _ in HOSTS}
 def is_issuer(name: str | None) -> bool:
     """An idea taken from a regulator's own page or a paper: the issuer is the source to cite, not a portal to hide."""
     n = str(name or "")
-    return n in ISSUERS or n.startswith(("PubMed ·", "Paper ·", "NPRA · DRGD"))
+    from . import guidelines
+    return n in ISSUERS or n.startswith(("PubMed ·", "Paper ·")) or guidelines.is_source(n)

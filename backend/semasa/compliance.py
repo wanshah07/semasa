@@ -189,7 +189,8 @@ def normalise_slides(raw: Any) -> list[dict[str, Any]]:
 
 # AYAT AL-QURAN ON A SLIDE (Wan, 16 Nov 2026). A slide names a verse by surah:ayat in `ayat`; the Arabic (`ayat_ar`), the
 # translation (`ayat_tr`) and the translation's edition and source (`ayat_ed`) are fetched from a published source by
-# backend/semasa/quran.py or web/src/lib/quran.js, never typed; `ayat_ok` is Wan's tick that he checked the verse fits.
+# backend/semasa/quran.py or web/src/lib/quran.js, never typed; `ayat_ok` is Wan's tick that he checked the verse fits (a warning
+# only since 4 Dec 2026, no longer a block).
 # `ayat_label` ("Al-Baqarah 2:168") is never taken from what was stored: it is worked out here from the reference, so the
 # name on the card cannot disagree with the verse. Mirrored exactly by ayatRef / ayatLabel / ayatExtras in compliance.js.
 AYAT_REF = re.compile(r"^(\d{1,3}):(\d{1,3})(?:-(\d{1,3}))?$")
@@ -473,7 +474,9 @@ def scan(post: dict[str, Any], brand: dict[str, Any] | None = None,
                 elif not str(sl["ayat_ed"]).startswith(want + "@"):
                     add(True, where, f"{lab} carries another stream's translation. Press Ambil ayat again.")
                 elif not sl.get("ayat_ok"):
-                    add(True, where, f"check {lab}: read the verse and its translation, then tick that it fits this post.")
+                    # a warning, not a block (Wan, 4 Dec 2026: "unblock ayat alquran slides"): the words come from two published
+                    # sources that were compared letter for letter, so the tick no longer holds a post back; it stays as a prompt
+                    add(False, where, f"check {lab}: read the verse and its translation, then tick that it fits this post.")
 
     slides = normalise_slides(post.get("slides"))
     artwork(slides, "Slide", explain=True)

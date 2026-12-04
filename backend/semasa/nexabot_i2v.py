@@ -32,6 +32,53 @@ MAX_WAIT_S = 15 * 60
 POLL_S = 4
 
 
+# An upsell that covers the whole page and swallows every click (4 Dec 2026: "Skip the cooldown", shown while another job of the
+# account is still running; five fallback runs in a day timed out on Generate behind it, never having clicked). It is closed by
+# its own "Don't remind me for 3 hours" or its X, then Escape. A button that BUYS something is never pressed, whatever its place.
+OVERLAY = "div[role='presentation'].fixed.inset-0"
+DISMISS = ("remind me", "not now", "no thanks", "maybe later", "tidak sekarang", "nanti", "close", "tutup", "dismiss")
+BUYS = ("add booster", "booster", "rp ", "rp\u00a0", "buy", "pay", "upgrade", "subscribe", "top up", "checkout", "purchase", "$")
+
+
+def dismiss_overlay(page, report: dict, label: str = "overlay") -> bool:
+    """Close a full-page modal that is in the way. True when none is left covering the page. What was closed, and how, goes on
+    the report; a modal that cannot be closed without buying something is left alone and reported."""
+    for _ in range(3):
+        over = page.locator(OVERLAY)
+        if over.count() == 0 or not over.first.is_visible():
+            return True
+        words = " ".join((over.first.inner_text() or "").split())[:160]
+        report.setdefault(f"{label}_seen", words)
+        buttons = over.first.locator("button")
+        chosen = None
+        for i in range(buttons.count()):
+            text = " ".join((buttons.nth(i).inner_text() or "").split()).lower()
+            aria = (buttons.nth(i).get_attribute("aria-label") or "").lower()
+            if any(b in text for b in BUYS):
+                continue                                   # never a purchase
+            if any(d in text or d in aria for d in DISMISS):
+                chosen = buttons.nth(i)
+                report[f"{label}_closed_by"] = text or aria
+                break
+            if not text and chosen is None:
+                chosen = buttons.nth(i)                    # an icon-only button is the X
+                report[f"{label}_closed_by"] = "x"
+        try:
+            if chosen is not None:
+                chosen.click(timeout=5000)
+            else:
+                page.keyboard.press("Escape")
+                report[f"{label}_closed_by"] = "escape"
+        except Exception as exc:  # noqa: BLE001
+            report[f"{label}_close_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+        page.wait_for_timeout(600)
+    left = page.locator(OVERLAY)
+    still = left.count() > 0 and left.first.is_visible()
+    if still:
+        report[f"{label}_left"] = True
+    return not still
+
+
 def dump_controls(page, report: dict, label: str) -> None:
     try:
         controls = page.evaluate("""() => {

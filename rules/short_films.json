@@ -57,27 +57,27 @@
         "sheet_prompt": "Photorealistic character sheet, two real people standing CLOSE together, full body, facing the camera, plain solid black background, neutral studio lighting, nothing else in the frame: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt. No readable text, no logo, no watermark, no cartoon, no illustration.",
         "scenes": [
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Hassan, siapa boleh guna logo halal. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Hassan, sijil halal sah berapa lama? Tiada dialog lain. Kamera statik."
           },
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil menunjuk. Hassan berkata pemegang sijil pengesahan halal Malaysia yang masih sah tempoh dan ada kebenaran pihak berkuasa sahaja. Kemudian Hassan berkata perlahan: Prosedur empat-puluh-satu. Kemudian Hassan berkata: MPPHM Domestik. Kemudian Hassan berkata: dua-ribu-dua-puluh. Kemudian Hassan berkata: cakap macam tu. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same a small Malaysian grocery shop: shelves of packaged food and snacks, a counter, bright shop lighting. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil memberi isyarat tangan. Hassan berkata Dua tahun. Bagi produk makanan dan minuman serta premis makanan, sijil sah dua tahun. Kemudian Hassan berkata perlahan: Prosedur tiga-puluh-lima. Kemudian Hassan berkata: MPPHM Domestik dua ribu dua puluh. Kemudian Hassan berkata: cakap macam tu. Tiada dialog lain. Kamera statik."
           }
         ],
         "panel_lines": [
           {
             "who": "Hana",
-            "text": "Hassan, siapa boleh guna logo halal?"
+            "text": "Hassan, sijil halal sah berapa lama?"
           },
           {
             "who": "Hassan",
-            "text": "Pemegang SPHM yang masih sah tempoh dan ada kebenaran pihak berkuasa sahaja."
+            "text": "Dua tahun. Bagi produk makanan dan minuman serta premis makanan, sijil sah dua tahun."
           },
           {
             "who": "Hassan",
-            "text": "Sebab, MPPHM Domestik 2020, Prosedur 41(1) cakap macam tu."
+            "text": "Sebab, MPPHM Domestik 2020, Prosedur 35(2)(b) cakap macam tu."
           }
         ],
-        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 41(1)"
+        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 35(2)(b)"
       }
     },
     {

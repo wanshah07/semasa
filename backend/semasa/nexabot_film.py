@@ -134,6 +134,7 @@ def one_scene(page, prompt, outdir, report, idx, pre_jobs, consumed, ref_frame=N
     box = page.locator("textarea[placeholder*='Describe your video']").first
     if box.count():
         box.fill(prompt)
+    i2v.dismiss_overlay(page, report, f"scene{idx+1}_overlay")       # an upsell over the page swallows the Generate click
     page.screenshot(path=str(outdir / f"scene{idx+1}-preclick.png"))
     gen_btn = page.get_by_role("button", name="Generate", exact=True).first
     t0 = time.time()
@@ -175,7 +176,11 @@ def one_scene(page, prompt, outdir, report, idx, pre_jobs, consumed, ref_frame=N
             pass
     page.on("response", _on_resp)
 
-    gen_btn.click()
+    try:
+        gen_btn.click(timeout=10000)
+    except Exception:  # noqa: BLE001 - a modal that opened after the screenshot: close it and click once more
+        i2v.dismiss_overlay(page, report, f"scene{idx+1}_overlay_late")
+        gen_btn.click(timeout=20000)
     report[f"scene{idx+1}_clicked_at"] = datetime.now(UTC).isoformat()
     # give the POST a moment to answer
     for _ in range(15):

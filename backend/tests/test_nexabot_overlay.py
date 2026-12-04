@@ -19,7 +19,7 @@ PAGE = """<html><body>
 <script>window.bought = 0; window.closedBy = '';
 function shut(how){ window.closedBy = how; var m = document.getElementById('m'); if (m) m.remove(); }</script>
 </body></html>"""
-MODAL = """<div id="m" role="presentation" class="fixed inset-0 z-[100]" style="position:fixed;inset:0;background:#000c;z-index:100">
+MODAL = """<div id="m" role="presentation" class="fixed inset-0 z-[100]" style="position:fixed;inset:0;z-index:100">
   <div><h2>Skip the cooldown</h2>%s</div></div>"""
 X = '<button aria-label="" onclick="shut(\'x\')"><svg width="10" height="10"></svg></button>'
 BUY = '<button onclick="window.bought++">ADD BOOSTER · RP 6,000</button>'

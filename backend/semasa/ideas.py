@@ -34,8 +34,8 @@ from . import (
     copywriting,
     db,
     definitions,
-    drgd,
     glossary,
+    guidelines,
     hook_bank,
     hook_learning,
     idea_failures,
@@ -129,7 +129,7 @@ def faq_source(idea: dict[str, Any]) -> dict[str, Any] | None:
             **({} if text else {"why": "the FAQ entry had no answer"})}
 
 
-STORED_SCHEMES = ("onedrive://", "myra://", "quran://", "drgd://")
+STORED_SCHEMES = ("onedrive://", "myra://", "quran://", "drgd://", "guide://")
 STORED_HOSTS = ("reddit.com", "youtube.com", "youtu.be", "threads.net", "threads.com", "facebook.com", "instagram.com")
 
 
@@ -147,8 +147,9 @@ def stored_source(idea: dict[str, Any]) -> dict[str, Any] | None:
     label = ("an argument people are having in public (never name the platform, a subreddit, a channel or a person)"
              if not url.startswith(STORED_SCHEMES) else
              "an ayat of the Quran with its published translation" if url.startswith("quran://")
-             else "an excerpt of NPRA's Drug Registration Guidance Document, cut from its own text with a [hlm N] marker where "
-                  "each page begins (the clause and the page are asked for)" if url.startswith("drgd://")
+             else f"an excerpt of an official guideline ({idea.get('source_name') or 'a Malaysian regulator'}), cut from its own "
+                  "text with a [hlm N] marker where each page begins (the clause and the page are asked for)"
+             if url.startswith(("drgd://", "guide://"))
              else "an angle from Wan's own reference library")
     return {"ok": bool(text), "url": None, "title": str(idea.get("source_title") or ""), "description": "",
             "image": None, "text": text[:SOURCE_TEXT_MAX], "label": label,
@@ -1138,9 +1139,10 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     if story:
         system += storyline.block(stream)        # last, so it outranks every hook sentence above it
     # a DRGD post has two fixed slides, a flow chart and a numbered one (Wan, 4 Dec 2026)
-    structured = want_slides and bool((idea.get("brief") or {}).get("drgd")) if isinstance(idea.get("brief"), dict) else False
+    gbrief = idea.get("brief") if isinstance(idea.get("brief"), dict) else {}
+    structured = want_slides and bool(gbrief.get("guideline") or gbrief.get("drgd"))
     if structured:
-        system += drgd.slides_rules(stream)
+        system += guidelines.slides_rules(stream, str(gbrief.get("guideline_name") or f"NPRA, {guidelines.DRGD_EDITION}"))
     # A retry after a failure part-way (the draft written, then the picture jobs or the idea's own update failed) must
     # finish THAT draft, not write a second one holding a second slot. The draft's id is noted on the idea the moment
     # it exists, so the retry finds it.
@@ -1183,12 +1185,12 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     out, shape = english_only(llm, system, user, out, shape, stream, family, bank,
                               5000 if (want_slides or want_poster) else 3500, story=story)
     if structured:
-        lacking = drgd.missing(slides.normalise(quran.untrusted(out.get("slides"))))
+        lacking = guidelines.missing(slides.normalise(quran.untrusted(out.get("slides"))))
         if lacking:
             # one more ask naming the form that is missing; the answer stands only when it has both and still has its citation
-            again = llm.chat_json(system, user + drgd.ASK.format(what=" and ".join(lacking)), max_tokens=5000)
+            again = llm.chat_json(system, user + guidelines.ASK.format(what=" and ".join(lacking)), max_tokens=5000)
             if isinstance(again, dict) and again.get("fit") is not False and str(again.get("citation") or "").strip() \
-                    and not drgd.missing(slides.normalise(quran.untrusted(again.get("slides")))) \
+                    and not guidelines.missing(slides.normalise(quran.untrusted(again.get("slides")))) \
                     and (story or hook_bank.declared(again, stream, family, bank)) \
                     and not (stream == "linkedin" and language.malay_fields(again)):
                 out = again
@@ -1279,7 +1281,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         written = carousel.compact(written, stream)[0]            # under 10 pictures: a longer set is joined, no word lost
         still: list[str] = []
         if structured:
-            written, still = drgd.assign(written)                 # the form named on a slide with the points; no word added
+            written, still = guidelines.assign(written)                 # the form named on a slide with the points; no word added
         post["slides"], cover_state = hook_bank.cover(written, post["hook"])
         if cover_state == "too_long":
             short = shorter_hook(llm, post["hook"], stream)
@@ -1365,7 +1367,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
              "hook_in_caption": hook_bank.lead_matches(post["hook"], caption),
              **({"hook_on_cover": cover_state} if cover_state else {}),
              **({"readability": plain_note} if plain_note else {}),
-             **({"drgd": True, **({"drgd_missing": still} if still else {})} if structured else {}),
+             **({"guideline": True, **({"guideline_missing": still} if still else {})} if structured else {}),
              "post_id": post_id, "media_jobs": len(jobs), "written_at": datetime.now(UTC).isoformat(),
              "model": getattr(llm, "last_model", "") or llm.s.model}
     if corrected:

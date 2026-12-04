@@ -24,7 +24,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import buffer_queue, db, evergreen, history, idea_failures, irsyad
+from . import buffer_queue, db, evergreen, guidelines, history, idea_failures, irsyad
 from .ideas import ANY_DAY_DOMAINS, FAQ_SOURCE, MYT
 from .log import get_logger
 
@@ -819,9 +819,10 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         store.table(MOTIONS).insert(film_row(item, stream, date, slot)).execute()
         return True
     fmt = auto_format(fmt)
-    drgd_item = bool((item.get("raw") or {}).get("drgd"))
+    graw = item.get("raw") or {}
+    drgd_item = bool(graw.get("guideline") or graw.get("drgd"))
     if drgd_item:
-        fmt = "carousel"                       # a DRGD post is a carousel with a flow chart and a numbered slide (4 Dec 2026)
+        fmt = "carousel"                       # a guideline post: a carousel with a flow chart and a numbered slide (4 Dec 2026)
     news = item.get("section") == "news"
     # facts first (22 Nov 2026): a regulator's or an official source's own words are "official"; only a newspaper
     # headline or a social post (both off unless Wan switched `news` on) is "current". An announcement by a regulator
@@ -849,7 +850,8 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
             brief["open_topic"] = True         # economy, a disaster or sport: written plainly, no rule forced onto it
             brief.pop("relate_regulatory")
     if drgd_item:
-        brief.update({"drgd": True, "look": "grid"})      # the Grid look draws the flow and numbered cards
+        brief.update({"guideline": True, "look": "grid",     # the Grid look draws the flow and numbered cards
+                      "guideline_name": graw.get("name") or f"NPRA, {guidelines.DRGD_EDITION}"})
     if item.get("evergreen"):
         brief.update({"evergreen": item["evergreen"], "evergreen_date": item.get("evergreen_date"),
                       "instrument_missing": bool(item.get("instrument_missing"))})

@@ -57,27 +57,27 @@
         "sheet_prompt": "Photorealistic character sheet, two real people standing CLOSE together, full body, facing the camera, plain solid black background, neutral studio lighting, nothing else in the frame: on the left, Hana, a young Malaysian woman wearing a pastel pink hijab and a cream blouse; on the right, Hassan, a Malaysian man in his thirties, black-rimmed glasses, navy blue polo shirt. No readable text, no logo, no watermark, no cartoon, no illustration.",
         "scenes": [
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a food processing factory production floor: a long silver conveyor belt, stainless steel machinery, workers in blue uniforms and hairnets. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Hassan, pemprosesan halal kena ikut Hukum Syarak? Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside a food factory warehouse: tall metal shelving racks with labeled boxes, clean concrete floor, bright lighting. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut. Hana berkata Hassan, penyimpanan kilang halal kena khusus? Tiada dialog lain. Kamera statik."
           },
           {
-            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same a food processing factory production floor: a long silver conveyor belt, stainless steel machinery, workers in blue uniforms and hairnets. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil memberi isyarat tangan. Hassan berkata Kena. Semua aktiviti pemprosesan mesti memenuhi keperluan Hukum Syarak, perundangan dan peraturan. Kemudian Hassan berkata perlahan: Prosedur tujuh belas, ayat tiga. Kemudian Hassan berkata: MPPHM Domestik dua ribu dua puluh. Kemudian Hassan berkata: cakap macam tu. Tiada dialog lain. Kamera statik."
+            "prompt": "Photorealistic video, vertical 9:16 portrait framing. The scene is set inside the same a food factory warehouse: tall metal shelving racks with labeled boxes, clean concrete floor, bright lighting. Absolutely no home interior, no sofa, no curtains, no living room, no office. Dua watak berdiri rapat: Hana perempuan bertudung merah jambu berbaju krim, Hassan lelaki bercermin mata hitam berbaju polo biru laut bercakap sambil memberi isyarat tangan. Hassan berkata Kena. Penyimpanan mesti dikhususkan untuk bahan mentah dan produk halal sahaja. Kemudian Hassan berkata perlahan: Prosedur tujuh belas, ayat empat. Kemudian Hassan berkata: MPPHM Domestik dua ribu dua puluh. Kemudian Hassan berkata: cakap macam tu. Tiada dialog lain. Kamera statik."
           }
         ],
         "panel_lines": [
           {
             "who": "Hana",
-            "text": "Hassan, pemprosesan halal kena ikut Hukum Syarak?"
+            "text": "Hassan, penyimpanan kilang halal kena khusus?"
           },
           {
             "who": "Hassan",
-            "text": "Kena. Semua aktiviti pemprosesan mesti memenuhi keperluan Hukum Syarak, perundangan dan peraturan."
+            "text": "Kena. Penyimpanan mesti dikhususkan untuk bahan mentah dan produk halal sahaja."
           },
           {
             "who": "Hassan",
-            "text": "Sebab, MPPHM Domestik 2020, Prosedur 17(3)(a) cakap macam tu."
+            "text": "Sebab, MPPHM Domestik 2020, Prosedur 17(4)(a) cakap macam tu."
           }
         ],
-        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(3)(a)"
+        "credit": "Sumber: MPPHM (Domestik) 2020, Prosedur 17(4)(a)"
       }
     },
     {

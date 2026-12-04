@@ -10,7 +10,7 @@ import { Input } from "./ui/Field";
    The verse is NEVER typed: this field takes a reference (surah:ayat), "Ambil ayat" fetches the Arabic and the stream's
    translation from a published source (lib/quran.js), and both are shown read-only. Changing the reference clears the words
    and the tick, so what is stored always belongs to the reference beside it. The tick is Wan's own check that the verse
-   fits the post; the scan blocks approval until it is set. */
+   fits the post; the scan only warns while it is unset (Wan, 4 Dec 2026: "unblock ayat alquran slides"). */
 export const AYAT_KEYS = ["ayat", "ayat_ar", "ayat_tr", "ayat_ed", "ayat_ok"];
 const CLEAR = { ayat_ar: "", ayat_tr: "", ayat_ed: "", ayat_ok: "" };
 

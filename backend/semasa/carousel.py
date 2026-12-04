@@ -69,6 +69,9 @@ def _sentence(title: str, lead: str) -> str:
     return f"{title}{' ' if title[-1] in '.!?:;' else '. '}{lead}"
 
 
+STRUCTURED = {"e_flow", "g_rows", "g_steps"}      # the cards that draw their points as a flow chart or numbered panels
+
+
 def fit_points(points: list[str], most: int) -> list[str]:
     """At most `most` points without losing a word: while there are more, the two neighbouring points with the fewest letters
     between them become one ("first; second")."""
@@ -85,6 +88,8 @@ def join(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any] | None:
     an ayat al-Quran: a verse is drawn whole on a card of its own and is never folded into another slide's points."""
     if a.get("ayat") or b.get("ayat"):
         return None
+    if STRUCTURED & {a.get("template"), b.get("template")}:
+        return None                        # a flow chart or numbered slide keeps its own card: folding it would lose its form
     points = [_clean(a.get("lead")), *(a.get("points") or []), _clean(a.get("note")),
               _sentence(b.get("title", ""), b.get("lead", "")), *(b.get("points") or []), _clean(b.get("note"))]
     points = fit_points([p for p in (_clean(p) for p in points) if p], compliance.MAX_POINTS)

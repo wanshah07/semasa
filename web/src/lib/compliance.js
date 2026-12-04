@@ -197,7 +197,7 @@ export function slideExtras(s) {
 
 /* AYAT AL-QURAN ON A SLIDE (Wan, 16 Nov 2026). A slide names a verse by surah:ayat in `ayat`; the Arabic (`ayat_ar`), the
    translation (`ayat_tr`) and the translation's edition and source (`ayat_ed`) are fetched from a published source by
-   src/lib/quran.js or backend/semasa/quran.py, never typed; `ayat_ok` is Wan's tick that he checked the verse fits.
+   src/lib/quran.js or backend/semasa/quran.py, never typed; `ayat_ok` is Wan's tick that he checked the verse fits (a warning only since 4 Dec 2026, no longer a block).
    `ayat_label` ("Al-Baqarah 2:168") is never taken from what was stored: it is worked out here from the reference, so the
    name on the card cannot disagree with the verse. Mirrors ayat_ref / ayat_label / ayat_extras in compliance.py exactly. */
 export const QURAN = RULES.quran;
@@ -354,7 +354,7 @@ export function scan(post, brandIn = null, schedule = null, indoExtra = null) {
       if (!lab) add(true, where, `ayat "${sl.ayat}" does not exist (surah:ayat, at most ${QURAN.max_span} ayat). Correct the reference.`);
       else if (!(sl.ayat_ar && sl.ayat_tr && sl.ayat_ed)) add(true, where, `the words of ${lab} have not been fetched. Press Ambil ayat: a verse is never typed.`);
       else if (!String(sl.ayat_ed).startsWith(want + "@")) add(true, where, `${lab} carries another stream's translation. Press Ambil ayat again.`);
-      else if (!sl.ayat_ok) add(true, where, `check ${lab}: read the verse and its translation, then tick that it fits this post.`);
+      else if (!sl.ayat_ok) add(false, where, `check ${lab}: read the verse and its translation, then tick that it fits this post.`);   // a warning, not a block (Wan, 4 Dec 2026)
     }
   });
   const slides = normaliseSlides(post.slides);

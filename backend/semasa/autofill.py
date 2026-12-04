@@ -819,6 +819,9 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         store.table(MOTIONS).insert(film_row(item, stream, date, slot)).execute()
         return True
     fmt = auto_format(fmt)
+    drgd_item = bool((item.get("raw") or {}).get("drgd"))
+    if drgd_item:
+        fmt = "carousel"                       # a DRGD post is a carousel with a flow chart and a numbered slide (4 Dec 2026)
     news = item.get("section") == "news"
     # facts first (22 Nov 2026): a regulator's or an official source's own words are "official"; only a newspaper
     # headline or a social post (both off unless Wan switched `news` on) is "current". An announcement by a regulator
@@ -845,6 +848,8 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         if is_open(item):
             brief["open_topic"] = True         # economy, a disaster or sport: written plainly, no rule forced onto it
             brief.pop("relate_regulatory")
+    if drgd_item:
+        brief.update({"drgd": True, "look": "grid"})      # the Grid look draws the flow and numbered cards
     if item.get("evergreen"):
         brief.update({"evergreen": item["evergreen"], "evergreen_date": item.get("evergreen_date"),
                       "instrument_missing": bool(item.get("instrument_missing"))})

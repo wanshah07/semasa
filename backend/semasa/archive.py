@@ -330,6 +330,10 @@ def purge_pictures(store: Any, now: datetime | None = None, hours: int = PRUNE_H
 
 ORPHAN_AGE = timedelta(hours=24)
 ORPHAN_CAP = 200          # files deleted in one run at most: a bug in the reference scan must not empty the bucket in one go
+# dakwah/ holds the Islamic-content videos the dakwah profile uploads for Zernio to post: no Semasa row ever names them (the
+# post lives in Zernio, not in this database), so the reference scan can never see them and the sweep deleted a video a day
+# before its slot (found 5 Dec 2026: dakwah/2026-12-07 … 2026-12-20 emptied). Those folders are never orphans.
+ORPHAN_KEEP_PREFIXES = ("dakwah/",)
 # no file is ever named in these. semasa_api_usage is one row per AI call (gateway, model, area, tokens, ms, error): it never
 # names a file, and at 21,000 rows it was 5.2 MB of the ~12 MB this scan downloaded on every publisher run (22 Nov 2026)
 _NO_SCAN = {db.TRENDS, db.LOG, "semasa_faqs", db.RUNS, "semasa_ai_secrets", "semasa_telegram_codes", db.API_USAGE}
@@ -401,6 +405,8 @@ def sweep_orphans(store: Any, now: datetime | None = None, mode: str = "report")
         return f"orphans: skipped ({str(exc)[:100]})"
     old = []
     for f in files:
+        if str(f["name"]).startswith(ORPHAN_KEEP_PREFIXES):
+            continue                                                 # dakwah/ is posted by Zernio, never named by a row here
         try:
             made = datetime.fromisoformat(str(f["created_at"]).replace("Z", "+00:00"))
         except (TypeError, ValueError):

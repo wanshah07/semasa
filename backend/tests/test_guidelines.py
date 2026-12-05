@@ -113,19 +113,22 @@ def _slides(*templates):
 
 
 def test_missing_names_the_forms_a_set_lacks_and_only_middle_slides_count():
-    assert guidelines.missing(_slides("", "e_flow", "g_rows", "")) == []
-    assert guidelines.missing(_slides("", "e_flow", "", "")) == ["numbered slide"]
+    assert guidelines.missing(_slides("", "l_points", "l_points", "")) == []
+    assert guidelines.missing(_slides("", "e_flow", "g_rows", "")) == [], "a post written with the Grid and ERA cards before 5 Dec 2026 is not asked again"
+    assert guidelines.missing(_slides("", "l_points", "", "")) == ["numbered slide"]
     assert guidelines.missing(_slides("", "", "", "")) == ["flow chart", "numbered slide"]
-    assert guidelines.missing(_slides("e_flow", "", "", "g_rows")) == ["flow chart", "numbered slide"], "a cover or a closing slide never counts"
+    assert guidelines.missing(_slides("l_points", "", "", "l_points")) == ["flow chart", "numbered slide"], "a cover or a closing slide never counts"
     assert guidelines.missing([]) == ["flow chart", "numbered slide"] and guidelines.missing(None) == ["flow chart", "numbered slide"]
-    bare = [{"title": "a"}, {"title": "b", "template": "e_flow", "points": []}, {"title": "c"}]
+    bare = [{"title": "a"}, {"title": "b", "template": "l_points", "points": []}, {"title": "c"}]
     assert guidelines.missing(bare) == ["flow chart", "numbered slide"], "a slide with nothing to draw is not a chart"
 
 
 def test_assign_names_the_form_on_a_slide_that_has_the_points_and_adds_no_word():
     before = _slides("", "", "", "")
     after, still = guidelines.assign(before)
-    assert still == [] and [s.get("template") for s in after] == [None, "e_flow", "g_rows", None]
+    assert still == [] and [s.get("template") for s in after] == [None, "l_points", "l_points", None]
+    three = guidelines.assign(_slides("", "", "", "", ""))[0]
+    assert [s.get("template") for s in three] == [None, "l_points", "l_points", None, None], "two slides take the form, never a third"
     assert [{k: v for k, v in s.items() if k != "template"} for s in after] == before, "only a template was added"
     verse = [{"title": "c"}, {"title": "v", "ayat": "2:168", "points": ["a", "b"]}, {"title": "m", "points": ["a", "b"]}, {"title": "z"}]
     assert guidelines.assign(verse)[1] == ["numbered slide"], "a verse slide is never a chart, and with one candidate one form is left"
@@ -134,7 +137,7 @@ def test_assign_names_the_form_on_a_slide_that_has_the_points_and_adds_no_word()
 
 
 def test_a_flow_chart_or_numbered_slide_is_never_folded_into_its_neighbour():
-    flow = {"title": "Aliran", "template": "e_flow", "points": ["a | 1", "b | 2"]}
+    flow = {"title": "Aliran", "template": "l_points", "points": ["a | 1", "b | 2"]}
     plain = {"title": "Biasa", "points": ["x"]}
     assert carousel.join(flow, plain) is None and carousel.join(plain, flow) is None
     assert carousel.join({"title": "A", "points": ["x"]}, plain) is not None
@@ -159,9 +162,9 @@ def _answer(slides):
 
 COVER = {"title": "Cara daftar produk ubat", "points": []}
 LAST = {"title": "Ringkasan", "points": ["QUEST sahaja"]}
-FLOW = {"title": "Aliran", "template": "e_flow", "points": ["Hantar | melalui QUEST (Klausa 5.3, hlm 23)", "Bayar | 30 hari (Klausa 5.2, hlm 22)",
+FLOW = {"title": "Aliran", "template": "l_points", "points": ["Hantar | melalui QUEST (Klausa 5.3, hlm 23)", "Bayar | 30 hari (Klausa 5.2, hlm 22)",
                                                               "Nilai | oleh NPRA (Klausa 10, hlm 49)"]}
-NUM = {"title": "Syarat", "template": "g_rows", "points": ["PRH | syarikat tempatan (Klausa 5.1, hlm 21)", "Token | USB (Klausa 5.3, hlm 23)"]}
+NUM = {"title": "Syarat", "template": "l_points", "points": ["PRH | syarikat tempatan (Klausa 5.1, hlm 21)", "Token | USB (Klausa 5.3, hlm 23)"]}
 PLAIN = {"title": "Biasa", "points": ["Satu | a", "Dua | b", "Tiga | c"]}
 
 
@@ -171,7 +174,7 @@ def _run(llm, monkeypatch, brief=None):
                       semasa_posts=[], media_generations=[], semasa_ideas=[])
     idea = {"id": "i1", "stream": "regulab", "source_title": "Bagaimana memohon?", "created_by": "u", "make_slides": True,
             "source_url": "drgd://third-12th-2026#quest", "source_name": "NPRA · DRGD", "source_summary": "[hlm 23]\n5.3 How to Apply",
-            "brief": {"format": "carousel", "look": "grid", **(brief if brief is not None else {"guideline": True})}}
+            "brief": {"format": "carousel", "look": "metro", **(brief if brief is not None else {"guideline": True})}}
     store.tables["semasa_ideas"].append({**idea, "status": "working"})
     pid = ideas.process_idea(store, llm, idea, ideas.load_settings(store))
     return store, pid
@@ -182,29 +185,30 @@ def test_a_drgd_idea_is_told_the_two_fixed_slides_and_a_set_that_has_both_is_kep
     store, _ = _run(llm, monkeypatch)
     system, user = llm.seen[0]
     flat = " ".join(system.split())
-    assert "GUIDELINE CAROUSEL" in flat and '"template": "e_flow"' in flat and '"template": "g_rows"' in flat and "(Klausa <no>, hlm <no>)" in flat
+    assert "e_flow" not in flat and "g_rows" not in flat, "no Grid or ERA card is asked for (Wan, 5 Dec 2026)"
+    assert "GUIDELINE CAROUSEL" in flat and '"template": "l_points"' in flat and "joined by one line" in flat and "(Klausa <no>, hlm <no>)" in flat
     assert "[hlm N] marker" in " ".join(user.split()) or "[hlm 23]" in user, "the source reaches the writer with its page markers"
     assert len(llm.seen) == 1
     slides = store.tables["semasa_posts"][0]["slides"]
-    assert [s.get("template") for s in slides] == [None, None, "e_flow", "g_rows", None]
+    assert [s.get("template") for s in slides] == [None, None, "l_points", "l_points", None]
     brief = store.tables["semasa_ideas"][0]["brief"]
     assert brief["guideline"] is True and "guideline_missing" not in brief
     job = store.tables["media_generations"][0]
-    assert job["meta"]["look"] == "grid" and [s.get("template") for s in job["meta"]["slides"]].count("e_flow") == 1
+    assert job["meta"]["look"] == "metro" and [s.get("template") for s in job["meta"]["slides"]].count("l_points") == 2
 
 
 def test_a_set_without_the_forms_is_asked_once_and_the_better_answer_is_used(monkeypatch):
     llm = Seq(_answer([COVER, PLAIN, PLAIN, LAST]), _answer([COVER, PLAIN, FLOW, NUM, LAST]))
     store, _ = _run(llm, monkeypatch)
     assert len(llm.seen) == 2 and "DID NOT HAVE THE TWO FIXED SLIDES" in llm.seen[1][1] and "flow chart and numbered slide" in llm.seen[1][1]
-    assert [s.get("template") for s in store.tables["semasa_posts"][0]["slides"]] == [None, None, "e_flow", "g_rows", None]
+    assert [s.get("template") for s in store.tables["semasa_posts"][0]["slides"]] == [None, None, "l_points", "l_points", None]
 
 
 def test_when_the_second_answer_still_lacks_them_the_forms_go_on_slides_that_have_the_points_and_nothing_is_lost(monkeypatch):
     llm = Seq(_answer([COVER, PLAIN, PLAIN, LAST]), _answer([COVER, PLAIN, PLAIN, LAST]))
     store, _ = _run(llm, monkeypatch)
     slides = store.tables["semasa_posts"][0]["slides"]
-    assert [s.get("template") for s in slides] == [None, "e_flow", "g_rows", None]
+    assert [s.get("template") for s in slides] == [None, "l_points", "l_points", None]
     assert "guideline_missing" not in store.tables["semasa_ideas"][0]["brief"]
     thin = _answer([COVER, {"title": "x", "points": ["only one"]}, LAST])
     store, _ = _run(Seq(thin, thin), monkeypatch)
@@ -224,7 +228,7 @@ ROTA = ["farmaseutikal", "kosmetik", "halal_my", "makanan"]
 BRAND = {"regulab": {"slots": ["08:00", "13:00", "21:00"], "schedule": {str(d): ROTA for d in range(7)}}, "linkedin": {"slots": ["06:00"]}}
 
 
-def test_autofill_writes_a_drgd_row_as_a_grid_carousel_with_the_drgd_flag():
+def test_autofill_writes_a_drgd_row_as_a_line_map_carousel_with_the_drgd_flag():
     row = {"id": "w1", "section": "folder", "source": "NPRA · DRGD", "kind": "Garis panduan", "title": "Bagaimana memohon pendaftaran?",
            "url": "drgd://third-12th-2026#quest", "summary": "[hlm 23]\n5.3 How to Apply", "why": "kerana", "domain": "farmaseutikal",
            "relevant": True, "dismissed": False, "created_at": NOW.isoformat(), "published_at": None,
@@ -236,7 +240,7 @@ def test_autofill_writes_a_drgd_row_as_a_grid_carousel_with_the_drgd_flag():
     made = [m for m in store.tables["semasa_ideas"] if m["source_url"] == "drgd://third-12th-2026#quest"]
     assert len(made) == 1
     m = made[0]
-    assert m["brief"]["guideline"] is True and m["brief"]["look"] == "grid" and m["brief"]["format"] == "carousel"
+    assert m["brief"]["guideline"] is True and m["brief"]["look"] == "metro" and m["brief"]["format"] == "carousel"
     assert m["brief"]["guideline_name"] == "NPRA, Garis Panduan Kosmetik"
     assert m["make_slides"] is True and m["domain"] == "farmaseutikal" and m["source_name"] == "NPRA · DRGD"
     assert "Rujukan dalam dokumen: DRGD, Seksyen 5.3, hlm 23" in m["source_summary"] and m["brief"]["focus"] == "drgd"
@@ -561,7 +565,7 @@ def test_a_paged_document_is_cut_into_topics_of_whole_pages_and_the_pages_own_nu
 def test_a_flow_chart_or_a_numbered_slide_is_never_halved_and_takes_three_points():
     from semasa import carousel
     four = ["Satu | a", "Dua | b", "Tiga | c", "Empat | d"]
-    for t in ("e_flow", "g_rows"):
+    for t in ("e_flow", "g_rows", "l_points"):
         slide = {"title": "Langkah", "template": t, "points": four}
         assert carousel.split_full([slide]) == [slide], "a second card would number steps 3 and 4 as 1 and 2"
     assert len(carousel.split_full([{"title": "Langkah", "points": four}])) == 2, "an ordinary crowded slide is still shared"
@@ -594,7 +598,7 @@ def test_what_the_idea_was_made_for_stays_on_it_after_the_draft(monkeypatch):
     brief = store.tables["semasa_ideas"][0]["brief"]
     assert brief["guideline_name"] == "DRGD" and brief["history_date"] == "2026-12-07" and brief["extra_date"] == "2026-12-07" and brief["faq_id"] == "f9"
     assert "hook_retry" not in brief, "a key that steers one write is not carried"
-    assert brief["guideline"] is True and brief["look"] == "grid" and brief["format"] == "carousel"
+    assert brief["guideline"] is True and brief["look"] == "metro" and brief["format"] == "carousel"
 
 
 @pytest.mark.parametrize("kind,domain,want", [("nasihat", None, None), ("sirah", None, None), ("nasihat", "halal_my", "halal_my"),

@@ -602,22 +602,28 @@ def rows(doc: Doc, pages: list[tuple[int, str]]) -> tuple[list[dict[str, Any]], 
 
 
 # ---- the carousel a guideline post is drawn as: a FLOW CHART slide and a NUMBERED slide (Wan, 4 Dec 2026) -------------------------
-# Both are Studio card templates that already exist (web/src/lib/cards/studio.js): e_flow draws the steps as numbered boxes joined
-# by arrows ("ERA · Flow"), g_rows draws numbered panels ("Grid · Numbered"). Each takes "Heading | detail" points and draws every
-# one, four at most. Rendered in the Grid look (verified 4 Dec 2026, a template named on a slide wins over the look's own rule).
-FLOW, NUMBERED = "e_flow", "g_rows"
-STRUCTURE = (FLOW, NUMBERED)
+# Drawn in the LINE MAP look ("metro") since 5 Dec 2026 (Wan: "elakkan guna grid, info era, photo image untuk auto slide"). Until
+# then the set was Grid with two cards named by hand, e_flow ("ERA · Flow") and g_rows ("Grid · Numbered"): exactly the families
+# to avoid. The Line map draws "Heading | detail" points as NUMBERED STATIONS JOINED BY ONE LINE (studio.js skList, the rail),
+# which is a flow chart and a numbered list in one card, so both fixed slides are its points card, l_points. The flow slide is
+# the first one named, the numbered slide the second. A post written before this keeps the cards it was written with.
+LOOK = "metro"
+POINTS = "l_points"
+FLOW, NUMBERED = POINTS, POINTS
+STRUCTURE = (POINTS,)
+FORMS = ("flow chart", "numbered slide")
 MAX_STEPS = 3
 
 _RULES = """
 
 GUIDELINE CAROUSEL (Wan, 4 Dec 2026: "have slide with flow chart, have slide with numbering"). This post comes from an official
-guideline, the SOURCE below. Keep to the slide count above, and TWO middle slides have a fixed form:
-- ONE FLOW CHART slide: "template": "e_flow", a "title" of at most 8 words and EXACTLY 3 "points", each "Step | what happens {ref}",
-  in the order the document gives them. It is drawn as numbered boxes joined by arrows. When the SOURCE is not a procedure, draw
-  what follows what (a condition, then what it leads to), never a step the document does not give.
-- ONE NUMBERED slide: "template": "g_rows", a "title" of at most 8 words and EXACTLY 3 "points", each "Item | detail {ref}", drawn as
-  panels numbered 1, 2, 3. Use it for the requirements, the figures or the time limits the SOURCE gives.
+guideline, the SOURCE below. Keep to the slide count above, and TWO middle slides have a fixed form. Both carry
+"template": "l_points" and are drawn as stations numbered 1, 2, 3 joined by one line:
+- The FLOW CHART slide, the earlier of the two: a "title" of at most 8 words and EXACTLY 3 "points", each
+  "Step | what happens {ref}", in the order the document gives them. When the SOURCE is not a procedure, draw what follows what
+  (a condition, then what it leads to), never a step the document does not give.
+- The NUMBERED slide, the later of the two: a "title" of at most 8 words and EXACTLY 3 "points", each "Item | detail {ref}". Use
+  it for the requirements, the figures or the time limits the SOURCE gives.
 - Never more than 3 points on either of them, each detail at most 12 words (a fourth point does not fit the card beside its
   picture: a longer procedure is told in its three main steps, the rest goes on the next slide as ordinary points), with the "|"
   between the heading and the detail; and no other slide takes a "template".
@@ -633,31 +639,34 @@ def slides_rules(stream: str, name: str = f"NPRA, {DRGD_EDITION}") -> str:
 
 
 ASK = ("\n\nYOUR LAST ANSWER DID NOT HAVE THE TWO FIXED SLIDES. Missing: {what}. Answer again in the same JSON, with every other "
-       "field as before: one middle slide with \"template\": \"e_flow\" (exactly 3 \"Step | what happens\" points, in the "
-       "document's order) and one middle slide with \"template\": \"g_rows\" (exactly 3 \"Item | detail\" points).")
+       "field as before: TWO middle slides with \"template\": \"l_points\", the first with exactly 3 \"Step | what happens\" "
+       "points in the document's order, the second with exactly 3 \"Item | detail\" points.")
+
+
+def _fixed(slides: Any) -> list[dict[str, Any]]:
+    """The middle slides that carry the fixed form and have points to draw. The cards a post was written with before 5 Dec 2026
+    (e_flow, g_rows) still count: that post is not asked for its slides again."""
+    rows_ = [s for s in (slides if isinstance(slides, list) else []) if isinstance(s, dict)]
+    middle = rows_[1:-1] if len(rows_) > 2 else []
+    return [s for s in middle if s.get("template") in (POINTS, "e_flow", "g_rows") and s.get("points")]
 
 
 def missing(slides: Any) -> list[str]:
-    """Which of the two fixed slides a drawn set lacks: "flow chart" and/or "numbered slide". A cover or a closing slide never
-    counts (the first and last are not middle slides), nor a slide with no points to draw."""
-    rows_ = [s for s in (slides if isinstance(slides, list) else []) if isinstance(s, dict)]
-    middle = rows_[1:-1] if len(rows_) > 2 else []
-    have = {s.get("template") for s in middle if s.get("points")}
-    return [name for tpl, name in ((FLOW, "flow chart"), (NUMBERED, "numbered slide")) if tpl not in have]
+    """Which of the two fixed slides a drawn set lacks: "flow chart" and/or "numbered slide" (the first fixed slide is the flow
+    chart, the second the numbered one). A cover or a closing slide never counts, nor a slide with no points to draw."""
+    return list(FORMS[len(_fixed(slides)[:2]):])
 
 
 def assign(slides: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
     """The last resort when the writer still left one out after being asked: name the form on a middle slide that already has the
-    points for it (2 to 4 of them, no verse, no template of its own). Never writes a word. Returns (slides, still missing)."""
+    points for it (2 or 3 of them, no verse, no template of its own). Never writes a word. Returns (slides, still missing)."""
     out = [dict(s) for s in slides]
-    for tpl, name in ((FLOW, "flow chart"), (NUMBERED, "numbered slide")):
-        if name not in missing(out):
-            continue
-        for i in range(1, len(out) - 1):
-            s = out[i]
-            if not s.get("template") and not s.get("ayat") and 2 <= len(s.get("points") or []) <= MAX_STEPS:
-                out[i] = {**s, "template": tpl}
-                break
+    for i in range(1, len(out) - 1):
+        if not missing(out):
+            break
+        s = out[i]
+        if not s.get("template") and not s.get("ayat") and 2 <= len(s.get("points") or []) <= MAX_STEPS:
+            out[i] = {**s, "template": POINTS}
     return out, missing(out)
 
 

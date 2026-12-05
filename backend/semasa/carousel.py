@@ -69,7 +69,7 @@ def _sentence(title: str, lead: str) -> str:
     return f"{title}{' ' if title[-1] in '.!?:;' else '. '}{lead}"
 
 
-STRUCTURED = {"e_flow", "g_rows", "g_steps"}      # the cards that draw their points as a flow chart or numbered panels
+STRUCTURED = {"e_flow", "g_rows", "g_steps", "l_points"}     # the cards that draw their points as a flow chart or numbered panels
 
 
 def fit_points(points: list[str], most: int) -> list[str]:

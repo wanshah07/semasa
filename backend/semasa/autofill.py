@@ -900,7 +900,7 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
             brief["open_topic"] = True         # economy, a disaster or sport: written plainly, no rule forced onto it
             brief.pop("relate_regulatory")
     if drgd_item:
-        brief.update({"guideline": True, "look": "grid",     # the Grid look draws the flow and numbered cards
+        brief.update({"guideline": True, "look": guidelines.LOOK,     # Line map: numbered stations on one line (5 Dec 2026)
                       "guideline_name": graw.get("name") or f"NPRA, {guidelines.DRGD_EDITION}"})
     if item.get("evergreen"):
         brief.update({"evergreen": item["evergreen"], "evergreen_date": item.get("evergreen_date"),

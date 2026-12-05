@@ -3,7 +3,8 @@ name: Guidelines load
 # Loads rules/guidelines_bank.json into semasa_watch (the OFFICIAL guidelines cut into post sources: the DRGD, the cosmetic
 # guideline and its Annex I parts, MDA's registration guide, JAKIM's MHMS 2020). Run by hand after the file changes. It writes
 # only rows of that file, by their address, and only the columns the file carries: a row Wan dismissed stays dismissed.
-# It posts nothing and approves nothing.
+# A row of a document in the file whose address the file no longer holds (the document was cut at other pages) is retired:
+# deleted when no idea was made from it, dismissed when one was. It posts nothing and approves nothing.
 on:
   workflow_dispatch:
 

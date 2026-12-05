@@ -213,7 +213,13 @@ register(Doc(
         ("pemakanan-1", "Pelabelan Pemakanan dan Akuan Pemakanan 1", "Pengenalan pelabelan pemakanan", 71, 74),
         ("pemakanan-2", "Pelabelan Pemakanan dan Akuan Pemakanan 2", "Pelabelan pemakanan", 75, 89),
         ("akuan-3", "Pelabelan Pemakanan dan Akuan Pemakanan 3", "Akuan pemakanan", 90, 103),
+        ("akuan-4", "Pelabelan Pemakanan dan Akuan Pemakanan 4", "Nilai maksimum vitamin dan mineral yang ditambah dalam makanan", 104, 104),
         ("pemakanan-5", "Pelabelan Pemakanan dan Akuan Pemakanan 5", "Kriteria pematuhan bagi tahap analisis", 105, 107),
+        ("lampiran-2", "Pelabelan Pemakanan dan Akuan Pemakanan, Lampiran 2 dan 4", "Bantuan pengiraan dan faktor penukaran nitrogen kepada protein", 108, 109),
+        ("lampiran-5", "Pelabelan Pemakanan dan Akuan Pemakanan, Lampiran 5 dan 6", "Syarat akuan kandungan nutrien: rendah dalam, bebas dari, sumber bagi, tinggi dalam", 110, 112),
+        ("lampiran-7", "Pelabelan Pemakanan dan Akuan Pemakanan, Lampiran 7", "Nilai minimum bagi akuan sumber bagi atau tinggi dalam", 113, 113),
+        ("lampiran-8", "Pelabelan Pemakanan dan Akuan Pemakanan, Lampiran 8", "Akuan fungsi nutrien", 114, 116),
+        ("lampiran-9", "Pelabelan Pemakanan dan Akuan Pemakanan, Lampiran 9", "Akuan fungsi lain", 117, 128),
         ("iklan-1", "Pengiklanan Makanan 1–4", "Pengenalan, definisi dan maklumat yang dibenarkan pada iklan makanan", 133, 136),
         ("iklan-5", "Pengiklanan Makanan 5", "Perkara yang dilarang pada iklan makanan", 137, 145),
         ("iklan-6", "Pengiklanan Makanan 6", "Ketidakpatuhan", 146, 147),
@@ -234,9 +240,11 @@ def _drgd_appendix(no: str, title: str, first_pdf: int, pages: int, short: str =
         chapters=(("a", "", title, 1, pages),)))
 
 
-# (appendix, title, first page in the complete PDF, pages). Left out on purpose: the appendices that are mostly tables or lists a
-# PDF flattens (9 fees, 15 and 16 data requirements, 18 substances, 20 specific labelling, 22 educational materials), where a
-# figure could be read against the wrong row.
+# (appendix, title, first page in the complete PDF, pages). EVERY appendix is here since 5 Dec 2026 (Wan: "masukkan yang
+# ditinggalkan"). The ones left out before were mostly tables (9 fees, 15 and 16 data requirements, 18 substances, 20 specific
+# labelling, 22 educational materials, and 3, 4, 8, 10, 11, 13, 23, 25 to 27, 33): a plain text read flattens a table, and a
+# figure could be read against the wrong row. They are read with their TABLES KEPT AS ROWS now ("cell | cell | cell", a cell
+# that spans rows repeated on each): see TABLE PAGES below.
 DRGD_APPENDICES = (
     ("1", "Food - Drug Interphase (FDI) Products", 83, 9), ("2", "Medical Device - Drug - Cosmetic Interphase (MDDCI) and Combination Products", 92, 23),
     ("5", "Guideline on Registration of Generics", 145, 8), ("6", "Guideline on Registration of Health Supplements", 153, 66),
@@ -248,6 +256,16 @@ DRGD_APPENDICES = (
     ("28", "Licensing", 759, 2), ("29", "Certificate", 761, 4), ("30", "Change of Manufacturing Sites (COS)", 765, 9),
     ("31", "Change of Product Registration Holder (COH)", 774, 7), ("32", "Explanatory Notes for Repackers", 781, 8),
     ("34", "Guideline for Product Quality Reporting and Recall Procedures", 796, 17),
+    ("3", "Guideline on Registration of New Drug Products", 115, 6), ("4", "Guideline on Registration of Biologics", 121, 24),
+    ("8", "Supplementary Documentation (Particulars of Product Owner and Manufacturer)", 339, 2), ("9", "Fees", 341, 6),
+    ("10", "Data Exclusivity", 347, 4), ("11", "Regulatory Control of Active Pharmaceutical Ingredients (APIs)", 351, 19),
+    ("13", "Designation and Registration of Orphan Medicines", 372, 16),
+    ("15", "Requirements For Full Evaluation and Abridged Evaluation", 392, 17), ("16", "Bioequivalence (BE) Requirements", 409, 10),
+    ("18", "List of Permitted, Prohibited and Restricted Substances", 422, 16), ("20", "Specific Labelling Requirements", 447, 252),
+    ("22", "Educational Materials", 703, 19), ("23", "Patient Dispensing Pack for Pharmaceutical Products", 722, 10),
+    ("25", "Guideline for the Submission of Protocol of Analysis (POA)", 735, 7),
+    ("26", "Guideline for the Submission of Analytical Method Validation (AMV) Documents", 742, 4), ("27", "Inspection", 746, 13),
+    ("33", "Guideline on Safety Data Requirements for Complementary Medicine Products", 789, 7),
 )
 for _no, _title, _first, _pages in DRGD_APPENDICES:
     _drgd_appendix(_no, _title, _first, _pages)
@@ -433,6 +451,82 @@ def auto_topics(doc: Doc, lines: list[tuple[int, str]]) -> list[dict[str, Any]]:
     return out
 
 
+# ---- TABLE PAGES (5 Dec 2026) ---------------------------------------------------------------------------------------------------
+# A page text handed to `read_pdf` as JSON may hold a table as ROWS, one per line, cells joined by " | " (made outside this
+# module by a table-aware reader; the tools are described in CLAUDE.md, 5 Dec 2026). A table that runs over several pages prints
+# its heading row once: a topic that begins in the middle of one would hand the writer figures with no column names, so the
+# heading row is carried to the top of that topic, marked as carried.
+CELL = " | "
+HEAD_MAX = 280             # a carried heading row is cut to this (the topic still fits what an idea can carry)
+CARRIED = {"ms": "[jadual bersambung dari halaman sebelumnya; baris kepalanya:]",
+           "en": "[table continued from the previous page; its heading row:]"}
+
+
+def table_head(lines: list[tuple[int, str]], at: int, lang: str = "en") -> list[str]:
+    """The lines to put in front of a topic that begins at line `at`: the heading row(s) of the table it begins inside, or
+    nothing. It begins inside a table when its first line and the line before it (on an earlier page) are both table rows. The
+    heading is the first row of that run of rows, with the rows under it that share its first cell (a two-level heading, whose
+    first cell is repeated). A page that prints the heading again needs none."""
+    if at <= 0 or CELL not in lines[at][1] or CELL not in lines[at - 1][1] or lines[at - 1][0] == lines[at][0]:
+        return []
+    if lines[at][1].count(CELL) != lines[at - 1][1].count(CELL):
+        return []                              # another table begins at the top of the page: its columns are not the ones above
+    if lines[at][1].count(CELL) < 2:
+        return []                              # two columns are a list ("Appendix 9 | Fees"): its first row is a row, not a heading
+    b = at - 1
+    while b > 0 and CELL in lines[b - 1][1]:
+        b -= 1
+    head = [lines[b][1]]
+    first = head[0].split(CELL)[0]
+    for _, row in lines[b + 1:b + 3]:
+        if CELL in row and row.split(CELL)[0] == first and first.strip():
+            head.append(row)
+        else:
+            break
+    if lines[at][1] == head[0]:
+        return []
+    text = [h if len(h) <= HEAD_MAX else h[:HEAD_MAX - 1].rstrip() + "…" for h in head]
+    return [CARRIED.get(lang, CARRIED["en"]), *text]
+
+
+EMPTY_CELL = "–"
+SAME_CELL = "(as above)"         # how the table reader writes a long cell that spans several rows
+BEGUN = {"ms": '[baris di bawah bersambung dari halaman sebelumnya, di mana ia bermula: "{row}"]',
+         "en": '[the row below continues from the previous page, where it began: "{row}"]'}
+BEGUN_MAX = 200
+HEAD_LOOK = 120            # how far back a repeated heading is looked for (a page of a table is far shorter)
+
+
+def row_begun(lines: list[tuple[int, str]], at: int, part: list[tuple[int, str]], lang: str = "en") -> tuple[list[tuple[int, str]], int]:
+    """A table ROW that runs over a page break comes back as two rows, the second with nothing in its first cell (DRGD Appendix
+    20: the substance is named on one page, its warning ends on the next). A topic that begins with such a row would hand the
+    writer a warning with no substance. The row's beginning on the page before is quoted above it, marked. Returns the lines
+    and how many characters were added."""
+    if at <= 0 or not part or CELL not in lines[at - 1][1] or lines[at - 1][0] == part[0][0]:
+        return part, 0
+    for k, (page, row) in enumerate(part[:2]):                    # the first row, or the one under a heading the page repeats
+        if page != part[0][0] or CELL not in row:
+            break
+        if row.split(CELL)[0].strip() != EMPTY_CELL:
+            if k or not any(x[1] == row for x in lines[max(0, at - HEAD_LOOK):at]):
+                break                          # a row with a name of its own comes first: nothing begins on the page before
+            continue                           # the heading the page repeats (the same line stands on the page before)
+        heading = part[0][1] if k else ""
+        b = at - 1
+        # back to the row that NAMES it: past the rows with no first cell, the heading each page repeats, and a row whose own
+        # name is only "(as above)"
+        while b > 0 and CELL in lines[b][1] and (lines[b][1].split(CELL)[0].strip() == EMPTY_CELL or lines[b][1] == heading
+                                                 or SAME_CELL in lines[b][1].split(CELL)):
+            b -= 1
+        if CELL not in lines[b][1] or lines[b][1] == heading:
+            return part, 0
+        began = lines[b][1]
+        began = began if len(began) <= BEGUN_MAX else began[:BEGUN_MAX - 1].rstrip() + "…"
+        note = BEGUN.get(lang, BEGUN["en"]).format(row=began)
+        return part[:k] + [(page, note)] + part[k:], len(note) + 1
+    return part, 0
+
+
 def paged_topics(doc: Doc, lines: list[tuple[int, str]]) -> list[dict[str, Any]]:
     """A PAGED document (a designed guideline whose headings and numbers are scattered over the page, or an appendix read from
     cover to cover): each chapter is a run of printed pages, cut into topics of WHOLE pages that fit MAX_CHARS. The page is the
@@ -456,7 +550,11 @@ def paged_topics(doc: Doc, lines: list[tuple[int, str]]) -> list[dict[str, Any]]
                 size = n
         for grp in groups:
             idx = [i for p in grp for i in pages[p]]
-            got = excerpt([lines[i] for i in idx], 0, len(idx))
+            part = [lines[i] for i in idx]
+            head = table_head(lines, idx[0], lang=doc.lang)
+            part, extra = row_begun(lines, idx[0], part, lang=doc.lang)
+            got = excerpt([(grp[0], h) for h in head] + part, 0, len(head) + len(part),
+                          MAX_CHARS + sum(len(h) + 1 for h in head) + extra)
             if len(got["text"]) < MIN_AUTO:
                 continue
             where = f"hlm {grp[0]}" if grp[0] == grp[-1] else f"hlm {grp[0]}–{grp[-1]}"
@@ -615,12 +713,53 @@ def write_json(found: list[dict[str, Any]], path: str) -> None:
                                      ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def load(store: Any, path: str) -> int:
-    """Upsert every row of the JSON file into semasa_watch by `url`. Returns how many were sent."""
+def load(store: Any, path: str) -> tuple[int, int, int]:
+    """Upsert every row of the JSON file into semasa_watch by `url`, then retire the rows of the SAME documents that the file no
+    longer holds. Returns (sent, deleted, dismissed)."""
     rows_ = json.loads(Path(path).read_text(encoding="utf-8"))["rows"]
     for i in range(0, len(rows_), LOAD_CHUNK):
         store.table("semasa_watch").upsert(rows_[i:i + LOAD_CHUNK], on_conflict="url").execute()
-    return len(rows_)
+    deleted, dismissed = retire(store, rows_)
+    return len(rows_), deleted, dismissed
+
+
+PAGE = 500
+
+
+def retire(store: Any, rows_: list[dict[str, Any]]) -> tuple[int, int]:
+    """A document read again can be cut at other pages (5 Dec 2026: the DRGD appendices read with their tables kept, 28 topics
+    began on another page). The row of the old cut would stay in the feed beside the new one, the same pages twice, the old text
+    with its flattened tables. A guideline row of a document THIS FILE holds, at an address the file does not, is deleted when
+    no idea was ever made from it, and dismissed when one was (the idea still points at it). Nothing else is touched: not a row
+    of a document the file does not hold, not Wan's own angles."""
+    keep = {r["url"] for r in rows_}
+    docs = {(r.get("raw") or {}).get("doc") for r in rows_}
+    stale: list[str] = []
+    start = 0
+    while True:
+        got = (store.table("semasa_watch").select("url,raw,dismissed").eq("section", "folder").order("url")
+               .range(start, start + PAGE - 1).execute().data or [])
+        for r in got:
+            raw = r.get("raw") if isinstance(r.get("raw"), dict) else {}
+            if raw.get(FLAG) and raw.get("doc") in docs and r.get("url") not in keep and not r.get("dismissed"):
+                stale.append(r["url"])
+        if len(got) < PAGE:
+            break
+        start += PAGE
+    deleted = dismissed = 0
+    for i in range(0, len(stale), 50):
+        chunk = stale[i:i + 50]
+        used = {x.get("source_url") for x in (store.table("semasa_ideas").select("source_url").in_("source_url", chunk)
+                                              .execute().data or [])}
+        gone = [u for u in chunk if u not in used]
+        if gone:
+            store.table("semasa_watch").delete().in_("url", gone).execute()
+            deleted += len(gone)
+        kept = [u for u in chunk if u in used]
+        if kept:
+            store.table("semasa_watch").update({"dismissed": True}).in_("url", kept).execute()
+            dismissed += len(kept)
+    return deleted, dismissed
 
 
 _READ: dict[str, list[tuple[int, str]]] = {}
@@ -651,8 +790,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.load:
         from . import db
         from .config import SupabaseSettings
-        n = load(db.client(SupabaseSettings.load()), args.load)
-        print(f"loaded {n} rows")
+        n, deleted, dismissed = load(db.client(SupabaseSettings.load()), args.load)
+        print(f"loaded {n} rows; retired {deleted + dismissed} rows of an earlier cut ({deleted} deleted, {dismissed} dismissed "
+              "because an idea was made from them)")
         return 0
     if args.list:
         for d in DOCS.values():

@@ -792,8 +792,8 @@ def _jn_pic(bg, fg):
 def test_the_journal_caption_can_be_read_on_a_dark_picture_and_the_text_is_upright_and_large():
     # Wan, 5 Dec 2026: "jangan italic, besarkan saiz sikit, tulisan sekarang tak nampak": the caption was dark green on the
     # picture's own bottom edge, which on a dark picture is dark
-    item = {"title": "Ringkasnya", "lead": "Produk yang dah muktamad boleh dimohon awal.", "note": "Mohon awal, cetak logo bila sijil ada.",
-            "art_label": "Mohon awal, cetak kemudian"}
+    item = {"title": "Ringkasnya", "lead": "Produk yang dah muktamad boleh dimohon awal.",
+            "note": "Mohon awal, cetak logo bila sijil ada.", "art_label": "Mohon awal, cetak kemudian"}
 
     def draw(bg, fg):
         return studio_cards.render([{**item, "art_url": _jn_pic(bg, fg)}], look="journal", stream="regulab", final=True)[0]

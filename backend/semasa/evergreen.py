@@ -11,7 +11,8 @@ the question it answers:
 
 Nothing is added to an answer. Most of the bank names no instrument (816 of 871 answers come from "FAQ · Halal Executive"), so an
 item that names none is marked `instrument_missing` and the writer is told to cite nothing it was not given: a post that needs a
-reference then carries `[SAHKAN: ...]`, which blocks approval until Wan supplies it. Pure functions, no network."""
+reference then names only the body the answer names (never a `[SAHKAN: ...]` marker: Semasa has none, and one that reaches a
+post is a hard flag, compliance.SAHKAN). Pure functions, no network."""
 
 from __future__ import annotations
 

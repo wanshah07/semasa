@@ -264,7 +264,7 @@ def test_the_writer_is_told_what_each_kind_is_for_and_not_to_invent_an_instrumen
         idea = {"stream": "regulab", "source_title": "T", "brief": {"evergreen": kind, "instrument_missing": True}}
         system, user = ideas.build_request(idea, {"ok": False}, {})
         text = system + user
-        assert word in text and "not news" in text and "NO instrument" in text and "SAHKAN" in text
+        assert word in text and "not news" in text and "NO instrument" in text and "never write a placeholder" in text and "SAHKAN" not in text
     idea = {"stream": "regulab", "source_title": "T", "brief": {"evergreen": "docs", "instrument_missing": False}}
     assert "NO instrument" not in "".join(ideas.build_request(idea, {"ok": False}, {}))
 

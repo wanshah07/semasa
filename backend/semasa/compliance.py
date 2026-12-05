@@ -23,6 +23,7 @@ RULES: dict[str, Any] = json.loads(RULES_PATH.read_text(encoding="utf-8"))
 QURAN: dict[str, Any] = RULES["quran"]
 
 _WORD = re.compile(r"[a-z]+")
+SAHKAN = re.compile(r"\[\s*SAHKAN\b[^\]\n]{0,200}\]?", re.I)       # an unresolved "to be verified" marker, in any field
 ARABIC = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]")
 _TAG = re.compile(r"#\w+")
 DOW_MS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -405,6 +406,18 @@ def scan(post: dict[str, Any], brand: dict[str, Any] | None = None,
             add(False, f"{tag} variant ({p})", msg)
         for phrase in vague_hits(sentences(t)):
             add(False, f"{tag} variant ({p})", f'vague: "{phrase}". {VAGUE_FIX} in that sentence or the two after it.')
+
+    # AN UNRESOLVED [SAHKAN: ...] BLOCKS (5 Dec 2026). The writer is told to put the marker in the citation when an FAQ names no
+    # instrument "so Wan supplies it before approval" (ideas.py), and nothing looked for it: six posts were approved and scheduled
+    # with "[SAHKAN: instrumen yang menetapkannya]" as their source line. Wherever it sits (caption, slide, source), it blocks.
+    marked = [("Source", str(post.get("citation") or ""))]
+    marked += [(f"{p} caption ({lang})", str(v or "")) for lang, per in (post.get("text") or {}).items() if isinstance(per, dict)
+               for p, v in per.items() if p in ("instagram", "facebook", "threads", "linkedin", "tiktok")]
+    marked += [(f"Slide {i + 1}", slide_text(sl)) for i, sl in enumerate(normalise_slides(post.get("slides")))]
+    for where, t in marked:
+        m = SAHKAN.search(t)
+        if m:
+            add(True, where, f'unresolved marker "{m.group(0)[:80]}": supply what it asks for, or remove it')
 
     # The citation is printed on the artwork's source line, so it is judged like the artwork.
     cit = str(post.get("citation") or "")

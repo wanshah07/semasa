@@ -204,6 +204,7 @@ export const QURAN = RULES.quran;
 const AYAT_REF = /^(\d{1,3}):(\d{1,3})(?:-(\d{1,3}))?$/;
 const AYAT_ED = /^[a-z]{2}\.[a-z]{2,20}@(alquran\.cloud|quran\.com)$/;
 const AYAT_TEXT_CAP = 6000;
+export const SAHKAN = /\[\s*SAHKAN\b[^\]\n]{0,200}\]?/i;       // an unresolved "to be verified" marker, in any field
 export const ARABIC = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]/;
 /** [surah, first ayat, last ayat] of a reference to ayat that exist, at most QURAN.max_span of them; else null. */
 export function ayatRef(ref) {
@@ -313,6 +314,17 @@ export function scan(post, brandIn = null, schedule = null, indoExtra = null) {
     for (const phrase of vagueHits(sentences(t))) add(false, `${tag} variant (${p})`, `vague: "${phrase}". ${VAGUE_FIX} in that sentence or the two after it.`);
   }
 
+  // An unresolved [SAHKAN: ...] blocks wherever it sits (5 Dec 2026; mirrors compliance.py): six posts were scheduled with it
+  // as their source line because nothing looked for it.
+  const marked = [["Source", String(post.citation || "")]];
+  for (const [lng, per] of Object.entries(post.text || {})) {
+    if (per && typeof per === "object") for (const [p, v] of Object.entries(per)) if (["instagram", "facebook", "threads", "linkedin", "tiktok"].includes(p)) marked.push([`${p} caption (${lng})`, String(v || "")]);
+  }
+  normaliseSlides(post.slides).forEach((sl, i) => marked.push([`Slide ${i + 1}`, slideText(sl)]));
+  for (const [where, t] of marked) {
+    const m = t.match(SAHKAN);
+    if (m) add(true, where, `unresolved marker "${m[0].slice(0, 80)}": supply what it asks for, or remove it`);
+  }
   const cit = String(post.citation || "");
   const alts = (post.media || []).filter((m) => m && typeof m === "object").map((m) => String(m.alt || ""));
   for (const [where, t] of [["Source", cit], ...alts.map((a, i) => [`Picture ${i + 1} alt text`, a])]) {

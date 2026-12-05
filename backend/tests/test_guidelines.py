@@ -468,3 +468,56 @@ def test_a_paged_document_is_cut_into_topics_of_whole_pages_and_the_pages_own_nu
     assert "\n3\n" not in second and "\n4\n" not in second, "the page's own number is dropped; another number (14) is the document's text"
     assert found[1]["title"] == "Garis: Akuan (hlm 3–5)" and found[1]["raw"]["cite"].endswith("Seksyen Bab 3, hlm 3 hingga 5")
     assert "Kandungan" not in found[0]["summary"], "a page outside every chapter is not mined"
+
+
+# ---------------------------------------------------------------------- what the audit of 5 Dec 2026 found
+def test_a_flow_chart_or_a_numbered_slide_is_never_halved_and_takes_three_points():
+    from semasa import carousel
+    four = ["Satu | a", "Dua | b", "Tiga | c", "Empat | d"]
+    for t in ("e_flow", "g_rows"):
+        slide = {"title": "Langkah", "template": t, "points": four}
+        assert carousel.split_full([slide]) == [slide], "a second card would number steps 3 and 4 as 1 and 2"
+    assert len(carousel.split_full([{"title": "Langkah", "points": four}])) == 2, "an ordinary crowded slide is still shared"
+    assert guidelines.MAX_STEPS == 3
+    rules = " ".join(guidelines.slides_rules("regulab", "DRGD").split())
+    assert rules.count("EXACTLY 3") == 2, "both fixed slides are asked for three points: four is where a card was read as full"
+    crowded = [{"title": "c"}, {"title": "m", "points": four}, {"title": "z"}]
+    assert guidelines.assign(crowded)[1] == ["flow chart", "numbered slide"], "four points are not named a chart"
+
+
+def test_a_cut_excerpt_ends_on_a_sentence_and_its_last_page_is_the_last_one_kept():
+    lines = [(1, "The holder shall keep records."), (1, "Each record is kept for five years."), (2, "A recall is started by the"),
+             (2, "holder within the time set."), (3, "never reached")]
+    whole = guidelines.excerpt(lines, 0, len(lines), limit=4000)
+    assert whole["truncated"] is False and whole["last_page"] == 3 and whole["text"].endswith("never reached")
+    cut = guidelines.excerpt(lines, 0, len(lines), limit=118)
+    assert cut["truncated"] is True and "started by the" not in cut["text"], cut["text"]
+    assert cut["text"].endswith("Each record is kept for five years.") and cut["last_page"] == 1, "page 2 is not cited: nothing of it is kept"
+    table = [(1, "Column A   Column B"), (1, "x" * 40), (1, "y" * 40), (2, "z" * 40)]
+    raw = guidelines.excerpt(table, 0, len(table), limit=125)
+    assert raw["truncated"] is True and raw["text"].endswith("y" * 40), "with no sentence end near the cut, the line cut stands"
+    early = [(1, "Short."), (1, "a" * 50), (1, "b" * 50), (1, "c" * 50)]
+    assert guidelines.excerpt(early, 0, 4, limit=130)["text"].endswith("b" * 50), "a sentence end that would throw most of it away is not used"
+
+
+def test_what_the_idea_was_made_for_stays_on_it_after_the_draft(monkeypatch):
+    llm = Seq(_answer([COVER, PLAIN, FLOW, NUM, LAST]))
+    store, _ = _run(llm, monkeypatch, brief={"guideline": True, "guideline_name": "DRGD", "history_date": "2026-12-07", "faq_id": "f9",
+                                             "extra_date": "2026-12-07", "hook_retry": 1})
+    brief = store.tables["semasa_ideas"][0]["brief"]
+    assert brief["guideline_name"] == "DRGD" and brief["history_date"] == "2026-12-07" and brief["extra_date"] == "2026-12-07" and brief["faq_id"] == "f9"
+    assert "hook_retry" not in brief, "a key that steers one write is not carried"
+    assert brief["guideline"] is True and brief["look"] == "grid" and brief["format"] == "carousel"
+
+
+@pytest.mark.parametrize("kind,domain,want", [("nasihat", None, None), ("sirah", None, None), ("nasihat", "halal_my", "halal_my"),
+                                               (None, None, "farmaseutikal")])
+def test_a_reminder_or_a_history_post_is_not_filed_under_the_domain_the_writer_guessed(monkeypatch, kind, domain, want):
+    monkeypatch.setattr(ideas, "read_source", lambda url: {"ok": False, "why": "no link", "image": None})
+    store = FakeStore(semasa_settings=[{"key": "brand", "value": {}}, {"key": "publishing", "value": {"enabled": False}}],
+                      semasa_posts=[], media_generations=[], semasa_ideas=[])
+    idea = {"id": "i1", "stream": "regulab", "source_title": "T", "created_by": "u", "make_media": "none", "source_summary": "x " * 80,
+            "brief": {"extra_kind": kind} if kind else {}, **({"domain": domain} if domain else {})}
+    store.tables["semasa_ideas"].append({**idea, "status": "working"})
+    ideas.process_idea(store, Seq(_answer([])), idea, ideas.load_settings(store))
+    assert store.tables["semasa_posts"][0]["domain"] == want

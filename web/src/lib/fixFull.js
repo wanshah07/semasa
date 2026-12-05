@@ -26,6 +26,8 @@ export function breakText(text, min = 24) {
 
 /** One row as two rows, or null when there is nothing left to split. */
 export function splitRow(row) {
+  // a flow chart or a numbered slide is never halved: the second half would be numbered from 1 again (carousel.py STRUCTURED)
+  if (["e_flow", "g_rows", "g_steps"].includes(row.template)) return null;
   const pts = lines(row.points);
   let a; let b;
   if (pts.length >= 2) {

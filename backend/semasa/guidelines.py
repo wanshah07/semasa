@@ -29,6 +29,9 @@ from pathlib import Path
 from typing import Any
 
 MAX_CHARS = 3700           # what an idea can carry (autofill keeps 4,000 characters of a source)
+SENTENCE_END = re.compile(r"[.!?][)\]”\"']*\s*$")
+PAGE_MARK = re.compile(r"^\[hlm \d+\]$")
+KEEP_AT_CUT = 0.6          # a cut steps back to a sentence end only when this much of the limit is still kept
 MIN_AUTO = 300             # the same for a section of an AUTO document that no neighbour could be joined to
 MIN_CHARS = 600            # a stretch shorter than this is a pointer or a heading, not a post (DRGD 6.3.1 was 238)
 MAX_DEPTH = 4
@@ -319,7 +322,8 @@ def excerpt(lines: list[tuple[int, str]], start: int, end: int, limit: int = MAX
     """The document's own lines from index `start` up to (not including) `end`, a "[hlm N]" marker where each page begins, cut at
     a line when it runs past `limit`."""
     out: list[str] = []
-    size, page, truncated, last = 0, None, False, lines[start][0]
+    kept: list[int] = []                       # the page of each entry of `out`, so the last page is the last one KEPT
+    size, page, truncated = 0, None, False
     for p, line in lines[start:end]:
         marker = f"[hlm {p}]" if p != page else ""
         if size + len(line) + len(marker) + 2 > limit and out:
@@ -327,12 +331,22 @@ def excerpt(lines: list[tuple[int, str]], start: int, end: int, limit: int = MAX
             break
         if marker:
             out.append(marker)
+            kept.append(p)
             size += len(marker) + 1
             page = p
         out.append(line)
         size += len(line) + 1
-        last = p
-    return {"text": "\n".join(out), "first_page": lines[start][0], "last_page": last, "truncated": truncated}
+        kept.append(p)
+    if truncated:
+        # A cut lands on a LINE of the PDF, which is usually the middle of a sentence ("...shall be submitted to the" and nothing
+        # after it reads as a fact that is not there). Step back to the last line that ends a sentence, when that keeps most of it.
+        for n in range(len(out) - 1, 0, -1):
+            if SENTENCE_END.search(out[n]) and not PAGE_MARK.match(out[n]):
+                if sum(len(x) + 1 for x in out[:n + 1]) >= limit * KEEP_AT_CUT:
+                    out, kept = out[:n + 1], kept[:n + 1]
+                break
+    return {"text": "\n".join(out), "first_page": lines[start][0], "last_page": kept[-1] if kept else lines[start][0],
+            "truncated": truncated}
 
 
 def excerpt_between(lines: list[tuple[int, str]], start: str, end: str, limit: int = MAX_CHARS,
@@ -495,19 +509,20 @@ def rows(doc: Doc, pages: list[tuple[int, str]]) -> tuple[list[dict[str, Any]], 
 # one, four at most. Rendered in the Grid look (verified 4 Dec 2026, a template named on a slide wins over the look's own rule).
 FLOW, NUMBERED = "e_flow", "g_rows"
 STRUCTURE = (FLOW, NUMBERED)
-MAX_STEPS = 4
+MAX_STEPS = 3
 
 _RULES = """
 
 GUIDELINE CAROUSEL (Wan, 4 Dec 2026: "have slide with flow chart, have slide with numbering"). This post comes from an official
 guideline, the SOURCE below. Keep to the slide count above, and TWO middle slides have a fixed form:
-- ONE FLOW CHART slide: "template": "e_flow", a "title" of at most 8 words and 3 or 4 "points", each "Step | what happens {ref}",
+- ONE FLOW CHART slide: "template": "e_flow", a "title" of at most 8 words and EXACTLY 3 "points", each "Step | what happens {ref}",
   in the order the document gives them. It is drawn as numbered boxes joined by arrows. When the SOURCE is not a procedure, draw
   what follows what (a condition, then what it leads to), never a step the document does not give.
-- ONE NUMBERED slide: "template": "g_rows", a "title" of at most 8 words and 3 or 4 "points", each "Item | detail {ref}", drawn as
+- ONE NUMBERED slide: "template": "g_rows", a "title" of at most 8 words and EXACTLY 3 "points", each "Item | detail {ref}", drawn as
   panels numbered 1, 2, 3. Use it for the requirements, the figures or the time limits the SOURCE gives.
-- Never more than 4 points on either of them (so these two slides take the place of the "3 to 4 points" slides above, with the "|"
-  between the heading and the detail), and no other slide takes a "template".
+- Never more than 3 points on either of them, each detail at most 12 words (a fourth point does not fit the card beside its
+  picture: a longer procedure is told in its three main steps, the rest goes on the next slide as ordinary points), with the "|"
+  between the heading and the detail; and no other slide takes a "template".
 - Every other slide states its facts with the clause and the page in its lead or its points. The clause is the section number as
   the document prints it (for example "5.2(b)"), the page is the [hlm N] marker at the top of the page that holds it; give only
   what the SOURCE shows. The "citation" names "{name}" with the clauses and pages used."""
@@ -520,8 +535,8 @@ def slides_rules(stream: str, name: str = f"NPRA, {DRGD_EDITION}") -> str:
 
 
 ASK = ("\n\nYOUR LAST ANSWER DID NOT HAVE THE TWO FIXED SLIDES. Missing: {what}. Answer again in the same JSON, with every other "
-       "field as before: one middle slide with \"template\": \"e_flow\" (3 or 4 \"Step | what happens\" points, in the "
-       "document's order) and one middle slide with \"template\": \"g_rows\" (3 or 4 \"Item | detail\" points).")
+       "field as before: one middle slide with \"template\": \"e_flow\" (exactly 3 \"Step | what happens\" points, in the "
+       "document's order) and one middle slide with \"template\": \"g_rows\" (exactly 3 \"Item | detail\" points).")
 
 
 def missing(slides: Any) -> list[str]:

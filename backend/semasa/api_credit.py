@@ -31,7 +31,9 @@ import requests
 
 log = logging.getLogger("semasa.api_credit")
 
-CREDIT_SLUGS = ("mireld", "rootsys", "kiosapi")        # the three gateways Wan named
+# the three gateways Wan named, and JERouter (5 Dec 2026: "add API credit for jerouter"): a provider row of the API tab,
+# id "jerouter", read once it has a key and is switched on
+CREDIT_SLUGS = ("mireld", "rootsys", "kiosapi", "jerouter")
 LOW_PERCENT = 15.0                                      # under this much left is "low" ...
 LOW_DAYS = 7                                            # ... and so is under this long to run
 # Mireld's dashboard (23 Nov 2026) says "88.83M credits, 93% used of 1.27B plan credits, expires 09 Dec 2026 23:31:50 MYT" while

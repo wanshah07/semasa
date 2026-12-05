@@ -31,7 +31,10 @@ log = get_logger("semasa.rotation")
 # Semasa's own, Hand-drawn, Marker poster, Torn paper, Colour blocks, Neon, Cardboard, Chalkboard, Line map, Torn strips, Grid,
 # Image. "photo" is drawn ON a background picture and fails without one, and "threads" is a text-and-picture slide set of its
 # own, so those two stay a hand choice. "era" is not offered any more.
-LOOK_TURN = ("classic", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "grid", "image")
+# Wan, 5 Dec 2026: "elakkan guna grid, info era, photo image untuk auto slide". Grid and Image left the turn too: NO automatic
+# slide is drawn in Grid, Info ERA, Photo or Image (AUTO_AVOID). All four stay in the picker for a look Wan chooses by hand.
+AUTO_AVOID = ("grid", "era", "photo", "image")
+LOOK_TURN = ("classic", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip")
 # "journal" (Diari) is the PRIMARY and MAIN carousel look (Wan, 23 Nov 2026: "jadikan diari test carousel sebagai primary and
 # main"): every automatic carousel takes it, unless Wan hid it in the picker, and the turn through the other looks is for
 # posters and cards. It draws a picture on every slide, so a lone poster or card never gets it; and when its pictures cannot

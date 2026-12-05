@@ -726,8 +726,10 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
             except quran.QuranError as exc:
                 raise slides.SlideError(str(exc)) from exc
             if not studio_cards.is_studio_look(look) and look != "auto":
-                meta["look_ayat"] = f"{look}: drawn in the Grid look, which can draw the verse"
-                look = "grid"
+                # Hand-drawn, not Grid (Wan, 5 Dec 2026: no automatic slide in Grid, Info ERA, Photo or Image). The verse card is
+                # the same card in every Studio look; only the slides around it take the look.
+                meta["look_ayat"] = f"{look}: drawn in the Hand-drawn look, which can draw the verse"
+                look = "hand"
         # a saved "My design" (my_designs.py), carried on the job as a snapshot
         saved = meta.get("design_pack") if isinstance(meta.get("design_pack"), dict) else None
         if saved and studio_cards.is_studio_look(saved.get("look")):

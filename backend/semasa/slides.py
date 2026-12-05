@@ -36,6 +36,9 @@ BRAND_LOGO = Path(__file__).resolve().parents[2] / "web" / "public" / "cards" / 
 DISPLAY = FONTS / "Fraunces-SemiBold.ttf"
 BODY = FONTS / "Inter-Regular.ttf"
 BODY_BOLD = FONTS / "Inter-SemiBold.ttf"
+# the words of a classic slide: Calibri's metrics (Carlito, OFL) under the Fraunces serif title (Wan, 6 Dec 2026: "text font
+# change to calibri for content, title font remain"); the small source and foot lines stay Inter
+CONTENT = FONTS / "Carlito-Regular.ttf"
 
 # 4:5 on both streams (24 Oct 2026): Instagram's portrait grid cut the square ws.regulab cards at the sides
 SIZES = {"regulab": (1080, 1350), "linkedin": (1080, 1350)}
@@ -55,7 +58,7 @@ ON_GROUND_ACCENT = (246, 206, 160)
 MARGIN = 88
 HEAD_H = 64            # eyebrow + counter row
 FOOT_H = 64            # the ws.regulab website row (kept on LinkedIn as plain margin)
-MIN_SCALE = 0.55
+MIN_SCALE = 0.5         # 6 Dec 2026: was 0.55; the base sizes grew by a tenth, so the smallest drawn size stays where it was
 SCALE_STEP = 0.05
 
 _EMPH = re.compile(r"\*([^*\n]+)\*")
@@ -172,10 +175,10 @@ def _font(path: Path, size: float) -> ImageFont.FreeTypeFont:
 
 def layout(slide: dict[str, Any], kind: str, width: int, scale: float, tall: bool) -> Block:
     # "single" is a poster or a lone card: one picture carrying a headline, its points and the source
-    base_title = {"cover": 92 if not tall else 100, "point": 68, "close": 68, "single": 84 if not tall else 92}[kind]
-    base_body = {"cover": 38, "point": 40, "close": 40, "single": 40}[kind]
+    base_title = {"cover": 100 if not tall else 108, "point": 76, "close": 76, "single": 92 if not tall else 100}[kind]
+    base_body = {"cover": 42, "point": 44, "close": 44, "single": 44}[kind]
     tf = _font(DISPLAY, base_title * scale)
-    bf = _font(BODY, base_body * scale)
+    bf = _font(CONTENT, base_body * scale)
     bullet = kind != "cover" and len(slide["points"]) > 1
     indent = round(34 * scale) if bullet else 0
     title = wrap(slide["title"], tf, width) if slide["title"] else []

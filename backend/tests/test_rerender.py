@@ -279,3 +279,18 @@ def test_a_redraw_request_redraws_that_one_post_whatever_its_cover(monkeypatch):
     assert got["r4"][0] == "refused" and "nothing to redraw" in got["r4"][1], "due within two hours: left alone"
     assert store.tables["semasa_posts"][0]["status"] == "approved", "the gate is untouched"
 
+
+
+def test_a_rejected_post_is_redrawn_only_when_named_and_stays_rejected(monkeypatch):
+    # Wan, 6 Dec 2026: "render all rejected draft": a rejected post is redrawn so he can judge it again, never approved by it
+    posts = [_post("rej", status="rejected", media=("mc",), published={}), _post("rej-past", status="rejected", date="2026-11-01",
+                                                                                 media=("mc",), published={})]
+    store = _store(posts, [_slides("mc", cover=True, cover_v=CURRENT)])
+    assert rerender.candidates(store, NOW) == [], "the batch never takes a rejected post"
+    named = rerender.candidates(store, NOW, only={"rej", "rej-past"}, force=True)
+    assert [c["post"]["id"] for c in named] == ["rej-past", "rej"], "named: redrawn, a past date included (nothing is due)"
+    z = Zernio()
+    monkeypatch.setattr(rerender, "redraw_carousel", lambda st, m, s: "done")
+    out = rerender.run(store, NOW, only={"rej"}, clients={"zernio": z}, settings=object(), force=True)
+    assert out["done"] == 1 and z.deleted == []
+    assert [p["status"] for p in store.tables["semasa_posts"]] == ["rejected", "rejected"], "never approved by a redraw"

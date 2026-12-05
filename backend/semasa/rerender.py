@@ -47,6 +47,7 @@ def _sent(post: dict[str, Any]) -> bool:
     return any(isinstance(r, dict) and r.get("status") in ("sent", "error") for r in (post.get("published") or {}).values())
 
 
+NO_SENDER = ("draft", "rejected")     # no copy at a sender, no due time to protect, and a status the redraw never changes
 REQUESTS = "semasa_post_redraws"      # supabase/093: the Redraw buttons (Semasa and Telegram) ask by inserting a row here
 
 
@@ -55,15 +56,17 @@ def candidates(store: Any, now: datetime, only: set[str] | None = None, force: b
     carousel is a candidate when it has no branded cover or one drawn in an older design (`meta.cover_v` below
     carousel.COVER_VERSION: Wan, 22 Nov 2026, "make sure all using new cover"); a draft has no copy at a sender and no due time
     to protect, so it is redrawn at once. `force` (a Redraw button, Wan, 24 Nov 2026) redraws a carousel whatever its cover."""
-    posts = db.fetch_all(lambda: store.table(db.POSTS).select("*").eq("stream", "regulab")
-                         .in_("status", ["draft", "approved", "scheduled"]).order("date"))
+    # a REJECTED post is redrawn only when named (Wan, 6 Dec 2026: "render all rejected draft", so he can judge it again in the
+    # new type): like a draft it has no copy at a sender and no due time, and it stays rejected
+    states = ["draft", "approved", "scheduled"] + (["rejected"] if only else [])
+    posts = db.fetch_all(lambda: store.table(db.POSTS).select("*").eq("stream", "regulab").in_("status", states).order("date"))
     out = []
     for post in posts:
         if only and post["id"] not in only:
             continue
         if _sent(post):
             continue
-        if post.get("status") != "draft":
+        if post.get("status") not in NO_SENDER:
             if not post.get("date") or not post.get("slot"):
                 continue
             if publisher.due_utc(post["date"], post["slot"]) < now + MARGIN:
@@ -76,8 +79,8 @@ def candidates(store: Any, now: datetime, only: set[str] | None = None, force: b
             if media.get("mode") == "slides" and not meta.get("design") and meta.get("look") != "threads" \
                     and (force or meta.get("cover") is not True or int(meta.get("cover_v") or 1) < carousel.COVER_VERSION):
                 out.append({"post": post, "kind": "carousel", "media": media})
-            elif post.get("status") == "draft":
-                continue                                  # a draft's film is not touched here
+            elif post.get("status") in NO_SENDER:
+                continue                                  # a draft's (or a rejected post's) film is not touched here
             elif media.get("type") == "video" and meta.get("flow") == "motion" and not meta.get("film_purged_at") \
                     and meta.get("motion_id") and not publisher.film_has_cover(meta, publisher.film_reports(store, [media]).get(
                         str(meta["motion_id"]))):
@@ -225,8 +228,10 @@ def run(store: Any, now: datetime | None = None, *, dry: bool = False, only: set
         post, media = c["post"], c["media"]
         label = f"{c['kind']} {post['date']} {post['slot']} {post['id'][:8]}"
         try:
-            if post.get("status") == "draft":
-                store.table(db.MEDIA).update({"status": "processing"}).eq("id", media["id"]).execute()   # no sender holds it
+            if post.get("status") in NO_SENDER:
+                # no sender holds it, and its status is never touched: _hold would write `approved`, which on a rejected post
+                # would approve something Wan turned down
+                store.table(db.MEDIA).update({"status": "processing"}).eq("id", media["id"]).execute()
             else:
                 _hold(store, zernio, post, media)
         except Exception as exc:  # noqa: BLE001 - nothing was changed beyond the hold: lift it and leave the post as it was

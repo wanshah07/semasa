@@ -282,8 +282,8 @@ def test_a_set_with_a_verse_is_checked_against_the_source_and_drawn_by_the_studi
     monkeypatch.setattr(studio_cards, "render", render)
     row = _job("regulab", _verse_set())                              # no look on the job: the classic one
     assert media_generator.process_slides(FakeStore(media_generations=[row]), row, media_generator.MediaSettings.load()) is True
-    assert checked == [(4, "regulab")] and drawn[0][0] == "grid" and "2:168" in drawn[0][1]
-    assert "Grid" in saved["meta"]["look_ayat"] and saved["meta"]["look"] == "grid"
+    assert checked == [(4, "regulab")] and drawn[0][0] == "hand" and "2:168" in drawn[0][1]
+    assert "Hand-drawn" in saved["meta"]["look_ayat"] and saved["meta"]["look"] == "hand"      # never Grid (Wan, 5 Dec 2026)
 
 
 def test_a_verse_that_no_longer_matches_the_source_is_not_drawn(worker, monkeypatch):

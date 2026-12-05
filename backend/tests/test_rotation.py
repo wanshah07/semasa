@@ -113,9 +113,22 @@ def test_a_hidden_look_is_skipped_and_a_look_off_the_turn_starts_it_again():
     assert nxt("hand", ["marker"]) == "torn"
     assert nxt("chalk") == "metro", "where the live queue stands after chalk"
     assert nxt("photo") == "classic", "photo needs a picture: not in the turn"
-    assert nxt("image") == "classic", "the turn closes on image, then starts again"
-    assert rotation.LOOK_TURN == ("classic", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip",
-                                  "grid", "image"), "Diari is not in it: carousels take Diari, the turn is for posters"
+    assert nxt("image") == "classic" and nxt("grid") == "classic", "neither is in the turn: it starts again"
+    assert nxt("strip") == "classic", "the turn closes on Torn strips, then starts again"
+    assert rotation.LOOK_TURN == ("classic", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro",
+                                  "strip"), "Diari is not in it: carousels take Diari, the turn is for posters"
+    # Wan, 5 Dec 2026: "elakkan guna grid, info era, photo image untuk auto slide"
+    assert rotation.AUTO_AVOID == ("grid", "era", "photo", "image") and not set(rotation.AUTO_AVOID) & set(rotation.LOOK_TURN)
+    from semasa import guidelines, ideas
+    assert guidelines.LOOK not in rotation.AUTO_AVOID and ideas.DEFAULT_LOOK not in rotation.AUTO_AVOID
+    assert ideas.POSTER_DEFAULT_LOOK not in rotation.AUTO_AVOID
+    for used in ("", *rotation.LOOK_TURN, *rotation.AUTO_AVOID):
+        assert nxt(used) not in rotation.AUTO_AVOID
+    # the Line map a guideline carousel is drawn in takes the same illustration on every slide as any other look, and a single
+    # card in any look of the turn takes one too ("make sure cover page format, illustration ... still apply for line map")
+    from semasa import illustrated
+    assert illustrated.wants(guidelines.LOOK, "") and illustrated.wants(guidelines.LOOK, "carousel")
+    assert all(illustrated.wants(k, "card") and illustrated.wants(k, "poster") for k in rotation.LOOK_TURN)
     every = list(rotation.LOOK_TURN)
     assert nxt("", every) in rotation.LOOK_TURN, "hiding all of them never leaves nothing"
 

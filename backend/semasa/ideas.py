@@ -704,8 +704,8 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
         # No [SAHKAN] here (5 Dec 2026): the 1 Dec wording asked for "[SAHKAN: instrumen yang menetapkannya]" in the citation,
         # against Wan's 26 Sep rule that Semasa has no such marker, and six posts were scheduled with it as their source line.
         missing = (" The FAQ names NO instrument: do not cite one, do not guess one, and never write a placeholder or a note in "
-                   "brackets. The \"citation\" names only the regulator or body the ANSWER itself names (for example \"JAKIM\" or "
-                   "\"NPRA\"), or \"Soalan lazim (FAQ)\" when it names none."
+                   "brackets. The \"citation\" names only the regulator or body the ANSWER itself names (for example \"JAKIM\" "
+                   "or \"NPRA\"), or \"Soalan lazim (FAQ)\" when it names none."
                    if flags.get("instrument_missing") else "")
         lines.append(f"EVERGREEN POST (Wan, 1 Dec 2026): {kind[0]}. This is not news: no date, no \"baru-baru ini\". "
                      f"Use ONLY what the FAQ answer says: {kind[1]} Never add a fee, a duration, a form number, a clause or an "
@@ -1386,7 +1386,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     brief["look"] = look_of(idea)          # the carousel look: Wan's choice on the idea, else the default; "classic" is kept too
     if fmt != "post":
         brief["format"] = fmt              # carousel or poster, kept for the page
-    # WHAT THE IDEA WAS MADE FOR STAYS ON IT (5 Dec 2026). Only position, replaces and keep_media_ids used to survive the draft, so
+    # WHAT THE IDEA WAS MADE FOR STAYS ON IT (5 Dec 2026). Only position, replaces and keep_media_ids survived the draft, so
     # history_date, extra_date, evergreen_date and faq_id were gone the moment a post was written: autofill's "this date already
     # holds its history fact" check (DayExtras._present reads those keys) saw nothing and drew the same fact again, and a
     # guideline idea lost the name of its document. Everything autofill or Wan put on the idea is kept; what this write decided

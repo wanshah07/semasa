@@ -4348,6 +4348,20 @@ export async function renderCoverCard(o = {}) {
    The page's preview has no picture yet, so it shows the card empty with its place marked. */
 const JN = { base: "#E4F5EA", ink: "#0B3D26", soft: "rgba(11,61,38,.92)", foot: "#0F4A2C", paper: "#EFEBE0", label: "#14532D", hint: "rgba(20,83,45,.42)", shadow: "rgba(8,50,30,.34)" };
 const JN_SERIF = 'Newsreader, "Playfair Display", Georgia, serif', JN_SANS = '"Instrument Sans", system-ui, sans-serif';
+/* Wan, 5 Dec 2026: "betulkan tulisan carousel font lain, jangan italic, besarkan saiz sikit, tulisan sekarang tak nampak". Only the
+   HEADLINE keeps the serif. The header line, the lead, the foot line and the caption under the picture are Instrument Sans (a plain
+   face that reads at phone size), upright, and 10 to 16 per cent larger than before. The caption was Caveat, drawn in dark green on
+   the picture's own bottom edge: on a photograph or a dark picture the edge is dark and the caption could not be read, so its
+   colour now follows the strip's brightness (jnInkOn). */
+const JN_BODY = JN_SANS;
+/** The ink for type on a strip of this colour ("rgb(r,g,b)"): the Journal's dark green on a light strip, white on a dark one. */
+function jnInkOn(rgb) {
+  const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(String(rgb || ""));
+  if (!m) return JN.label;
+  const lin = (v) => { const x = Number(v) / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+  const L = 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3]);
+  return L > 0.36 ? JN.label : "#FFFFFF";
+}
 function jnGround(ctx, W, H) {
   ctx.fillStyle = JN.base; ctx.fillRect(0, 0, W, H);
   const d = W * W + H * H;
@@ -4384,12 +4398,12 @@ async function renderJournalCard(spec) {
   const M = Math.round(72 * u), colW = W - M * 2, cardW = W - Math.round(108 * u);
   ctx.textBaseline = "top"; ctx.textAlign = "left";
   // header
-  ctx.font = "italic 400 " + Math.round(27 * u) + "px " + JN_SERIF; ctx.fillStyle = JN.soft;
+  ctx.font = "500 " + Math.round(31 * u) + "px " + JN_BODY; ctx.fillStyle = JN.soft;
   if (spec.eyebrow) ctx.fillText(stripEmph(spec.eyebrow), M, Math.round(58 * u));
   const [pi, pn] = Array.isArray(spec.pager) ? spec.pager : [0, 0];
   if (pi && pn) {
     const pad = (n) => String(n).padStart(2, "0");
-    ctx.font = "600 " + Math.round(24 * u) + "px " + JN_SANS; ctx.fillStyle = JN.ink; ctx.textAlign = "right";
+    ctx.font = "600 " + Math.round(28 * u) + "px " + JN_SANS; ctx.fillStyle = JN.ink; ctx.textAlign = "right";
     ctx.fillText(pad(pi) + " / " + pad(pn), W - M, Math.round(60 * u)); ctx.textAlign = "left";
   }
   // the words
@@ -4399,33 +4413,33 @@ async function renderJournalCard(spec) {
   const art = await jnImage(spec.art);
   const bare = !!spec.art_skip && !art;          // a front page the brand cover replaces: a headline alone, no card and no warning
   const label = String(spec.art_label || "").trim();
-  const stripH = label ? Math.round(96 * u) : 0;
+  const stripH = label ? Math.round(116 * u) : 0;
   const ratio = art ? Math.min(1.9, Math.max(1.3, art.naturalWidth / art.naturalHeight)) : 1.5;
   const wantH = Math.round(cardW / ratio) + stripH, minH = Math.round(430 * u), gap = Math.round(40 * u);
-  let tpx = Math.round((bare ? 104 : 84) * u), lpx = Math.round(44 * u), fpx = Math.round(44 * u), lay;
+  let tpx = Math.round((bare ? 104 : 84) * u), lpx = Math.round(50 * u), fpx = Math.round(50 * u), lay;
   for (;;) {
     ctx.font = "400 " + tpx + "px " + JN_SERIF;
     const tl = gWrap(ctx, spec.title || "", colW);
-    ctx.font = "400 " + lpx + "px " + JN_SERIF;
+    ctx.font = "500 " + lpx + "px " + JN_BODY;
     const ll = leadText.flatMap((p) => gWrap(ctx, p, colW));
-    ctx.font = "italic 400 " + fpx + "px " + JN_SERIF;
+    ctx.font = "600 " + fpx + "px " + JN_BODY;
     const fl = foot ? gWrap(ctx, foot, colW) : [];
-    const tlh = Math.round(tpx * 1.06), llh = Math.round(lpx * 1.22), flh = Math.round(fpx * 1.22);
+    const tlh = Math.round(tpx * 1.06), llh = Math.round(lpx * 1.28), flh = Math.round(fpx * 1.26);
     const top = Math.round(128 * u), bottom = H - Math.round(78 * u);
     const textBottom = top + tl.length * tlh + (ll.length ? Math.round(20 * u) + ll.length * llh : 0);
     const footTop = fl.length ? bottom - fl.length * flh : bottom;
     const avail = footTop - gap - (textBottom + gap);
     lay = { tl, ll, fl, tlh, llh, flh, top, textBottom, footTop, avail };
     if ((tl.length <= 3 && ll.length <= 4 && (bare || avail >= Math.min(wantH, minH))) || tpx <= Math.round(58 * u)) break;
-    tpx -= Math.round(2 * u); lpx = Math.max(Math.round(34 * u), lpx - Math.round(1 * u)); fpx = Math.max(Math.round(34 * u), fpx - Math.round(1 * u));
+    tpx -= Math.round(2 * u); lpx = Math.max(Math.round(38 * u), lpx - Math.round(1 * u)); fpx = Math.max(Math.round(38 * u), fpx - Math.round(1 * u));
   }
   const { tl, ll, fl, tlh, llh, flh, top, textBottom, footTop, avail } = lay;
   ctx.fillStyle = JN.ink; ctx.font = "400 " + tpx + "px " + JN_SERIF;
   tl.forEach((l, i) => ctx.fillText(l, M, top + i * tlh));
-  ctx.fillStyle = JN.soft; ctx.font = "400 " + lpx + "px " + JN_SERIF;
+  ctx.fillStyle = JN.ink; ctx.font = "500 " + lpx + "px " + JN_BODY;
   const ly = top + tl.length * tlh + Math.round(20 * u);
   ll.forEach((l, i) => ctx.fillText(l, M, ly + i * llh));
-  ctx.fillStyle = JN.foot; ctx.font = "italic 400 " + fpx + "px " + JN_SERIF;
+  ctx.fillStyle = JN.foot; ctx.font = "600 " + fpx + "px " + JN_BODY;
   fl.forEach((l, i) => ctx.fillText(l, M, footTop + i * flh));
   // the illustration card, in the middle of what the words leave
   if (bare) return { url: c.toDataURL("image/jpeg", 0.92), warn, y: textBottom, size: [W, H], template: "j_page" };
@@ -4444,15 +4458,16 @@ async function renderJournalCard(spec) {
   } else {
     ctx.fillStyle = JN.paper; ctx.fillRect(cx, cy, cardW, boxH);
     if (spec.preview) {                       // only the page's preview says so; a posted picture is never drawn with this text
-      ctx.fillStyle = JN.hint; ctx.font = "italic 400 " + Math.round(34 * u) + "px " + JN_SERIF; ctx.textAlign = "center";
+      ctx.fillStyle = JN.hint; ctx.font = "500 " + Math.round(34 * u) + "px " + JN_BODY; ctx.textAlign = "center";
       ctx.fillText("Ilustrasi dilukis semasa render", cx + cardW / 2, cy + ah / 2 - Math.round(20 * u)); ctx.textAlign = "left";
     } else warn.push("No illustration was drawn for this slide.");
   }
   if (label) {
-    ctx.fillStyle = art ? jnPaperOf(art) : JN.paper; ctx.fillRect(cx, cy + ah, cardW, stripH);
-    ctx.fillStyle = JN.label; ctx.font = "700 " + Math.round(50 * u) + "px Caveat, " + JN_SANS; ctx.textAlign = "center";
+    const strip = art ? jnPaperOf(art) : JN.paper;
+    ctx.fillStyle = strip; ctx.fillRect(cx, cy + ah, cardW, stripH);
+    ctx.fillStyle = jnInkOn(strip); ctx.font = "600 " + Math.round(46 * u) + "px " + JN_BODY; ctx.textAlign = "center";
     let lt = label; while (ctx.measureText(lt).width > cardW - Math.round(80 * u) && lt.length > 6) lt = lt.slice(0, -2).trimEnd() + "…";
-    ctx.fillText(lt, cx + cardW / 2, cy + ah + Math.round(20 * u)); ctx.textAlign = "left";
+    ctx.fillText(lt, cx + cardW / 2, cy + ah + Math.round(30 * u)); ctx.textAlign = "left";
   }
   ctx.restore();
   return { url: c.toDataURL("image/jpeg", 0.92), warn, y: textBottom, size: [W, H], template: "j_page" };

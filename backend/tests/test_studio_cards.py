@@ -776,3 +776,37 @@ def test_a_foot_is_drawn_in_every_look_without_changing_the_cards_size_or_touchi
     assert ImageChops.difference(a.crop(band), b.crop(band)).getbbox(), "the note is drawn at the foot"
     assert noted[0] == plain[0] and noted[2] == plain[2], "the cover and the closing slide carry none"
     assert compliance.normalise_slides([{"title": "x", "foot": FOOT}])[0]["foot"] == FOOT
+
+
+def _jn_pic(bg, fg):
+    im = Image.new("RGB", (1024, 640), bg)
+    from PIL import ImageDraw
+    ImageDraw.Draw(im).ellipse((330, 120, 700, 520), fill=fg)
+    b = io.BytesIO()
+    im.save(b, "JPEG")
+    import base64
+    return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+
+
+@browser
+def test_the_journal_caption_can_be_read_on_a_dark_picture_and_the_text_is_upright_and_large():
+    # Wan, 5 Dec 2026: "jangan italic, besarkan saiz sikit, tulisan sekarang tak nampak": the caption was dark green on the
+    # picture's own bottom edge, which on a dark picture is dark
+    item = {"title": "Ringkasnya", "lead": "Produk yang dah muktamad boleh dimohon awal.", "note": "Mohon awal, cetak logo bila sijil ada.",
+            "art_label": "Mohon awal, cetak kemudian"}
+
+    def draw(bg, fg):
+        return studio_cards.render([{**item, "art_url": _jn_pic(bg, fg)}], look="journal", stream="regulab", final=True)[0]
+    dark, light = draw("#2b2b30", "#4b6b8b"), draw("#efe7d8", "#2f6b4f")
+    d, li = (Image.open(io.BytesIO(x)).convert("RGB") for x in (dark, light))
+    w, h = d.size
+    # the caption strip is the lower part of the card; on the dark picture its text must be a LIGHT pixel on a dark one
+    strip = d.crop((int(w * 0.2), int(h * 0.62), int(w * 0.8), int(h * 0.80)))
+    lum = sorted(0.299 * r + 0.587 * g + 0.114 * b for r, g, b in strip.getdata())
+    assert lum[0] < 70 and lum[-1] > 230, "light letters on the dark strip"
+    strip = li.crop((int(w * 0.2), int(h * 0.62), int(w * 0.8), int(h * 0.80)))
+    lum = sorted(0.299 * r + 0.587 * g + 0.114 * b for r, g, b in strip.getdata())
+    assert lum[-1] > 200 and lum[0] < 90, "dark letters on the light strip"
+    src = (ROOT / "web" / "src" / "lib" / "cards" / "studio.js").read_text(encoding="utf-8")
+    jn = src[src.index("async function renderJournalCard"):src.index("/* Draw every slide.")]
+    assert "italic" not in jn and "Caveat" not in jn, "no italic and no handwriting face in the Journal card"

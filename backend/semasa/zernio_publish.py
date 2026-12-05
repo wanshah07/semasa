@@ -136,9 +136,37 @@ def list_accounts() -> int:
     return 0 if found else 1
 
 
+def cancel_posts(ids: list[str]) -> int:
+    """Delete scheduled posts by id (Buffer/Zernio `deletePost`), across every login that is set.
+
+    Used when a film is re-rendered after it was already queued: the stale posts are cancelled
+    first so the corrected film does not double-post at the same slot.
+    """
+    from . import senders
+    todo = set(ids)
+    failed: list[str] = []
+    for n in ("1", "2", "3", "4", "5"):
+        secret = os.environ.get(f"ZERNIO_API_KEY_{n}")
+        if not secret or not todo:
+            continue
+        hub = senders.Zernio(secret)
+        for pid in list(todo):
+            try:
+                hub.delete(pid)
+                print(f"cancelled {pid}")
+                todo.discard(pid)
+            except Exception as exc:  # noqa: BLE001 - try the next login
+                log.info("cancel %s on key %s: %s", pid, n, str(exc)[:120])
+    for pid in todo:
+        print(f"could not cancel {pid}")
+        failed.append(pid)
+    return 1 if failed else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Publish a finished film to social platforms via Zernio.")
     ap.add_argument("--list-accounts", action="store_true", help="print which login holds which account, and stop")
+    ap.add_argument("--cancel-ids", default="", help="comma list of scheduled post ids to delete, then stop")
     ap.add_argument("--video-url", default="")
     ap.add_argument("--channels", default="facebook,instagram,tiktok")
     ap.add_argument("--captions-json", default="{}")
@@ -147,6 +175,9 @@ def main() -> int:
 
     if args.list_accounts:
         return list_accounts()
+    if args.cancel_ids:
+        ids = [x.strip() for x in args.cancel_ids.split(",") if x.strip()]
+        return cancel_posts(ids)
     if not args.video_url:
         raise SystemExit("--video-url is required")
     channels = _channels(args.channels)

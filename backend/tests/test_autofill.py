@@ -688,3 +688,23 @@ def test_an_expert_post_ranks_after_every_official_item_and_is_written_as_unoffi
     [idea] = store.tables["semasa_ideas"]
     assert idea["domain"] == "halal_my" and idea["brief"]["unofficial"] is True
     assert idea["brief"]["source_priority"] == "current" and idea["brief"]["relate_regulatory"] is True
+
+
+def test_fill_until_reaches_the_date_and_days_ahead_rules_again_once_it_has_passed():
+    # Wan, 5 Dec 2026: "try penuhkan slot sampai 1 jan 2027" (days_ahead stops at a week)
+    from datetime import UTC, datetime
+    now = datetime(2026, 12, 5, 13, 0, tzinfo=UTC)                      # 21:00 on 5 Dec in Malaysia
+    assert autofill.until_days("2027-01-01", now) == 28                 # 6 Dec ... 1 Jan, tomorrow being day 1 of gaps()
+    late = datetime(2026, 12, 5, 17, 0, tzinfo=UTC)
+    assert autofill.until_days("2027-01-01", late) == 27, "after midnight in Malaysia it is the 6th"
+    assert autofill.until_days("2026-12-05", now) == 1
+    assert autofill.until_days("2026-12-01", now) == 0, "a date gone by adds nothing"
+    assert autofill.until_days("2027-06-01", now) == autofill.MAX_UNTIL_DAYS, "never further than the cap"
+    assert autofill.until_days("", now) == 0 and autofill.until_days(None, now) == 0 and autofill.until_days("1 Jan", now) == 0
+    base = {"enabled": True, "days_ahead": 4}
+    assert autofill.config({"autofill": {**base, "fill_until": "2027-01-01"}}, now)["days_ahead"] == 28
+    assert autofill.config({"autofill": {**base, "fill_until": "2026-12-06"}}, now)["days_ahead"] == 4, "the longer of the two"
+    assert autofill.config({"autofill": base}, now)["days_ahead"] == 4
+    reach = autofill.config({"autofill": {**base, "fill_until": "2027-01-01"}}, now)["days_ahead"]
+    last = [d for d, _, _ in autofill.gaps("regulab", BRAND, set(), reach, now)]
+    assert max(last) == "2027-01-01" and min(last) == "2026-12-06"

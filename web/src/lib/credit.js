@@ -8,6 +8,8 @@ export const CARDS = [
   { slug: "mireld", name: "Mireld", host: "api.mireld.my", unit: "credits" },
   { slug: "rootsys", name: "rootsys (Afiq)", host: "rootsys.cloud", unit: "credits" },
   { slug: "kiosapi", name: "KiosAPI", host: "kiosapi.com", unit: "Rp" },
+  // a provider of the API tab (id "jerouter"), read once it has a key and is switched on (Wan, 5 Dec 2026)
+  { slug: "jerouter", name: "JERouter", host: "je.jerouter.web.id", unit: "credits" },
 ];
 // the gateways whose balance sits on the ACCOUNT and needs the panel's access token + user id (supabase/096): KiosAPI's New-API panel
 export const ACCOUNT_KEY_SLUGS = ["kiosapi"];

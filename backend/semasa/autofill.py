@@ -50,6 +50,20 @@ BLOCKED_TOPICS = ("minyak masak", "cooking oil", "ecoss")
 # official item like any headline, and are written as a plain, neutral update with no rule forced onto them.
 OPEN_CATEGORIES = ("ekonomi", "alam_sekitar", "sukan")
 MAX_DAYS, MAX_PER_RUN = 7, 5
+MAX_UNTIL_DAYS = 45    # how far `fill_until` may reach
+
+
+def until_days(value: Any, now: datetime | None = None) -> int:
+    """`autofill.fill_until` = "2027-01-01" (Wan, 5 Dec 2026: "try penuhkan slot sampai 1 jan 2027"): the gap pass looks as far as
+    that date, counted from today in Malaysia, instead of `days_ahead` (which is capped at a week, so once those days were full
+    no draft was written and nothing reached Telegram). 0 when it is unset, unreadable or already past: `days_ahead` rules
+    again by itself the day after. Never further than MAX_UNTIL_DAYS."""
+    try:
+        end = datetime.strptime(str(value or "").strip()[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return 0
+    today = ((now or datetime.now(UTC)) + timedelta(hours=8)).date()
+    return max(0, min(MAX_UNTIL_DAYS, (end - today).days + 1))
 # A FLOOR OF DRAFTS (Wan, 25 Nov 2026: "make sure every hours ada at least 2 draft post, ambil dari guideline/new circular dulu
 # if no idea relevant"). The gap pass above only looks `days_ahead` days out, so once the next few days are full (or Wan has
 # approved everything waiting) nothing new is written and the Drafts counter reads 0 until a slot opens. The worker runs every
@@ -105,6 +119,7 @@ def config(settings: dict[str, Any], now: datetime | None = None) -> dict[str, A
         except ValueError:
             on = False
     days = max(1, min(MAX_DAYS, int(raw.get("days_ahead") or 3)))
+    days = max(days, until_days(raw.get("fill_until"), now))
     per = max(1, min(MAX_PER_RUN, int(raw.get("per_run") or 2)))
     streams = [s for s in (raw.get("streams") or ["regulab", "linkedin"]) if s in ("regulab", "linkedin")]
     # the floor of waiting drafts: `min_drafts` 0 switches it off; the search reaches `floor_days` (never fewer than days_ahead)

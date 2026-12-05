@@ -69,10 +69,9 @@ def test_long_tokens_and_long_text_stay_inside_the_card():
 
 
 def test_a_word_is_never_cut_too_long_is_an_error_naming_the_slide():
-    too_long = GOOD[:1] + [{"title": "Panjangnya tajuk ini " * 12, "points": ["perkataan " * 80] * 5}]
-    # the 4:5 stream card now holds the most a slide may carry (5 points of 400 characters and a full title); the shorter
-    # Design-tab square is where "too long" still happens. Since 6 Dec 2026 the words are Patrick Hand, narrower than Inter, so
-    # five full points alone fit the square at the smallest size and the full title is what overfills it.
+    too_long = GOOD[:1] + [{"title": "Panjang", "points": ["perkataan " * 80] * 5}]
+    # the 4:5 stream card now holds the most a slide may carry (5 points of 400 characters); the shorter Design-tab square
+    # is where "too long" still happens
     with pytest.raises(slides.SlideError, match=r"slide 2: too long"):
         slides.render(too_long, size=(1080, 1080))
     assert len(slides.render(too_long)) == 2

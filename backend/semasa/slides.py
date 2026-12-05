@@ -36,9 +36,9 @@ BRAND_LOGO = Path(__file__).resolve().parents[2] / "web" / "public" / "cards" / 
 DISPLAY = FONTS / "Fraunces-SemiBold.ttf"
 BODY = FONTS / "Inter-Regular.ttf"
 BODY_BOLD = FONTS / "Inter-SemiBold.ttf"
-# the words of a classic slide: upright handwriting under the Fraunces serif title (Wan, 6 Dec 2026: "semua carousel poster
-# ditulis handwriting sans dan title guna serif tapi besar sikit dan jelas"); the small source and foot lines stay Inter
-HAND = FONTS / "PatrickHand-Regular.ttf"
+# the words of a classic slide: Calibri's metrics (Carlito, OFL) under the Fraunces serif title (Wan, 6 Dec 2026: "text font
+# change to calibri for content, title font remain"); the small source and foot lines stay Inter
+CONTENT = FONTS / "Carlito-Regular.ttf"
 
 # 4:5 on both streams (24 Oct 2026): Instagram's portrait grid cut the square ws.regulab cards at the sides
 SIZES = {"regulab": (1080, 1350), "linkedin": (1080, 1350)}
@@ -178,7 +178,7 @@ def layout(slide: dict[str, Any], kind: str, width: int, scale: float, tall: boo
     base_title = {"cover": 100 if not tall else 108, "point": 76, "close": 76, "single": 92 if not tall else 100}[kind]
     base_body = {"cover": 42, "point": 44, "close": 44, "single": 44}[kind]
     tf = _font(DISPLAY, base_title * scale)
-    bf = _font(HAND, base_body * scale)
+    bf = _font(CONTENT, base_body * scale)
     bullet = kind != "cover" and len(slide["points"]) > 1
     indent = round(34 * scale) if bullet else 0
     title = wrap(slide["title"], tf, width) if slide["title"] else []

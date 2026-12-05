@@ -13,7 +13,7 @@ const MIRELD = { remaining: 89.113109, total: 1275, used: 1185.886891, percent_l
   expires_at: "2026-12-09T15:31:50Z", source: "/dashboard/billing/credit_grants", status: "low", checked_at: "2026-11-23T15:30:00Z" };
 
 t("the three cards are Wan's three gateways, by the slugs the probe writes", () => {
-  assert.deepEqual(CARDS.map((c) => c.slug), ["mireld", "rootsys", "kiosapi"]);
+  assert.deepEqual(CARDS.map((c) => c.slug), ["mireld", "rootsys", "kiosapi", "jerouter"]);
 });
 
 t("status: the same thresholds as the backend", () => {

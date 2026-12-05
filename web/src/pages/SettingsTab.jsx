@@ -255,6 +255,7 @@ function AutofillSettings({ settings, save, onToast }) {
     try {
       await save("autofill", { enabled: f.enabled, days_ahead: Number(f.days), per_run: Number(f.per), min_drafts: Number(f.floor), focus: f.focus, focus_every: Number(f.every), unofficial: f.unofficial,
         ...(f.reach ? { floor_days: Number(f.reach) } : {}), streams: f.streams, news: f.news, regulab_only: f.regulabOnly, linkedin_papers_per_week: Number(f.papers),
+        ...(a?.fill_until ? { fill_until: a.fill_until } : {}),      // set outside this form ("fill until 1 Jan"): a save here keeps it
         history: f.history, evergreen: f.evergreen, blocked_topics: f.blocked.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean) });
       onToast(f.enabled ? t("Auto-isi dihidupkan. Larian Semasa seterusnya menulis idea untuk slot kosong; semuanya draf.",
         "Autofill is on. The next Semasa run writes ideas for empty slots; all of them stay drafts.")

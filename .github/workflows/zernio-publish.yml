@@ -14,6 +14,11 @@ on:
         required: false
         default: false
         type: boolean
+      cancel_post_ids:
+        description: "Comma list of scheduled post ids to delete (use when a film is re-rendered), then stop"
+        required: false
+        default: ""
+        type: string
       video_url:
         description: "Public https URL of the finished MP4 (not needed for list_accounts)"
         required: false
@@ -65,6 +70,7 @@ jobs:
           ZERNIO_API_KEY_4: ${{ secrets.ZERNIO_API_KEY_4 }}
           # inputs arrive as environment variables; a caption with quotes/`$` is safe here
           ZP_LIST: ${{ inputs.list_accounts }}
+          ZP_CANCEL: ${{ inputs.cancel_post_ids }}
           ZP_VIDEO_URL: ${{ inputs.video_url }}
           ZP_CHANNELS: ${{ inputs.channels }}
           ZP_CAPTIONS_JSON: ${{ inputs.captions_json }}
@@ -72,6 +78,10 @@ jobs:
         run: |
           if [ "$ZP_LIST" = "true" ]; then
             python -m semasa.zernio_publish --list-accounts
+            exit $?
+          fi
+          if [ -n "$ZP_CANCEL" ]; then
+            python -m semasa.zernio_publish --cancel-ids "$ZP_CANCEL"
             exit $?
           fi
           python -m semasa.zernio_publish \

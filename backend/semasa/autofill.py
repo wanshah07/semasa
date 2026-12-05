@@ -721,6 +721,9 @@ def age_of(item: dict[str, Any]) -> float:
         return float("inf")
 
 
+SUMMARY_MAX = 4500     # what an idea keeps of its source: a guideline topic (3,700) with a carried table heading or the row a
+#                        continued row began in (5 Dec 2026, up to 3,935), and its "Rujukan dalam dokumen" line after it. At
+#                        4,000 that line was cut off the eight longest topics.
 BANK_ROWS = 1000       # the angle bank is read whole: 300 guideline sections arrived on one day (5 Dec 2026) and, newest first, a
 #                        window of 300 held nothing else, so Wan's own OneDrive angles were out of reach
 
@@ -921,7 +924,7 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         "source_name": FAQ_SOURCE if faq else (item.get("source") or None),
         "source_summary": (str(item.get("summary") or item.get("why") or "")
                            + (f" (Rujukan dalam dokumen: {(item.get('raw') or {}).get('cite')})"
-                              if (item.get("raw") or {}).get("cite") else ""))[:4000] or None,
+                              if (item.get("raw") or {}).get("cite") else ""))[:SUMMARY_MAX] or None,
         "stream": stream, "domain": domain,
         "angle": linkedin_angle(item) if stream == "linkedin" else None,
         "make_media": "image", "status": "new", "created_by": None,

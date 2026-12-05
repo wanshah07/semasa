@@ -371,7 +371,9 @@ def test_the_shipped_bank_is_well_formed_every_row_has_its_pages_its_cite_and_a_
         assert r["url"].startswith(f"{doc.scheme}://{doc.id}#") and raw["guideline"] is True and raw["name"] == doc.name
         assert raw["cite"].startswith(doc.name) and raw["pages"][0] <= raw["pages"][1]
         text = r["summary"]
-        assert text.startswith("[hlm ") and len(text) <= guidelines.MAX_CHARS + 200, r["url"]
+        assert text.startswith("[hlm ") and len(text) <= 4000, r["url"]
+        kept = f"{text} (Rujukan dalam dokumen: {raw['cite']})"
+        assert len(kept) <= autofill.SUMMARY_MAX, "the idea keeps the whole topic AND its reference line: " + r["url"]
         marks = [int(x) for x in __import__("re").findall(r"^\[hlm (\d+)\]$", text, flags=__import__("re").M)]
         assert marks and marks == sorted(marks) and (marks[0], marks[-1]) == (raw["pages"][0], raw["pages"][1]), r["url"]
     assert seen_docs == set(guidelines.DOCS), "every registered document has rows in the file"
@@ -379,27 +381,112 @@ def test_the_shipped_bank_is_well_formed_every_row_has_its_pages_its_cite_and_a_
 
 
 def test_load_upserts_by_address_in_chunks_sending_only_the_file_columns(tmp_path):
-    rows = [{"url": f"guide://x#{i}", "title": f"T{i}", "section": "folder", "summary": "s", "raw": {}} for i in range(23)]
+    rows = [{"url": f"guide://x#{i}", "title": f"T{i}", "section": "folder", "summary": "s", "raw": {"guideline": True, "doc": "x"}}
+            for i in range(23)]
     path = tmp_path / "b.json"
     guidelines.write_json(rows, str(path))
+    store = FakeStore(semasa_watch=[], semasa_ideas=[])
     seen = []
+    real = store.table
 
-    class Table:
-        def upsert(self, payload, on_conflict=None):
+    def table(name):
+        q = real(name)
+        up = q.upsert
+
+        def upsert(payload, on_conflict=None, **kw):
             seen.append((len(payload), on_conflict, set(payload[0])))
-            return self
-
-        def execute(self):
-            return self
-
-    class Store:
-        def table(self, name):
-            assert name == "semasa_watch"
-            return Table()
-
-    assert guidelines.load(Store(), str(path)) == 23
+            return up(payload, on_conflict=on_conflict, **kw)
+        q.upsert = upsert
+        return q
+    store.table = table
+    assert guidelines.load(store, str(path)) == (23, 0, 0)
     assert [n for n, _, _ in seen] == [10, 10, 3] and all(c == "url" for _, c, _ in seen)
     assert all("dismissed" not in cols and "created_at" not in cols for _, _, cols in seen), "a dismissed row stays dismissed"
+
+
+def test_load_retires_the_rows_of_an_earlier_cut_and_touches_nothing_else(tmp_path):
+    # 5 Dec 2026: a document read again was cut at other pages; the old cut's rows would stay beside the new ones
+    def row(url, doc="x", **kw):
+        return {"url": url, "section": "folder", "title": url, "summary": "s", "dismissed": False,
+                "raw": {"guideline": True, "doc": doc}, **kw}
+    path = tmp_path / "b.json"
+    guidelines.write_json([row("guide://x#a-p1"), row("guide://x#a-p4")], str(path))
+    own = {"url": "onedrive://sudut-1", "section": "folder", "title": "Sudut Wan", "raw": {}, "dismissed": False}
+    news = {"url": "guide://x#a-p9", "section": "regulatory", "title": "not the bank", "raw": {"guideline": True, "doc": "x"}}
+    store = FakeStore(semasa_watch=[row("guide://x#a-p1"), row("guide://x#a-p3"), row("guide://x#a-p6"), row("guide://y#a-p1", doc="y"),
+                                    own, news],
+                      semasa_ideas=[{"id": "i1", "source_url": "guide://x#a-p6"}])
+    assert guidelines.load(store, str(path)) == (2, 1, 1)
+    left = {r["url"]: r for r in store.tables["semasa_watch"]}
+    assert "guide://x#a-p3" not in left, "an old cut nobody used is deleted"
+    assert left["guide://x#a-p6"]["dismissed"] is True, "an old cut an idea was made from is kept, and dismissed"
+    assert left["guide://x#a-p1"]["dismissed"] is False and "guide://x#a-p4" in left
+    assert left["guide://y#a-p1"]["dismissed"] is False, "a document the file does not hold is not judged"
+    assert left["onedrive://sudut-1"]["dismissed"] is False and "guide://x#a-p9" in left, "Wan's own angles and other sections are not touched"
+    assert guidelines.load(store, str(path)) == (2, 0, 0), "running it again retires nothing more"
+
+
+def test_a_table_heading_is_carried_only_into_a_topic_that_begins_inside_a_wide_table():
+    head = "No. | Category | Processing fee (RM) | Total (RM)"
+    lines = [(3, "2. FEES"), (3, head), (3, "1. | Pharmaceutical | 1,000.00 | 4,000.00"), (4, "2. | Generic | 1,000.00 | 2,200.00"),
+             (4, "After the table."), (5, "3. | Natural | 500.00 | 1,200.00")]
+    assert guidelines.table_head(lines, 3) == ["[table continued from the previous page; its heading row:]", head]
+    assert guidelines.table_head(lines, 3, lang="ms")[0].startswith("[jadual bersambung")
+    assert guidelines.table_head(lines, 2) == [], "the same page: nothing is carried"
+    assert guidelines.table_head(lines, 5) == [], "the line before is prose: the table begins here"
+    again = lines[:3] + [(4, head), (4, "2. | Generic | 1,000.00 | 2,200.00")]
+    assert guidelines.table_head(again, 3) == [], "a page that prints the heading again needs none"
+    two = [(1, "Appendix 9 | Fees"), (1, "Appendix 22 | Educational Materials"), (2, "Appendix 23 | Patient Dispensing Pack")]
+    assert guidelines.table_head(two, 2) == [], "two columns are a list: its first row is a row, not a heading"
+    other = [(1, "a | b | c | d"), (1, "1 | 2 | 3 | 4"), (2, "FORMULA | – | –")]
+    assert guidelines.table_head(other, 2) == [], "another table begins at the top of the page"
+    levels = [(1, "No. | Type | Validity Period | –"), (1, "No. | Type | 1 year (RM) | 2 years (RM)"), (1, "1. | Main | 260 | 290"),
+              (2, "2. | Supplementary | 245 | 275")]
+    assert guidelines.table_head(levels, 3)[1:] == [levels[0][1], levels[1][1]], "a two-level heading is carried whole"
+    long = [(1, "No. | " + "x" * 400 + " | y"), (1, "1. | a | b"), (2, "2. | c | d")]
+    assert len(guidelines.table_head(long, 2)[1]) == guidelines.HEAD_MAX
+
+
+def test_a_row_that_runs_over_a_page_break_is_given_the_row_that_names_it():
+    head = "NO. | SPECIFIC LABELLING REQUIREMENTS (SUBSTANCE SPECIFIC)"
+    lines = [(80, head), (80, "79. | DOMPERIDONE The following statement shall be included"), (80, "– | INDICATIONS relief of nausea"),
+             (81, head), (81, "– | CONTRAINDICATIONS QT-prolonging drugs"), (81, "80. | DONEPEZIL warning")]
+    part, extra = guidelines.row_begun(lines, 3, lines[3:])
+    assert part[0] == (81, head) and part[2] == lines[4] and part[3] == lines[5]
+    assert part[1] == (81, '[the row below continues from the previous page, where it began: "79. | DOMPERIDONE The following '
+                           'statement shall be included"]')
+    assert extra == len(part[1][1]) + 1
+    assert guidelines.row_begun(lines, 1, lines[1:3]) == (lines[1:3], 0), "the row begins on this page"
+    own = [(1, "8. | earlier"), (2, "9. | named here"), (2, "– | its second part")]
+    assert guidelines.row_begun(own, 1, own[1:]) == (own[1:], 0), "a row named on this page is not given the one before it"
+    named = [(1, head), (1, "5. | i. Fluoride | a. hygiene | COSMETIC"), (1, "5. | (as above) | c. seal | DEVICE"),
+             (2, head), (2, "– | – | d. desensitizing | DEVICE")]
+    assert '"5. | i. Fluoride | a. hygiene | COSMETIC"' in guidelines.row_begun(named, 3, named[3:])[0][1][1], "past the row named only (as above)"
+    prose = [(1, "Some prose."), (2, "– | a cell with no name")]
+    assert guidelines.row_begun(prose, 1, prose[1:]) == (prose[1:], 0), "no table on the page before: nothing to quote"
+    only = [(1, head), (1, "– | x"), (2, head), (2, "– | y")]
+    assert guidelines.row_begun(only, 2, only[2:]) == (only[2:], 0), "never the heading as the row that names it"
+    far = [(1, head), (1, "9. | " + "z" * 400), (2, "– | tail")]
+    assert len(guidelines.row_begun(far, 2, far[2:], lang="ms")[0][0][1]) < 300 and "bersambung" in guidelines.row_begun(far, 2, far[2:], lang="ms")[0][0][1]
+
+
+def test_the_bank_holds_the_table_figures_with_their_rows_and_no_mirrored_text():
+    rows = {r["url"]: r["summary"] for r in __import__("json").loads((Path(__file__).resolve().parents[2] / "rules" / "guidelines_bank.json").read_text(encoding="utf-8"))["rows"]}
+    fees = rows["guide://drgd-app-9#a-p1"]
+    assert "1. | Main User – New, Replacement, Change of Authorized Person (Certificate + USB Token) | 260 | 290" in fees
+    assert "4. | Natural products with traditional claim | 500.00 | 700.00 | 1,200.00" in fees
+    low = rows["guide://fsq-pelabelan-2023#lampiran-5-p110"]
+    # the four figures the PDF's text layer does not hold (page 111: 0.06g, 0.04g, 0.005g twice), read from the page image
+    assert "Natrium | Rendah | 0.12g bagi setiap 100g (pepejal) atau 0.06g bagi setiap 100ml (cecair)" in low
+    assert "Natrium | Sangat rendah | 0.04g bagi setiap 100g (pepejal) atau 0.02g bagi setiap 100ml (cecair)" in low
+    assert "Natrium | Bebas | 0.005g bagi setiap 100g (pepejal) atau 0.005g bagi setiap 100ml (cecair)" in low
+    fn = rows["guide://fsq-pelabelan-2023#lampiran-8-p114"]
+    assert "Iodin | Iodin penting bagi pembentukan hormon tiroid. | 22.5 µg bagi setiap 100 g (pepejal) 11.25 µg bagi setiap 100 ml (cecair)" in fn
+    food = " ".join(t for u, t in rows.items() if "fsq-pelabelan-2023" in u)
+    assert "Senna : tidak melebihi 0.5g bagi" in food and "g5.0" not in food and "ihibelem" not in food, "page 175 was mirrored"
+    assert not [w for w in ("sukgnubmem", "nakitnaggnem", "naatakrep", "esortxedylop") if w in food]
+    assert "Vitamin C 1,750 miligram" in rows["guide://fsq-pelabelan-2023#akuan-4-p104"]
+    assert len(rows) == 620
 
 
 def test_a_numbered_sentence_after_the_last_heading_of_an_annex_part_is_not_a_section():

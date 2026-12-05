@@ -2,6 +2,7 @@ Poppins: Copyright 2020 The Poppins Project Authors (https://github.com/itfoundr
 Instrument Sans: Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 Caveat: Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
+Patrick Hand: Copyright (c) 2010-2012 Patrick Wagesreiter (mail@patrickwagesreiter.at)
 
 These fonts are downloaded unmodified from Google Fonts (latin and latin-ext subsets).
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

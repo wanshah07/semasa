@@ -37,6 +37,13 @@ function sizeOf(spec) {
    deleted line never changes the type still holds: the person chooses the size, the text never does. */
 export const TYPE_SIZES = [60, 70, 80, 90, 100, 110, 120];
 export const MASCOT_SIZES = [60, 80, 100, 130, 160];
+/* THE TWO FACES OF EVERY CAROUSEL AND POSTER (Wan, 6 Dec 2026: "make sure semua carousel poster ditulis handwriting sans dan title
+   guna serif tapi besar sikit dan jelas"). Every title is Newsreader, a clear editorial serif, at 600 to 700; every other word
+   (points, leads, notes, captions, table cells) is Patrick Hand, an UPRIGHT handwriting face with plain sans-like letters, so the
+   hand-written feel stays without the slant of Caveat that could not be read (5 Dec 2026). The looks keep their colours, grounds
+   and shapes; only the type is one family. Small labels (the slide's place, a station number, the source line) stay sans. */
+export const TITLE_SERIF = 'Newsreader, "Playfair Display", Georgia, serif';
+export const HAND_SANS = '"Patrick Hand", "Instrument Sans", system-ui, sans-serif';
 export const FONT_CHOICES = ["sans", "round", "hand"];
 const FONT_SWAP = {
   sans: { family: '"Instrument Sans", system-ui, sans-serif', maxWeight: 600 },     // narrower: more words per line
@@ -2504,8 +2511,8 @@ async function picCardPaint(ctx, spec, W, H, canvasOut) {
    A slide with no picture is still complete (this family does not use spec.bg). */
 const HAND_PAL = { board: "#dbe4eb", card: "#ffffff", ink: "#111111", muted: "#4a4a4a", hl: "#f1c40f", hlEdge: "#e0b50c",
   navy: "#2c3e50", blue: "#2980b9", green: "#27ae60", orange: "#d35400", purple: "#8e44ad", red: "#c0392b", line: "#bdc3c7" };
-const HAND_HEAD = '"Permanent Marker", "Caveat", cursive';
-const HAND_BODY = '"Open Sans", "Instrument Sans", sans-serif';
+const HAND_HEAD = TITLE_SERIF;                       // 6 Dec 2026: the serif title (was Permanent Marker)
+const HAND_BODY = HAND_SANS;                         // ... and the upright handwriting (was Open Sans)
 
 /* A hand-drawn wobbly rounded rectangle: two passes, the second offset, so the border reads as marker ink. */
 function handCard(ctx, x, y, w, h, colour, lw) {
@@ -2781,6 +2788,13 @@ const SKINS = {
 SKINS.kraft = { ground: "#EFE8DC", ink: "#151515", muted: "#5C574E", accent: "#D8232A", yes: "#151515", no: "#D8232A",
   head: SK_SANS, headW: 800, headK: 0.9, body: SK_SANS, bodyW: 700, bodyK: 0.94, fills: null, onFill: "#151515",
   pick: { fill: "#D8232A", ink: "#FFFFFF" }, eraPaper: true, badge: true, leadBlock: true };
+// 6 Dec 2026: every poster look, the Line map a guideline carousel is drawn in among them, takes the serif title and the
+// upright handwriting for its words. caps off: a serif set in capitals reads worse, and Wan asked for it clear.
+for (const S of Object.values(SKINS)) {
+  Object.assign(S, { head: TITLE_SERIF, headW: 700, headK: 1.0, body: HAND_SANS, bodyW: 400, boldW: 700, bodyK: 1.1, caps: false });
+  if (S.itemHead) S.itemHead = HAND_SANS;
+  if (S.tableHead) S.tableHead = { face: HAND_SANS, w: 700, k: 1.08 };
+}
 /** The skin a spec is drawn in: its own override (the ERA front page), else the look its template belongs to. */
 const skinOf = (spec) => (spec.skin && SKINS[spec.skin] ? spec.skin : SKIN_OF[spec.template[0]]);
 /* SKIN_MAX was 1.7 until 16 Nov 2026 (auto-fit): a slide of one short point then filled a third of its card. */
@@ -2985,21 +2999,21 @@ function skNum(ctx, S, look, n, cx, cy, r, colour, u, rnd) {
   if (look === "marker") {
     ctx.strokeStyle = S.accent; ctx.lineWidth = Math.max(3, 4.5 * u); ctx.lineCap = "round";
     for (let k = 0; k < 2; k++) { ctx.globalAlpha = k ? 0.6 : 1; ctx.beginPath(); ctx.ellipse(cx + (rnd() - 0.5) * 3 * u, cy + (rnd() - 0.5) * 3 * u, r * (1 + k * 0.05), r * (0.94 - k * 0.03), (rnd() - 0.5) * 0.5, 0.2, Math.PI * 2 + 0.6); ctx.stroke(); }
-    ctx.globalAlpha = 1; ctx.fillStyle = S.accent; ctx.font = "400 " + Math.round(r * 1.15) + "px " + SK_MARK; ctx.fillText(label, cx, cy + r * 0.06);
+    ctx.globalAlpha = 1; ctx.fillStyle = S.accent; ctx.font = "700 " + Math.round(r * 1.1) + "px " + HAND_SANS; ctx.fillText(label, cx, cy + r * 0.06);
   } else if (look === "deck") {
     ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#FFFFFF"; ctx.font = "800 " + Math.round(r * 1.05) + "px " + SK_SANS; ctx.fillText(label, cx, cy + r * 0.06);
   } else if (look === "chalk") {
     ctx.strokeStyle = colour; ctx.lineWidth = Math.max(2, 3 * u); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = colour; ctx.font = "700 " + Math.round(r * 1.4) + "px " + SK_HAND; ctx.fillText(label, cx, cy + r * 0.04);
+    ctx.fillStyle = colour; ctx.font = "700 " + Math.round(r * 1.2) + "px " + HAND_SANS; ctx.fillText(label, cx, cy + r * 0.04);
   } else if (look === "metro") {
     // a station: a white ring on the line, in the colour of its block
     ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = colour; ctx.lineWidth = Math.max(4, 7 * u);
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = colour; ctx.font = "700 " + Math.round(r * 1.4) + "px " + SK_HAND; ctx.fillText(label, cx, cy + r * 0.04);
+    ctx.fillStyle = colour; ctx.font = "700 " + Math.round(r * 1.2) + "px " + HAND_SANS; ctx.fillText(label, cx, cy + r * 0.04);
   } else if (look === "torn" || look === "strip") {
     ctx.fillStyle = S.ink; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#FFFFFF"; ctx.font = "700 " + Math.round(r * 1.35) + "px " + SK_HAND; ctx.fillText(label, cx, cy + r * 0.04);
+    ctx.fillStyle = "#FFFFFF"; ctx.font = "700 " + Math.round(r * 1.15) + "px " + HAND_SANS; ctx.fillText(label, cx, cy + r * 0.04);
   } else if (look === "block") {
     ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = S.ink; ctx.font = "800 " + Math.round(r * 1.05) + "px " + SK_SANS; ctx.fillText(label, cx, cy + r * 0.06);
@@ -4353,7 +4367,7 @@ const JN_SERIF = 'Newsreader, "Playfair Display", Georgia, serif', JN_SANS = '"I
    face that reads at phone size), upright, and 10 to 16 per cent larger than before. The caption was Caveat, drawn in dark green on
    the picture's own bottom edge: on a photograph or a dark picture the edge is dark and the caption could not be read, so its
    colour now follows the strip's brightness (jnInkOn). */
-const JN_BODY = JN_SANS;
+const JN_BODY = HAND_SANS;                        // 6 Dec 2026: upright handwriting (was Instrument Sans, 5 Dec)
 /** The ink for type on a strip of this colour ("rgb(r,g,b)"): the Journal's dark green on a light strip, white on a dark one. */
 function jnInkOn(rgb) {
   const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(String(rgb || ""));
@@ -4398,7 +4412,7 @@ async function renderJournalCard(spec) {
   const M = Math.round(72 * u), colW = W - M * 2, cardW = W - Math.round(108 * u);
   ctx.textBaseline = "top"; ctx.textAlign = "left";
   // header
-  ctx.font = "500 " + Math.round(31 * u) + "px " + JN_BODY; ctx.fillStyle = JN.soft;
+  ctx.font = "500 " + Math.round(31 * u) + "px " + JN_SANS; ctx.fillStyle = JN.soft;
   if (spec.eyebrow) ctx.fillText(stripEmph(spec.eyebrow), M, Math.round(58 * u));
   const [pi, pn] = Array.isArray(spec.pager) ? spec.pager : [0, 0];
   if (pi && pn) {
@@ -4416,13 +4430,13 @@ async function renderJournalCard(spec) {
   const stripH = label ? Math.round(116 * u) : 0;
   const ratio = art ? Math.min(1.9, Math.max(1.3, art.naturalWidth / art.naturalHeight)) : 1.5;
   const wantH = Math.round(cardW / ratio) + stripH, minH = Math.round(430 * u), gap = Math.round(40 * u);
-  let tpx = Math.round((bare ? 104 : 84) * u), lpx = Math.round(50 * u), fpx = Math.round(50 * u), lay;
+  let tpx = Math.round((bare ? 112 : 96) * u), lpx = Math.round(54 * u), fpx = Math.round(52 * u), lay;
   for (;;) {
-    ctx.font = "400 " + tpx + "px " + JN_SERIF;
+    ctx.font = "600 " + tpx + "px " + JN_SERIF;
     const tl = gWrap(ctx, spec.title || "", colW);
-    ctx.font = "500 " + lpx + "px " + JN_BODY;
+    ctx.font = "400 " + lpx + "px " + JN_BODY;
     const ll = leadText.flatMap((p) => gWrap(ctx, p, colW));
-    ctx.font = "600 " + fpx + "px " + JN_BODY;
+    ctx.font = "400 " + fpx + "px " + JN_BODY;
     const fl = foot ? gWrap(ctx, foot, colW) : [];
     const tlh = Math.round(tpx * 1.06), llh = Math.round(lpx * 1.28), flh = Math.round(fpx * 1.26);
     const top = Math.round(128 * u), bottom = H - Math.round(78 * u);
@@ -4430,16 +4444,16 @@ async function renderJournalCard(spec) {
     const footTop = fl.length ? bottom - fl.length * flh : bottom;
     const avail = footTop - gap - (textBottom + gap);
     lay = { tl, ll, fl, tlh, llh, flh, top, textBottom, footTop, avail };
-    if ((tl.length <= 3 && ll.length <= 4 && (bare || avail >= Math.min(wantH, minH))) || tpx <= Math.round(58 * u)) break;
+    if ((tl.length <= 3 && ll.length <= 4 && (bare || avail >= Math.min(wantH, minH))) || tpx <= Math.round(64 * u)) break;
     tpx -= Math.round(2 * u); lpx = Math.max(Math.round(38 * u), lpx - Math.round(1 * u)); fpx = Math.max(Math.round(38 * u), fpx - Math.round(1 * u));
   }
   const { tl, ll, fl, tlh, llh, flh, top, textBottom, footTop, avail } = lay;
-  ctx.fillStyle = JN.ink; ctx.font = "400 " + tpx + "px " + JN_SERIF;
+  ctx.fillStyle = JN.ink; ctx.font = "600 " + tpx + "px " + JN_SERIF;
   tl.forEach((l, i) => ctx.fillText(l, M, top + i * tlh));
-  ctx.fillStyle = JN.ink; ctx.font = "500 " + lpx + "px " + JN_BODY;
+  ctx.fillStyle = JN.ink; ctx.font = "400 " + lpx + "px " + JN_BODY;
   const ly = top + tl.length * tlh + Math.round(20 * u);
   ll.forEach((l, i) => ctx.fillText(l, M, ly + i * llh));
-  ctx.fillStyle = JN.foot; ctx.font = "600 " + fpx + "px " + JN_BODY;
+  ctx.fillStyle = JN.foot; ctx.font = "400 " + fpx + "px " + JN_BODY;
   fl.forEach((l, i) => ctx.fillText(l, M, footTop + i * flh));
   // the illustration card, in the middle of what the words leave
   if (bare) return { url: c.toDataURL("image/jpeg", 0.92), warn, y: textBottom, size: [W, H], template: "j_page" };
@@ -4465,7 +4479,7 @@ async function renderJournalCard(spec) {
   if (label) {
     const strip = art ? jnPaperOf(art) : JN.paper;
     ctx.fillStyle = strip; ctx.fillRect(cx, cy + ah, cardW, stripH);
-    ctx.fillStyle = jnInkOn(strip); ctx.font = "600 " + Math.round(46 * u) + "px " + JN_BODY; ctx.textAlign = "center";
+    ctx.fillStyle = jnInkOn(strip); ctx.font = "400 " + Math.round(50 * u) + "px " + JN_BODY; ctx.textAlign = "center";
     let lt = label; while (ctx.measureText(lt).width > cardW - Math.round(80 * u) && lt.length > 6) lt = lt.slice(0, -2).trimEnd() + "…";
     ctx.fillText(lt, cx + cardW / 2, cy + ah + Math.round(30 * u)); ctx.textAlign = "left";
   }
@@ -4505,7 +4519,8 @@ const FACES = ["600 20px Poppins", "700 20px Poppins", "800 20px Poppins", '400 
   '400 20px "Instrument Sans"', '500 20px "Instrument Sans"', '600 20px "Instrument Sans"',
   '400 20px "JetBrains Mono"', '500 20px "JetBrains Mono"', "700 20px Caveat",
   '400 20px "Permanent Marker"', '400 20px "Open Sans"', '700 20px "Open Sans"', '800 20px "Open Sans"',
-  '400 20px Newsreader', '500 20px Newsreader', 'italic 400 20px Newsreader'];
+  '400 20px Newsreader', '500 20px Newsreader', '600 20px Newsreader', '700 20px Newsreader', 'italic 400 20px Newsreader',
+  '400 20px "Patrick Hand"'];
 /* the Quran face is Arabic only, so it is asked for and checked with Arabic letters: "Aa" would never load its file */
 const AYAT_FACES = ['400 20px "Amiri Quran"'], AYAT_SAMPLE = "\u0628\u0633\u0645 \u0627\u0644\u0644\u0647";
 let _fonts = null;

@@ -810,3 +810,27 @@ def test_the_journal_caption_can_be_read_on_a_dark_picture_and_the_text_is_uprig
     src = (ROOT / "web" / "src" / "lib" / "cards" / "studio.js").read_text(encoding="utf-8")
     jn = src[src.index("async function renderJournalCard"):src.index("/* Draw every slide.")]
     assert "italic" not in jn and "Caveat" not in jn, "no italic and no handwriting face in the Journal card"
+
+
+
+def test_every_carousel_and_poster_look_takes_the_serif_title_and_the_upright_handwriting():
+    # Wan, 6 Dec 2026: "make sure semua carousel poster ditulis handwriting sans dan title guna serif tapi besar sikit dan jelas"
+    src = (ROOT / "web" / "src" / "lib" / "cards" / "studio.js").read_text(encoding="utf-8")
+    assert "export const TITLE_SERIF = 'Newsreader" in src and "export const HAND_SANS = '\"Patrick Hand\"" in src
+    over = src[src.index("for (const S of Object.values(SKINS)) {"):src.index("/** The skin a spec is drawn in")]
+    assert "head: TITLE_SERIF" in over and "body: HAND_SANS" in over and "caps: false" in over, "every poster look, Line map too"
+    assert "const HAND_HEAD = TITLE_SERIF;" in src and "const HAND_BODY = HAND_SANS;" in src
+    assert "const JN_BODY = HAND_SANS;" in src
+    num = src[src.index("function skNum("):src.index("function skNum(") + 3000]
+    assert "SK_HAND" not in num.split("\n}\n")[0] and "SK_MARK" not in num.split("\n}\n")[0], "the numbers too"
+    jn = src[src.index("async function renderJournalCard"):src.index("/* Draw every slide.")]
+    assert '"600 " + tpx + "px " + JN_SERIF' in jn and "Math.round((bare ? 112 : 96) * u)" in jn, "a larger, heavier title"
+    css = (ROOT / "web" / "public" / "cards" / "fonts.css").read_text(encoding="utf-8")
+    assert "font-family: 'Patrick Hand'" in css and css.count("font-weight: 400 700;") == 2
+    for f in ("PatrickHand-latin.woff2", "PatrickHand-latin-ext.woff2"):
+        assert (ROOT / "web" / "public" / "cards" / "fonts" / f).stat().st_size > 10_000
+    from semasa import slides
+    assert slides.HAND.name == "PatrickHand-Regular.ttf" and slides.HAND.is_file()
+    block = slides.layout({"title": "Aliran", "points": ["Hantar melalui QUEST"]}, "point", 900, 1.0, False)
+    assert block.body_font.path.endswith("PatrickHand-Regular.ttf") and block.title_font.path.endswith("Fraunces-SemiBold.ttf")
+    assert block.title_font.size == 76 and block.body_font.size == 44, "the classic title and words, a size larger"

@@ -12,6 +12,9 @@ const long = "Peraturan ini terpakai kepada semua produk kosmetik. Tempoh perali
 const cut = breakText(long);
 ok(cut && (cut[0] + " " + cut[1]) === long, "no word lost: " + JSON.stringify(cut));
 ok(cut[0].endsWith("kosmetik."), "broken at the sentence end");
+// a flow chart or a numbered slide is never halved: its second half would be numbered from 1 again (audit, 5 Dec 2026)
+for (const t of ["e_flow", "g_rows", "g_steps"]) ok(splitRow(row("Langkah", "a\nb\nc\nd", { template: t })) === null, t + " stays whole");
+ok(splitRow(row("Langkah", "a\nb\nc\nd", { template: "g_title" })).length === 2, "any other template is still shared");
 // too short to split
 ok(splitRow(row("T", "pendek")) === null && breakText("pendek") === null, "short stays");
 // a split is numbered (1/2) (2/2); a second split renumbers the group

@@ -31,7 +31,7 @@
   }
  },
  {
-  "name": "a [SAHKAN] marker is not a rule any more",
+  "name": "a [SAHKAN] marker left in a caption blocks (no writer is asked for one, so one that appears is a defect)",
   "post": {
    "stream": "regulab",
    "lang": "bm",
@@ -49,12 +49,7 @@
     }
    ]
   },
-  "expect": {
-   "hard": 0,
-   "not_contains": [
-    "SAHKAN"
-   ]
-  }
+  "expect": {"hard_min": 1, "contains": ["unresolved marker \"[SAHKAN: tarikh pekeliling NPRA]\""]}
  },
  {
   "name": "keyword-comment CTA is case sensitive on keyword (a warning, not a block)",
@@ -2443,5 +2438,8 @@
  {"name": "glossary: a slide term is explained by the slide's own foot", "post": {"stream": "regulab", "lang": "bm", "text": {"bm": {"instagram": "Isi tanpa istilah.", "facebook": "Isi tanpa istilah.", "threads": "Isi tanpa istilah."}}, "media": [{"id": "m1", "alt": "x", "slides": [{"title": "Apa itu PIF", "points": ["NPRA boleh minta PIF."], "foot": "Definisi: PIF = fail maklumat dan bukti keselamatan produk."}]}], "slides": [{"title": "Apa itu PIF", "points": ["NPRA boleh minta PIF."], "foot": "Definisi: PIF = fail maklumat dan bukti keselamatan produk."}]}, "expect": {"hard": 0, "soft_not_contains": ["explain"]}},
  {"name": "glossary: a slide term with no foot and no Definisi line warns softly", "post": {"stream": "regulab", "lang": "bm", "text": {"bm": {"instagram": "Isi tanpa istilah.", "facebook": "Isi tanpa istilah.", "threads": "Isi tanpa istilah."}}, "media": [{"id": "m1", "alt": "x", "slides": [{"title": "Apa itu PIF", "points": ["NPRA boleh minta PIF."]}]}], "slides": [{"title": "Apa itu PIF", "points": ["NPRA boleh minta PIF."]}]}, "expect": {"hard": 0, "soft_contains": ["Slide 1: explain \"PIF\": add a footnote (Nota kaki)"]}},
  {"name": "glossary: familiar names (KKM, NPRA, tarik balik) never ask for a footnote", "post": {"stream": "regulab", "lang": "bm", "text": {"bm": {"instagram": "KKM dan NPRA umumkan tarik balik produk itu hari ini.", "facebook": "KKM dan NPRA umumkan tarik balik produk itu hari ini.", "threads": "KKM dan NPRA umumkan tarik balik produk itu hari ini."}}, "media": [{"id": "m1", "alt": "Botol produk di rak"}]}, "expect": {"hard": 0, "soft_not_contains": ["explain"]}},
- {"name": "glossary: a call to action in a foot is a warning like any slide word", "post": {"stream": "regulab", "lang": "bm", "text": {"bm": {"instagram": "Isi tanpa istilah.", "facebook": "Isi tanpa istilah.", "threads": "Isi tanpa istilah."}}, "media": [{"id": "m1", "alt": "x", "slides": [{"title": "Satu", "points": ["x"], "foot": "Hubungi kami"}]}], "slides": [{"title": "Satu", "points": ["x"], "foot": "Hubungi kami"}]}, "expect": {"hard": 0, "soft_contains": ["Slide 1: CTA"]}}
+ {"name": "glossary: a call to action in a foot is a warning like any slide word", "post": {"stream": "regulab", "lang": "bm", "text": {"bm": {"instagram": "Isi tanpa istilah.", "facebook": "Isi tanpa istilah.", "threads": "Isi tanpa istilah."}}, "media": [{"id": "m1", "alt": "x", "slides": [{"title": "Satu", "points": ["x"], "foot": "Hubungi kami"}]}], "slides": [{"title": "Satu", "points": ["x"], "foot": "Hubungi kami"}]}, "expect": {"hard": 0, "soft_contains": ["Slide 1: CTA"]}},
+ {"name": "sahkan: a marker in the source line blocks", "post": {"stream": "regulab", "lang": "bm", "text": {"bm": {"instagram": "Sijil halal sah dua tahun. Rujuk pihak berkuasa.", "facebook": "Sijil halal sah dua tahun.", "threads": "Sijil halal sah dua tahun."}}, "citation": "[SAHKAN: instrumen yang menetapkannya]", "media": [{"type": "image"}]}, "expect": {"contains": ["Source: unresolved marker \"[SAHKAN: instrumen yang menetapkannya]\""]}},
+ {"name": "sahkan: a marker in a caption or on a slide blocks", "post": {"stream": "regulab", "lang": "bm", "text": {"bm": {"instagram": "Sijil halal sah dua tahun. Rujuk pihak berkuasa.", "facebook": "Sijil sah [sahkan: tempoh] tahun.", "threads": "Sijil halal sah dua tahun."}}, "citation": "JAKIM, MPPHM (Domestik) 2020", "media": [{"type": "image"}], "slides": [{"title": "Tempoh", "points": ["Sah [SAHKAN] tahun"]}]}, "expect": {"contains": ["facebook caption (bm): unresolved marker", "Slide 1: unresolved marker"]}},
+ {"name": "sahkan: the word in a sentence without the bracket does not block", "post": {"stream": "regulab", "lang": "bm", "text": {"bm": {"instagram": "Kami sahkan sijil halal sah dua tahun. Rujuk pihak berkuasa.", "facebook": "Sijil halal sah dua tahun.", "threads": "Sijil halal sah dua tahun."}}, "citation": "JAKIM, MPPHM (Domestik) 2020", "media": [{"type": "image"}]}, "expect": {"not_contains": ["unresolved marker"]}}
 ]

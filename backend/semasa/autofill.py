@@ -411,6 +411,15 @@ def one_per_story(rows: list[dict[str, Any]], spent_stories: set[str] | None = N
         key = story_key(r.get("title"))
         if not key or key in spent:
             continue
+        if guidelines.by_scheme(r.get("url")):
+            # A SECTION OF A GUIDELINE IS NOT A NEWS STORY (5 Dec 2026). Every DRGD section names NPRA, QUEST and the PRH and
+            # shares hundreds of words with the next one, so the name-weighted comparison read all of them as ONE story: one
+            # guideline post, then the rest of the bank "already written" for 14 days. Its address is its identity (the used
+            # check on the link, above this function, already drops a section an idea has taken).
+            if key not in best:
+                best[key], profiles[key] = r, (frozenset(), frozenset(), frozenset())
+                order.append(key)
+            continue
         prof = story_profile(r.get("title"), r.get("summary"))
         if key not in best and (any(same_event(prof[0], t) for t in spent_tokens)
                                 or any(same_story_profile(prof, q) for q in spent_profiles)):
@@ -428,8 +437,11 @@ def used_profiles(store: Any, days: int = 14, now: datetime | None = None) -> li
     """The name-weighted profiles (title and summary) of the ideas made lately. Never raises."""
     since = ((now or datetime.now(UTC)) - timedelta(days=days)).isoformat()
     try:
-        rows = (store.table(db.IDEAS).select("source_title,source_summary").gte("created_at", since).limit(1000)
+        rows = (store.table(db.IDEAS).select("source_title,source_summary,source_url").gte("created_at", since).limit(1000)
                 .execute().data or [])
+        # an idea written from a guideline section holds 3,000 characters of the regulator's own words: counted as a "story" it
+        # would make every notice from that regulator look already written (a name in common plus four words)
+        rows = [r for r in rows if not guidelines.by_scheme(r.get("source_url"))]
     except Exception as exc:  # noqa: BLE001
         log.info("used profiles not read: %s", str(exc)[:100])
         return []
@@ -441,11 +453,11 @@ def used_stories(store: Any, days: int = 14, now: datetime | None = None) -> set
     Never raises."""
     since = ((now or datetime.now(UTC)) - timedelta(days=days)).isoformat()
     try:
-        rows = (store.table(db.IDEAS).select("source_title").gte("created_at", since).limit(1000).execute().data or [])
+        rows = (store.table(db.IDEAS).select("source_title,source_url").gte("created_at", since).limit(1000).execute().data or [])
     except Exception as exc:  # noqa: BLE001
         log.info("used stories not read: %s", str(exc)[:100])
         return set()
-    titles = [r.get("source_title") for r in rows]
+    titles = [r.get("source_title") for r in rows if not guidelines.by_scheme(r.get("source_url"))]
     try:      # a story a film was asked for is used too, so the same headline is not also written as a post
         films = store.table(MOTIONS).select("options").gte("created_at", since).limit(500).execute().data or []
         titles += [(f.get("options") or {}).get("story") for f in films if isinstance(f.get("options"), dict)]
@@ -634,7 +646,7 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
         query = query.in_("section", [x for x in OFFICIAL_SECTIONS if x != "folder"])
     rows = query.order("created_at", desc=True).limit(WATCH_WINDOW).execute().data or []
     bank = (store.table(WATCH).select(SELECT).eq("section", "folder").eq("relevant", True).eq("dismissed", False)
-            .order("created_at", desc=True).limit(300).execute().data or [])
+            .order("created_at", desc=True).limit(BANK_ROWS).execute().data or [])
     # a fatwa is read for a year, not three weeks: the state offices publish a few a month and it does not go stale
     fatwa_since = ((now or datetime.now(UTC)) - timedelta(days=FATWA_DAYS)).isoformat()
     seen_rows = {r.get("id") for r in rows}
@@ -709,17 +721,52 @@ def age_of(item: dict[str, Any]) -> float:
         return float("inf")
 
 
+BANK_ROWS = 1000       # the angle bank is read whole: 300 guideline sections arrived on one day (5 Dec 2026) and, newest first, a
+#                        window of 300 held nothing else, so Wan's own OneDrive angles were out of reach
+
+
+def bank_turns(pool: list[dict[str, Any]]) -> dict[int, int]:
+    """The order the angle bank is drawn in (5 Dec 2026). Newest first put 300 guideline sections, loaded in one minute, ahead of
+    everything, one document after another: ten posts running from one appendix. Instead the guideline DOCUMENTS take turns (one
+    section of each, each document read in its own page order), and they alternate with Wan's own angles (newest first, as
+    before). Returns {id(item): turn}; an item outside the bank has no turn."""
+    bank = [x for x in pool if x.get("section") == "folder"]
+    guides: dict[str, list[dict[str, Any]]] = {}
+    own: list[dict[str, Any]] = []
+    for x in bank:
+        raw = x.get("raw") or {}
+        if raw.get("guideline") or raw.get("drgd"):
+            guides.setdefault(str(raw.get("doc") or "drgd"), []).append(x)
+        else:
+            own.append(x)
+    own.sort(key=age_of)
+    for rows in guides.values():
+        rows.sort(key=lambda r: (((r.get("raw") or {}).get("pages") or [0])[0], str(r.get("url"))))
+    mixed: list[dict[str, Any]] = []
+    depth = 0
+    while any(depth < len(rows) for rows in guides.values()):
+        mixed += [guides[d][depth] for d in sorted(guides) if depth < len(guides[d])]
+        depth += 1
+    order: list[dict[str, Any]] = []
+    for i in range(max(len(own), len(mixed))):
+        order += own[i:i + 1] + mixed[i:i + 1]
+    return {id(x): n for n, x in enumerate(order)}
+
+
 def rank_candidates(pool: list[dict[str, Any]], now: datetime | None = None) -> list[dict[str, Any]]:
     """Official first (Wan, 22 Nov 2026): a regulator's or the government's announcement, then its other notices, then official
     publications, websites and the angle bank; a newspaper headline only after every official item (and only when switched on).
     Newest first inside a tier, without inventing a viral score. An item with no section at all ranks last, announcements
     first among those."""
 
-    def key(item: dict[str, Any]) -> tuple[int, int, int, float]:
+    turns = bank_turns(pool)
+
+    def key(item: dict[str, Any]) -> tuple[int, int, int, int, float]:
         age = age_of(item)
         text = f"{item.get('title') or ''} {item.get('summary') or ''}"
         said = int(not (ANNOUNCEMENT.search(text) or item.get("regulatory_link"))) if tier(item) >= 6 else 0
-        return (tier(item), int(item.get("section") in UNOFFICIAL_SECTIONS), said, age)      # an FAQ answer before a social post
+        # an FAQ answer before a social post; inside the angle bank, its turn before its age
+        return (tier(item), int(item.get("section") in UNOFFICIAL_SECTIONS), said, turns.get(id(item), 0), age)
     return sorted(pool, key=key)
 
 

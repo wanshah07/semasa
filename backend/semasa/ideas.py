@@ -701,8 +701,11 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
                 "trivia": ("TRIVIA (Tahukah anda)",
                            "tell the ONE fact the ANSWER holds as a surprising, easy-to-repeat line, then one sentence on why it "
                            "matters to a small business.")}.get(str(flags.get("evergreen")), ("", ""))
-        missing = (" The FAQ names NO instrument: do not cite one and do not guess one. If the post needs a reference, put "
-                   "[SAHKAN: instrumen yang menetapkannya] in the citation so Wan supplies it before approval."
+        # No [SAHKAN] here (5 Dec 2026): the 1 Dec wording asked for "[SAHKAN: instrumen yang menetapkannya]" in the citation,
+        # against Wan's 26 Sep rule that Semasa has no such marker, and six posts were scheduled with it as their source line.
+        missing = (" The FAQ names NO instrument: do not cite one, do not guess one, and never write a placeholder or a note in "
+                   "brackets. The \"citation\" names only the regulator or body the ANSWER itself names (for example \"JAKIM\" "
+                   "or \"NPRA\"), or \"Soalan lazim (FAQ)\" when it names none."
                    if flags.get("instrument_missing") else "")
         lines.append(f"EVERGREEN POST (Wan, 1 Dec 2026): {kind[0]}. This is not news: no date, no \"baru-baru ini\". "
                      f"Use ONLY what the FAQ answer says: {kind[1]} Never add a fee, a duration, a form number, a clause or an "
@@ -1258,6 +1261,10 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     angle = idea.get("angle") or (out.get("angle") if out.get("angle") in ANGLES else None)
     if stream == "linkedin":
         domain = None
+    if brief0.get("extra_kind") in ("nasihat", "sirah", "hadith", "history", "trivia") and not idea.get("domain"):
+        # a reminder on an ayat is not a fatwa: the writer named it "fatwa", and the fatwa rule ("diwartakan") then blocked a
+        # post that states no ruling at all (5 Dec 2026)
+        domain = None
     date, slot = asked_position(idea, stream, store) or next_free_position(stream, domain, brand, taken_positions(store, stream))
     post = {
         "idea_id": idea["id"], "stream": stream, "domain": domain, "angle": angle, "lang": lang,
@@ -1379,9 +1386,14 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     brief["look"] = look_of(idea)          # the carousel look: Wan's choice on the idea, else the default; "classic" is kept too
     if fmt != "post":
         brief["format"] = fmt              # carousel or poster, kept for the page
-    for k in ("position", "replaces", "keep_media_ids"):
-        if k in brief0:
-            brief[k] = brief0[k]           # what the idea was made for stays readable on it
+    # WHAT THE IDEA WAS MADE FOR STAYS ON IT (5 Dec 2026). Only position, replaces and keep_media_ids survived the draft, so
+    # history_date, extra_date, evergreen_date and faq_id were gone the moment a post was written: autofill's "this date already
+    # holds its history fact" check (DayExtras._present reads those keys) saw nothing and drew the same fact again, and a
+    # guideline idea lost the name of its document. Everything autofill or Wan put on the idea is kept; what this write decided
+    # (above) wins, and the two keys that only steer one write are dropped.
+    for k, v in brief0.items():
+        if k not in brief and k not in ("partial_post_id", "hook_retry"):
+            brief[k] = v
     store.table(db.IDEAS).update({"status": "drafted", "brief": brief, "error": None}).eq("id", idea["id"]).execute()
     return post_id
 

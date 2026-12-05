@@ -29,6 +29,9 @@ from pathlib import Path
 from typing import Any
 
 MAX_CHARS = 3700           # what an idea can carry (autofill keeps 4,000 characters of a source)
+SENTENCE_END = re.compile(r"[.!?][)\]”\"']*\s*$")
+PAGE_MARK = re.compile(r"^\[hlm \d+\]$")
+KEEP_AT_CUT = 0.6          # a cut steps back to a sentence end only when this much of the limit is still kept
 MIN_AUTO = 300             # the same for a section of an AUTO document that no neighbour could be joined to
 MIN_CHARS = 600            # a stretch shorter than this is a pointer or a heading, not a post (DRGD 6.3.1 was 238)
 MAX_DEPTH = 4
@@ -52,6 +55,8 @@ class Doc:
     anchor: str = ""                     # curated: topics are looked for after the first line matching this (a heading that also names
                                          # a definition earlier in the text)
     bounds: str = ""                     # auto: a line matching this ends the section before it ("SECTION 6: ...", "ANNEX 1")
+    chapters: tuple[tuple[str, str, str, int, int], ...] = ()    # paged: (id, clause, title, first printed page, last)
+    own_number: bool = False             # drop a line that is only the page's own number (a designed page prints it anywhere)
     scheme: str = "guide"
     cite_word: str = "Seksyen"
     label: str = ""                      # how the page is named in a citation: "hlm 21" (or "Annex I Part 8, hlm 3")
@@ -188,6 +193,79 @@ for _part, _title, _pages in (("6", "Guideline for Safety Assessment of Cosmetic
     # Part 8's decision diagram comes out of the PDF as its questions in the wrong order: the topic stops before it
     _cosmetic_annex(_part, _title, f"Part {_part}", _pages, bounds=r"^Product$" if _part == "8" else "")
 
+# ---- KKM (FSQD), Garis Panduan Pelabelan Makanan 2023: six guidelines in one book, a designed layout (paged) --------------------
+_FSQ = "KKM (Program Keselamatan dan Kualiti Makanan), Garis Panduan Pelabelan Makanan di bawah Akta Makanan 1983 dan Peraturan-Peraturan di bawahnya (2023)"
+register(Doc(
+    id="fsq-pelabelan-2023", name=_FSQ, short="Pelabelan makanan KKM 2023", source="KKM · Garis Panduan Pelabelan Makanan 2023",
+    domain="makanan", lang="ms", body=(9, 190), page_re=(), own_number=True, cite_word="Perkara",
+    drop=(r"^\s*GARIS PANDUAN PELABELAN MAKANAN DI BAWAH AKTA MAKANAN 1983", r"^\s*DIBAWAHNYA\s*\d*\s*$", r"^\s*Kandungan\s*$"),
+    chapters=(
+        ("am-1", "Pelabelan Am 1–2", "Pengenalan dan bahasa pada label", 9, 9),
+        ("am-3", "Pelabelan Am 3", "Nama sebutan sebenar, perihalan makanan dan nama produk", 10, 13),
+        ("am-4", "Pelabelan Am 4", "Pelabelan peratusan ramuan (QUID)", 14, 32),
+        ("am-5", "Pelabelan Am 5–6", "Pernyataan tambahan di bawah nama sebutan sebenar dan senarai ramuan", 33, 35),
+        ("am-7", "Pelabelan Am 7", "Pelabelan makanan yang menyebabkan hipersensitiviti", 36, 41),
+        ("am-8", "Pelabelan Am 8", "Pernyataan aditif", 42, 48),
+        ("am-9", "Pelabelan Am 9–10", "Berat bersih minimum; pengilang, pengimport dan negara asal", 49, 55),
+        ("am-11", "Pelabelan Am 11–14", "Penandaan tarikh, ilustrasi bergambar, cadangan penghidangan dan penggunaan logo", 56, 60),
+        ("am-15", "Pelabelan Am 15", "Perkara dan akuan yang dilarang pada label", 61, 66),
+        ("am-16", "Pelabelan Am 16–17", "Pernyataan kultur probiotik; pematuhan dan penalti", 67, 68),
+        ("pemakanan-1", "Pelabelan Pemakanan dan Akuan Pemakanan 1", "Pengenalan pelabelan pemakanan", 71, 74),
+        ("pemakanan-2", "Pelabelan Pemakanan dan Akuan Pemakanan 2", "Pelabelan pemakanan", 75, 89),
+        ("akuan-3", "Pelabelan Pemakanan dan Akuan Pemakanan 3", "Akuan pemakanan", 90, 103),
+        ("pemakanan-5", "Pelabelan Pemakanan dan Akuan Pemakanan 5", "Kriteria pematuhan bagi tahap analisis", 105, 107),
+        ("iklan-1", "Pengiklanan Makanan 1–4", "Pengenalan, definisi dan maklumat yang dibenarkan pada iklan makanan", 133, 136),
+        ("iklan-5", "Pengiklanan Makanan 5", "Perkara yang dilarang pada iklan makanan", 137, 145),
+        ("iklan-6", "Pengiklanan Makanan 6", "Ketidakpatuhan", 146, 147),
+        ("iradiasi", "Pelabelan Makanan Yang Diiradiasi", "Kehendak pelabelan makanan yang diiradiasi", 151, 154),
+        ("biotek", "Pelabelan Makanan Bioteknologi Moden", "Kehendak pelabelan makanan dan ramuan daripada bioteknologi moden", 157, 164),
+        ("semak-label", "Permohonan Semak Label", "Prosedur semakan label dan khidmat nasihat pelabelan", 167, 190),
+    )))
+
+
+# ---- the DRGD's appendices: each has its own page numbers ("Page 3 of 66") and is read from cover to cover (paged) ---------------
+def _drgd_appendix(no: str, title: str, first_pdf: int, pages: int, short: str = "") -> Doc:
+    return register(Doc(
+        id=f"drgd-app-{no.lower()}", name=f"NPRA, {DRGD_EDITION}, Appendix {no}: {title}", short=short or f"DRGD Appendix {no}",
+        source=f"NPRA · DRGD Appendix {no}", domain="farmaseutikal", lang="en", body=(first_pdf, first_pdf + pages - 1),
+        page_re=(r"Page (\d+) of \d+",), cite_word="Appendix",
+        drop=(r"^\s*Drug Registration Guidance Document \(DRGD\)", rf"^\s*Appendix {no}\s*:", r"^\s*Page \d+ of \d+\s*$",
+              r"^\s*Bahagian Regulatori Farmasi Negara"),
+        chapters=(("a", "", title, 1, pages),)))
+
+
+# (appendix, title, first page in the complete PDF, pages). Left out on purpose: the appendices that are mostly tables or lists a
+# PDF flattens (9 fees, 15 and 16 data requirements, 18 substances, 20 specific labelling, 22 educational materials), where a
+# figure could be read against the wrong row.
+DRGD_APPENDICES = (
+    ("1", "Food - Drug Interphase (FDI) Products", 83, 9), ("2", "Medical Device - Drug - Cosmetic Interphase (MDDCI) and Combination Products", 92, 23),
+    ("5", "Guideline on Registration of Generics", 145, 8), ("6", "Guideline on Registration of Health Supplements", 153, 66),
+    ("7", "Guideline on Registration of Natural Products", 219, 67), ("7A", "Homeopathic Products", 286, 14),
+    ("7B", "Guideline on Natural Products with Modern Claim", 300, 25), ("7C", "Guideline on Natural Products with Therapeutic Claim", 325, 14),
+    ("12", "Priority Review", 370, 2), ("14", "Evaluation Routes", 388, 4), ("17", "Product Names Not Permitted to be Registered", 419, 3),
+    ("19", "General Labelling Requirements", 438, 6), ("19A", "Prohibited Visual/ Graphics/ Statements on Label", 444, 3),
+    ("21", "Special Conditions for Registration of a Particular Product or Group of Products", 699, 4), ("24", "Appeal", 732, 3),
+    ("28", "Licensing", 759, 2), ("29", "Certificate", 761, 4), ("30", "Change of Manufacturing Sites (COS)", 765, 9),
+    ("31", "Change of Product Registration Holder (COH)", 774, 7), ("32", "Explanatory Notes for Repackers", 781, 8),
+    ("34", "Guideline for Product Quality Reporting and Recall Procedures", 796, 17),
+)
+for _no, _title, _first, _pages in DRGD_APPENDICES:
+    _drgd_appendix(_no, _title, _first, _pages)
+
+# ---- the short parts of the cosmetic Annex I (one to three pages each): read whole, by page -------------------------------------
+for _pid, _plabel, _ptitle, _ppages in (("1", "1", "Illustrative List of Cosmetic Products by Categories", 2),
+                                        ("9i", "9(i)", "Guideline for Sunscreen Product", 2),
+                                        ("9ii", "9(ii)", "Guideline for Hand Sanitizer Product", 2),
+                                        ("9iii", "9(iii)", "Guideline for Antibacterial Hygiene Wash Product", 2),
+                                        ("15", "15", "Guide Manual for Adverse Event Reporting", 3)):
+    register(Doc(
+        id=f"cos-annex-i-part-{_pid}", name="NPRA, Guidelines for Control of Cosmetic Products in Malaysia, Second Edition, Annex I, "
+        f"Part {_plabel}: {_ptitle} (August 2022)", short=f"Kosmetik Annex I Part {_plabel}",
+        source=f"NPRA · Kosmetik Annex I Part {_plabel}", domain="kosmetik", lang="en", body=(1, _ppages), page_re=(), own_number=True,
+        drop=(r"^\s*Guidelines for Control of Cosmetic Products in Malaysia", r"^\s*Annex I,\s*[Pp]art\s*\S+\s*[–-]?\s*August 2022.*$",
+              r"^\s*Annex I,\s*[Pp]art\s*\S+\s*$"),
+        chapters=(("a", "", _ptitle, 1, _ppages),)))
+
 FLAG = "guideline"
 
 
@@ -221,7 +299,7 @@ def clean_lines(doc: Doc, pages: list[tuple[int, str]]) -> list[tuple[int, str]]
         page = printed_page(doc, index, text)
         for raw in text.splitlines():
             line = re.sub(r"[ \t]+", " ", raw).strip()
-            if line and not any(d.match(line) for d in drops):
+            if line and not any(d.match(line) for d in drops) and not (doc.own_number and line == str(page)):
                 out.append((page, line))
     return out
 
@@ -244,7 +322,8 @@ def excerpt(lines: list[tuple[int, str]], start: int, end: int, limit: int = MAX
     """The document's own lines from index `start` up to (not including) `end`, a "[hlm N]" marker where each page begins, cut at
     a line when it runs past `limit`."""
     out: list[str] = []
-    size, page, truncated, last = 0, None, False, lines[start][0]
+    kept: list[int] = []                       # the page of each entry of `out`, so the last page is the last one KEPT
+    size, page, truncated = 0, None, False
     for p, line in lines[start:end]:
         marker = f"[hlm {p}]" if p != page else ""
         if size + len(line) + len(marker) + 2 > limit and out:
@@ -252,12 +331,22 @@ def excerpt(lines: list[tuple[int, str]], start: int, end: int, limit: int = MAX
             break
         if marker:
             out.append(marker)
+            kept.append(p)
             size += len(marker) + 1
             page = p
         out.append(line)
         size += len(line) + 1
-        last = p
-    return {"text": "\n".join(out), "first_page": lines[start][0], "last_page": last, "truncated": truncated}
+        kept.append(p)
+    if truncated:
+        # A cut lands on a LINE of the PDF, which is usually the middle of a sentence ("...shall be submitted to the" and nothing
+        # after it reads as a fact that is not there). Step back to the last line that ends a sentence, when that keeps most of it.
+        for n in range(len(out) - 1, 0, -1):
+            if SENTENCE_END.search(out[n]) and not PAGE_MARK.match(out[n]):
+                if sum(len(x) + 1 for x in out[:n + 1]) >= limit * KEEP_AT_CUT:
+                    out, kept = out[:n + 1], kept[:n + 1]
+                break
+    return {"text": "\n".join(out), "first_page": lines[start][0], "last_page": kept[-1] if kept else lines[start][0],
+            "truncated": truncated}
 
 
 def excerpt_between(lines: list[tuple[int, str]], start: str, end: str, limit: int = MAX_CHARS,
@@ -344,6 +433,38 @@ def auto_topics(doc: Doc, lines: list[tuple[int, str]]) -> list[dict[str, Any]]:
     return out
 
 
+def paged_topics(doc: Doc, lines: list[tuple[int, str]]) -> list[dict[str, Any]]:
+    """A PAGED document (a designed guideline whose headings and numbers are scattered over the page, or an appendix read from
+    cover to cover): each chapter is a run of printed pages, cut into topics of WHOLE pages that fit MAX_CHARS. The page is the
+    one thing such a document gives reliably, so the page is what a topic is built on; a page longer than the limit is cut at a
+    line and says so. A last piece too short to be a post joins the one before it when it fits."""
+    out: list[dict[str, Any]] = []
+    for cid, clause, title, first, last in doc.chapters:
+        pages: dict[int, list[int]] = {}
+        for i, (p, _) in enumerate(lines):
+            if first <= p <= last:
+                pages.setdefault(p, []).append(i)
+        groups: list[list[int]] = []
+        size = 0
+        for p in sorted(pages):
+            n = sum(len(lines[i][1]) + 1 for i in pages[p]) + 12
+            if groups and size + n <= MAX_CHARS:
+                groups[-1].append(p)
+                size += n
+            else:
+                groups.append([p])
+                size = n
+        for grp in groups:
+            idx = [i for p in grp for i in pages[p]]
+            got = excerpt([lines[i] for i in idx], 0, len(idx))
+            if len(got["text"]) < MIN_AUTO:
+                continue
+            where = f"hlm {grp[0]}" if grp[0] == grp[-1] else f"hlm {grp[0]}–{grp[-1]}"
+            got.update({"clause": clause, "id": f"{cid}-p{grp[0]}", "title": f"{doc.short}: {title} ({where})"[:220], "why": None})
+            out.append(got)
+    return out
+
+
 def cite(doc: Doc, clause: str, first: int, last: int) -> str:
     where = f"hlm {first}" if first == last else f"hlm {first} hingga {last}"
     return f"{doc.name}, {doc.cite_word} {clause}, {where}" if clause else f"{doc.name}, {where}"
@@ -363,6 +484,8 @@ def rows(doc: Doc, pages: list[tuple[int, str]]) -> tuple[list[dict[str, Any]], 
                 missing.append(tid)
                 continue
             topics.append({**got, "id": tid, "title": title, "why": why, **({"clause": label[0]} if label else {})})
+    elif doc.chapters:
+        topics = paged_topics(doc, lines)
     else:
         topics = auto_topics(doc, lines)
     for t in topics:
@@ -386,19 +509,20 @@ def rows(doc: Doc, pages: list[tuple[int, str]]) -> tuple[list[dict[str, Any]], 
 # one, four at most. Rendered in the Grid look (verified 4 Dec 2026, a template named on a slide wins over the look's own rule).
 FLOW, NUMBERED = "e_flow", "g_rows"
 STRUCTURE = (FLOW, NUMBERED)
-MAX_STEPS = 4
+MAX_STEPS = 3
 
 _RULES = """
 
 GUIDELINE CAROUSEL (Wan, 4 Dec 2026: "have slide with flow chart, have slide with numbering"). This post comes from an official
 guideline, the SOURCE below. Keep to the slide count above, and TWO middle slides have a fixed form:
-- ONE FLOW CHART slide: "template": "e_flow", a "title" of at most 8 words and 3 or 4 "points", each "Step | what happens {ref}",
+- ONE FLOW CHART slide: "template": "e_flow", a "title" of at most 8 words and EXACTLY 3 "points", each "Step | what happens {ref}",
   in the order the document gives them. It is drawn as numbered boxes joined by arrows. When the SOURCE is not a procedure, draw
   what follows what (a condition, then what it leads to), never a step the document does not give.
-- ONE NUMBERED slide: "template": "g_rows", a "title" of at most 8 words and 3 or 4 "points", each "Item | detail {ref}", drawn as
+- ONE NUMBERED slide: "template": "g_rows", a "title" of at most 8 words and EXACTLY 3 "points", each "Item | detail {ref}", drawn as
   panels numbered 1, 2, 3. Use it for the requirements, the figures or the time limits the SOURCE gives.
-- Never more than 4 points on either of them (so these two slides take the place of the "3 to 4 points" slides above, with the "|"
-  between the heading and the detail), and no other slide takes a "template".
+- Never more than 3 points on either of them, each detail at most 12 words (a fourth point does not fit the card beside its
+  picture: a longer procedure is told in its three main steps, the rest goes on the next slide as ordinary points), with the "|"
+  between the heading and the detail; and no other slide takes a "template".
 - Every other slide states its facts with the clause and the page in its lead or its points. The clause is the section number as
   the document prints it (for example "5.2(b)"), the page is the [hlm N] marker at the top of the page that holds it; give only
   what the SOURCE shows. The "citation" names "{name}" with the clauses and pages used."""
@@ -411,8 +535,8 @@ def slides_rules(stream: str, name: str = f"NPRA, {DRGD_EDITION}") -> str:
 
 
 ASK = ("\n\nYOUR LAST ANSWER DID NOT HAVE THE TWO FIXED SLIDES. Missing: {what}. Answer again in the same JSON, with every other "
-       "field as before: one middle slide with \"template\": \"e_flow\" (3 or 4 \"Step | what happens\" points, in the "
-       "document's order) and one middle slide with \"template\": \"g_rows\" (3 or 4 \"Item | detail\" points).")
+       "field as before: one middle slide with \"template\": \"e_flow\" (exactly 3 \"Step | what happens\" points, in the "
+       "document's order) and one middle slide with \"template\": \"g_rows\" (exactly 3 \"Item | detail\" points).")
 
 
 def missing(slides: Any) -> list[str]:
@@ -490,9 +614,20 @@ def load(store: Any, path: str) -> int:
     return len(rows_)
 
 
-def read_pdf(path: str, last: int = 400) -> list[tuple[int, str]]:
-    from pypdf import PdfReader
-    return [(i + 1, pg.extract_text() or "") for i, pg in enumerate(PdfReader(path).pages[:last])]
+_READ: dict[str, list[tuple[int, str]]] = {}
+
+
+def read_pdf(path: str, last: int = 900) -> list[tuple[int, str]]:
+    """(page number in the file, its text) for a PDF, read once per run. A `.json` path is a list of page texts extracted earlier
+    (a 50 MB designed PDF takes minutes to read), either ["text", ...] or [[n, "text"], ...]."""
+    if path not in _READ:
+        if path.endswith(".json"):
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            _READ[path] = [(int(x[0]), str(x[1])) if isinstance(x, list) else (i + 1, str(x)) for i, x in enumerate(data)]
+        else:
+            from pypdf import PdfReader
+            _READ[path] = [(i + 1, pg.extract_text() or "") for i, pg in enumerate(PdfReader(path).pages[:last])]
+    return _READ[path]
 
 
 def main(argv: list[str] | None = None) -> int:

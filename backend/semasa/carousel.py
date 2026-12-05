@@ -108,7 +108,9 @@ def split_full(items: list[dict[str, Any]], keep: int = 3) -> list[dict[str, Any
     out: list[dict[str, Any]] = []
     for s in items:
         pts = [p for p in (_clean(p) for p in (s.get("points") or [])) if p]
-        if s.get("ayat") or len(pts) <= keep:
+        if s.get("ayat") or len(pts) <= keep or s.get("template") in STRUCTURED:
+            # a flow chart or a numbered slide is never halved (5 Dec 2026): both halves were drawn with the same template, so
+            # steps 3 and 4 of "Langkah tarik balik" came out on a second card numbered 1 and 2
             out.append(s)
             continue
         half = (len(pts) + 1) // 2

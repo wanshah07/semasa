@@ -407,3 +407,64 @@ def test_a_numbered_sentence_after_the_last_heading_of_an_annex_part_is_not_a_se
     found, _ = guidelines.rows(part7, pages)
     assert [r["raw"]["clause"] for r in found] == ["1", "2", "3"]
     assert "More about language" in found[2]["summary"], "the sentence stays inside section 3"
+
+
+# ---- a section of a guideline is not a news story (5 Dec 2026) -------------------------------------------------------------------
+LONG = ("The PRH shall submit through the QUEST system to NPRA as the Authority requires under the CDCR 1984 for the product "
+        "registration, with payment and documents as the Drug Control Authority decides. ")
+
+
+def _grow(i, topic, title):
+    return {"id": f"g{i}", "section": "folder", "source": "NPRA · DRGD", "title": title, "url": f"drgd://third-12th-2026#{topic}",
+            "summary": f"[hlm {i}]\n" + LONG * 6, "domain": "farmaseutikal", "raw": {"guideline": True}}
+
+
+def test_two_sections_of_one_guideline_are_two_posts_not_one_story():
+    a, b = _grow(1, "prh", "Siapa yang boleh memohon pendaftaran produk ubat di NPRA?"), _grow(2, "quest", "Bagaimana memohon pendaftaran produk ubat?")
+    assert autofill.same_story_profile(autofill.story_profile(a["title"], a["summary"]), autofill.story_profile(b["title"], b["summary"])), \
+        "by the news rule these two read as one story: that is the trap"
+    assert [r["id"] for r in autofill.one_per_story([a, b])] == ["g1", "g2"]
+
+
+def test_a_used_guideline_section_does_not_spend_the_other_sections_or_the_regulators_news():
+    used = {"id": "i1", "source_title": "Siapa yang boleh memohon pendaftaran produk ubat di NPRA?", "source_summary": "[hlm 21]\n" + LONG * 6,
+            "source_url": "drgd://third-12th-2026#prh", "created_at": NOW.isoformat(), "brief": {}}
+    other = _grow(2, "quest", "Bagaimana memohon pendaftaran produk ubat dan bagaimana bayar yurannya?")
+    news = {"id": "n1", "section": "regulatory", "source": "NPRA", "title": "NPRA batalkan pendaftaran produk Xylo Capsule",
+            "url": "https://npra.gov.my/x", "summary": "The Drug Control Authority cancelled the product registration; the PRH was told through the "
+            "QUEST system as the CDCR 1984 requires.", "domain": "farmaseutikal", "raw": {}}
+    store = FakeStore(semasa_ideas=[used], semasa_motions=[])
+    profiles, stories = autofill.used_profiles(store, now=NOW), autofill.used_stories(store, now=NOW)
+    assert profiles == [] and stories == set(), "a guideline idea is not counted among the stories written lately"
+    assert [r["id"] for r in autofill.one_per_story([other, news], stories, profiles)] == ["g2", "n1"]
+    plain = FakeStore(semasa_ideas=[{**used, "source_url": "https://npra.gov.my/notice"}], semasa_motions=[])
+    assert autofill.used_profiles(plain, now=NOW) and autofill.used_stories(plain, now=NOW), "an ordinary idea still counts"
+
+
+def test_the_guideline_documents_take_turns_and_alternate_with_wans_own_angles():
+    def g(doc, page, n):
+        return {"id": f"{doc}{page}", "section": "folder", "url": f"guide://{doc}#p{page}", "title": f"{doc} {page}",
+                "created_at": f"2026-12-05T00:00:0{n}+00:00", "raw": {"guideline": True, "doc": doc, "pages": [page, page]}}
+    own = [{"id": f"o{i}", "section": "folder", "url": f"onedrive://f#{i}", "title": f"sudut {i}", "raw": {},
+            "created_at": f"2026-11-0{i + 1}T00:00:00+00:00"} for i in range(2)]
+    notice = {"id": "n", "section": "regulatory", "url": "https://npra.gov.my/n", "title": "Notis", "raw": {}, "created_at": "2026-10-01T00:00:00+00:00"}
+    pool = [g("b", 9, 1), g("a", 12, 2), g("a", 3, 3), g("b", 2, 4), g("a", 7, 5), *own, notice]
+    got = [x["id"] for x in autofill.rank_candidates(pool)]
+    assert got[0] == "n", "a regulator's notice still comes before the whole bank"
+    assert got[1:] == ["o1", "a3", "o0", "b2", "a7", "b9", "a12"], got
+
+
+def test_a_paged_document_is_cut_into_topics_of_whole_pages_and_the_pages_own_number_is_not_text():
+    doc = _auto_doc(page_re=(), own_number=True, drop=(), body=(1, 9),
+                    chapters=(("bab", "Bab 3", "Akuan", 2, 5), ("lain", "Bab 4", "Lain", 6, 6)))
+    pages = [(1, "1\nKandungan\n"), (2, "2\n" + "Baris dua. " * 200), (3, "Tajuk tiga\n3\n" + "Baris tiga. " * 200),
+             (4, "4\n" + "Baris empat. " * 30), (5, "5\n14\n" + "Baris lima. " * 30), (6, "6\n" + "Baris enam. " * 60)]
+    found, missing = guidelines.rows(doc, pages)
+    assert missing == []
+    got = [(r["raw"]["topic"], r["raw"]["pages"], r["raw"]["clause"]) for r in found]
+    assert got == [("bab-p2", [2, 2], "Bab 3"), ("bab-p3", [3, 5], "Bab 3"), ("lain-p6", [6, 6], "Bab 4")], got
+    second = found[1]["summary"]
+    assert second.startswith("[hlm 3]\nTajuk tiga\nBaris tiga.") and "\n[hlm 4]\nBaris empat." in second and "\n[hlm 5]\n14\nBaris lima." in second
+    assert "\n3\n" not in second and "\n4\n" not in second, "the page's own number is dropped; another number (14) is the document's text"
+    assert found[1]["title"] == "Garis: Akuan (hlm 3–5)" and found[1]["raw"]["cite"].endswith("Seksyen Bab 3, hlm 3 hingga 5")
+    assert "Kandungan" not in found[0]["summary"], "a page outside every chapter is not mined"

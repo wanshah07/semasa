@@ -230,7 +230,7 @@ def held(store: Any, stream: str, now: datetime | None = None) -> set[tuple[str,
     return {(str(r["date"]), r["slot"]) for r in rows if r.get("date") and r.get("slot")}
 
 
-SLOT_FORMATS = ("video", "carousel", "poster", "single")
+SLOT_FORMATS = ("video", "carousel", "poster", "single", "comic")      # comic: a four-panel dialogue comic (6 Dec 2026)
 MOTIONS = "semasa_motions"
 
 
@@ -788,6 +788,16 @@ def rank_candidates(pool: list[dict[str, Any]], now: datetime | None = None) -> 
     return sorted(pool, key=key)
 
 
+def comic_item(pool: list[dict[str, Any]], stream: str, allow: list[str] | None, day: str,
+               only: list[str] | None = None) -> dict[str, Any] | None:
+    """A COMIC slot explains an official GUIDELINE, as the carousel does (Wan, 6 Dec 2026: "tambah 2 slot untuk komik terangkan
+    guideline macam carousel"): the first guideline section that fits the day's rota. None when none fits, and the slot is then
+    written from whatever the ordinary pick finds, so a comic slot is never left empty for want of a guideline."""
+    if stream != "regulab":
+        return None
+    return pick([x for x in pool if (x.get("raw") or {}).get("guideline")], stream, allow, day, None, only, None)
+
+
 def pick(pool: list[dict[str, Any]], stream: str, allow: list[str] | None, day: str,
          prefer: set[str] | None = None, only: list[str] | None = None,
          papers: PaperQuota | None = None) -> dict[str, Any] | None:
@@ -886,7 +896,7 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
     fmt = auto_format(fmt)
     graw = item.get("raw") or {}
     drgd_item = bool(graw.get("guideline") or graw.get("drgd"))
-    if drgd_item:
+    if drgd_item and fmt != "comic":
         fmt = "carousel"                       # a guideline post: a carousel with a flow chart and a numbered slide (4 Dec 2026)
     news = item.get("section") == "news"
     # facts first (22 Nov 2026): a regulator's or an official source's own words are "official"; only a newspaper
@@ -931,8 +941,8 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         brief.update({"history": True, "history_date": item.get("history_date")})
     if fmt:
         brief["slot_format"] = fmt             # the rota's format for this slot, shown on the idea
-    if fmt in ("carousel", "poster"):
-        brief["format"] = fmt                  # a poster is ONE 4:5 artwork (ideas.format_of), not a slide set
+    if fmt in ("carousel", "poster", "comic"):
+        brief["format"] = fmt                  # a poster or a comic is ONE picture (ideas.format_of), not a slide set
     store.table(db.IDEAS).insert({
         **({"trend_id": item["trend_id"]} if news else {}),
         "source_title": str(item.get("title") or "")[:500], "source_url": None if faq else item["url"],
@@ -1148,8 +1158,10 @@ def fill_floor(store: Any, brand: dict[str, Any], streams: list[str], taken: dic
                 break
             while reach[stream]:
                 date, slot, allow = reach[stream].pop(0)
-                item = (hist.item(stream, date) if hist else None) or pick(
-                    pool, stream, allow, date, focus.prefer() if focus else None, cfg.get("regulab_only"), papers)
+                comic = slot_format(brand, stream, slot) == "comic"
+                item = (comic_item(pool, stream, allow, date, cfg.get("regulab_only")) if comic else None) \
+                    or (None if comic else (hist.item(stream, date) if hist else None)) or pick(
+                        pool, stream, allow, date, focus.prefer() if focus else None, cfg.get("regulab_only"), papers)
                 if not item:
                     continue
                 pool = spend(pool, item)
@@ -1216,7 +1228,10 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
             for date, slot, allow in gaps(stream, brand, busy, cfg["days_ahead"], now):
                 if made >= cfg["per_run"]:
                     break
-                item = hist.item(stream, date) or pick(pool, stream, allow, date, focus.prefer(), cfg["regulab_only"], papers)
+                comic = slot_format(brand, stream, slot) == "comic"
+                item = (comic_item(pool, stream, allow, date, cfg["regulab_only"]) if comic else None) \
+                    or (None if comic else hist.item(stream, date)) \
+                    or pick(pool, stream, allow, date, focus.prefer(), cfg["regulab_only"], papers)
                 if not item:
                     empty += 1
                     continue

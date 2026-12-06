@@ -1143,6 +1143,8 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         system += storyline.block(stream)        # last, so it outranks every hook sentence above it
     # a DRGD post has two fixed slides, a flow chart and a numbered one (Wan, 4 Dec 2026)
     gbrief = idea.get("brief") if isinstance(idea.get("brief"), dict) else {}
+    if fmt == "comic" and (gbrief.get("guideline") or gbrief.get("drgd")):
+        system += COMIC_GUIDELINE_RULES.replace("{name}", str(gbrief.get("guideline_name") or f"NPRA, {guidelines.DRGD_EDITION}"))
     structured = want_slides and bool(gbrief.get("guideline") or gbrief.get("drgd"))
     if structured:
         system += guidelines.slides_rules(stream, str(gbrief.get("guideline_name") or f"NPRA, {guidelines.DRGD_EDITION}"))
@@ -1672,6 +1674,16 @@ def poster_job(idea: dict[str, Any], post: dict[str, Any], post_id: str, words: 
                      **({"review": review} if review else {}), **({"design_pack": saved} if saved else {})}}
 
 
+COMIC_GUIDELINE_RULES = """
+
+GUIDELINE COMIC (Wan, 6 Dec 2026: "komik terangkan guideline macam carousel"). This post comes from an official guideline, the
+SOURCE below, and a four-panel comic will be drawn from your words and nothing else. So the caption does what a guideline
+carousel does: every fact carries its clause and its page as the document prints them, "(Klausa 5.2, hlm 22)" (English:
+"(Clause 5.2, p. 22)"); a procedure is told in the document's order, step by step; every figure (a fee, a number of days, a
+count) is copied exactly, with its unit, and never rounded or added. Give only what the SOURCE shows. The "citation" names
+"{name}" with the clauses and pages used."""
+
+
 def comic_job(idea: dict[str, Any], post: dict[str, Any], post_id: str) -> dict[str, Any]:
     """The idea's comic: a Design job (comic_job.py) attached to its draft as the post's one picture. Its script is written
     by the comic's own writer from the post's words, which were written from the source under the post rules, so the comic
@@ -1685,8 +1697,14 @@ def comic_job(idea: dict[str, Any], post: dict[str, Any], post_id: str) -> dict[
     words = (post.get("text") or {}).get(lang) or {}
     caption = str(words.get("linkedin" if stream == "linkedin" else "instagram") or next(iter(words.values()), "") or "")
     citation = " ".join(str(post.get("citation") or "").split())
+    guide = bool(brief.get("guideline") or brief.get("drgd"))
     told = "\n\n".join(x for x in (str(post.get("hook") or "").strip(), caption.strip(),
-                                    f"Source: {citation}" if citation else "") if x)
+                                    f"Source: {citation}" if citation else "",
+                                    # a guideline comic is a walk-through (6 Dec 2026): the answering bubbles name the clause
+                                    # and the page; steps and figures in the document's order
+                                    "This comic explains an official guideline: in the answering bubbles name the clause and "
+                                    "page exactly as the words above give them, tell any steps in order, copy every figure."
+                                    if guide else "") if x)
     return {"idea_id": idea["id"], "post_id": post_id, "type": "image", "mode": "slides", "status": "pending",
             "prompt": "", "created_by": idea.get("created_by"),
             "meta": {"flow": "A", "design": "comic", "format": "portrait", "stream": stream, "brief": told[:4000],

@@ -259,6 +259,56 @@ def test_a_drgd_row_on_a_single_card_slot_is_still_a_carousel_because_the_flow_a
     assert len(made) == 1 and made[0]["brief"]["format"] == "carousel" and made[0]["make_slides"] is True
 
 
+def _guide_row(i, domain="farmaseutikal"):
+    return {"id": f"g{i}", "section": "folder", "source": "NPRA · DRGD", "kind": "Garis panduan", "title": f"Seksyen {i}",
+            "url": f"drgd://third-12th-2026#s{i}", "summary": "[hlm 23]\n5.3 How to Apply", "why": "kerana", "domain": domain,
+            "relevant": True, "dismissed": False, "created_at": NOW.isoformat(), "published_at": None,
+            "raw": {"guideline": True, "name": "NPRA, DRGD", "cite": f"DRGD, Seksyen {i}, hlm 23"}}
+
+
+def _news_row(i):
+    return {"id": f"n{i}", "section": "regulatory", "source": "NPRA", "title": f"Notis {i}", "url": f"https://npra.gov.my/{i}",
+            "summary": "s", "domain": "farmaseutikal", "relevant": True, "dismissed": False, "created_at": NOW.isoformat()}
+
+
+def test_a_comic_slot_explains_a_guideline_as_a_comic_and_the_other_slots_are_unchanged():
+    # Wan, 6 Dec 2026: "tambah 2 slot untuk komik terangkan guideline macam carousel"
+    brand = {"regulab": {**BRAND["regulab"], "slots": ["09:00", "13:00"], "slot_formats": {"09:00": "comic", "13:00": "carousel"}},
+             "linkedin": BRAND["linkedin"]}
+    store = FakeStore(isu_semasa_trends=[], semasa_watch=[_news_row(1), _news_row(2), _guide_row(1), _guide_row(2)], semasa_ideas=[],
+                      semasa_posts=[], semasa_log=[], semasa_settings=[])
+    autofill.run(store, {"brand": brand, "autofill": {"enabled": True, "days_ahead": 1, "per_run": 2, "streams": ["regulab"],
+                                                     "min_drafts": 0, "history": False, "evergreen": False, "news": False, "focus": []}}, NOW)
+    by = {m["brief"]["position"]["slot"]: m for m in store.tables["semasa_ideas"]}
+    comic = by["09:00"]
+    assert comic["source_url"].startswith("drgd://") and comic["brief"]["guideline"] is True, "the comic slot takes a guideline"
+    assert comic["brief"]["format"] == "comic" and "make_slides" not in comic, "a comic, never a carousel, though it is a guideline"
+    assert by["13:00"]["brief"]["format"] == "carousel", "the other slot is as before"
+    assert ideas.format_of(comic) == "comic"
+    assert autofill.slot_format(brand, "regulab", "09:00") == "comic" and autofill.auto_format("comic") == "comic"
+
+
+def test_a_comic_slot_with_no_guideline_left_is_written_from_the_ordinary_pick_and_never_left_empty():
+    brand = {"regulab": {**BRAND["regulab"], "slots": ["09:00"], "slot_formats": {"09:00": "comic"}}, "linkedin": BRAND["linkedin"]}
+    store = FakeStore(isu_semasa_trends=[], semasa_watch=[_news_row(1)], semasa_ideas=[], semasa_posts=[], semasa_log=[],
+                      semasa_settings=[])
+    autofill.run(store, {"brand": brand, "autofill": {"enabled": True, "days_ahead": 1, "per_run": 2, "streams": ["regulab"],
+                                                     "min_drafts": 0, "history": False, "evergreen": False, "news": False, "focus": []}}, NOW)
+    made = store.tables["semasa_ideas"]
+    assert len(made) == 1 and made[0]["brief"]["format"] == "comic" and "guideline" not in made[0]["brief"]
+
+
+def test_a_guideline_comic_is_told_to_name_the_clause_and_the_page(monkeypatch):
+    llm = Seq(_answer([COVER, PLAIN, LAST]))
+    store, _ = _run(llm, monkeypatch, brief={"guideline": True, "guideline_name": "NPRA, DRGD", "format": "comic"})
+    system, _ = llm.seen[0]
+    flat = " ".join(system.split())
+    assert "GUIDELINE COMIC" in flat and "Klausa 5.2, hlm 22" in flat and '"NPRA, DRGD"' in flat
+    assert "e_flow" not in flat and "l_points" not in flat, "no slide rules: a comic has no slides"
+    job = store.tables["media_generations"][0]
+    assert job["meta"]["design"] == "comic" and "name the clause and page" in job["meta"]["brief"]
+
+
 # ---- the engine for documents that are not curated -----------------------------------------------------------------------------
 def _auto_doc(**kw):
     base = dict(id="t-auto", name="A Regulator, A Guideline (2026)", short="Garis", source="X · Garis", domain="kosmetik", lang="en",

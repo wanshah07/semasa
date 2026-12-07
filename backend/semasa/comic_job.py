@@ -295,7 +295,7 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
             raise comic.ComicError("the comic's series or style is not in the library any more: pick one and send it again")
         c.update(series=series["id"], style=style["id"])
         reg = ((settings.get("brand") or {}).get("regulab") or {})
-        source = str(meta.get("citation") or "")
+        source = comic_writer.malay_source(llm, str(meta.get("citation") or ""))     # the footer too is Malay
         note = str((c.get("revise") or {}).get("note") or "") if isinstance(c.get("revise"), dict) else ""
         if (not c.get("script") or note) and str(meta.get("brief") or "").strip():
             written = comic_writer.write(llm, str(meta["brief"]), stream, series, source=source, note=note, brand=reg)

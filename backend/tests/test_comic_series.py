@@ -119,8 +119,8 @@ def test_a_script_cannot_bring_its_own_cast_and_a_speaker_may_be_named() -> None
     assert s["cast"] == comic_library.cast_of(SERIES) and "robot" not in comic.prompt_full(s)
     assert s["panels"][0]["lines"][0]["who"] == "A" and s["panels"][1]["lines"][1]["who"] == "B"
     assert s["names"] == {"A": "Kak Lin", "B": "Encik Adam"} and s["lang"] == "bm"
-    assert comic_writer.assemble(TYPED, SERIES, "linkedin")["lang"] == "en"
-    assert "The words are in English." in comic.prompt_full(comic_writer.assemble(TYPED, SERIES, "linkedin"))
+    assert comic_writer.assemble(TYPED, SERIES, "linkedin")["lang"] == "bm", "every comic is Malay, on every stream"
+    assert "The words are in Malay." in comic.prompt_full(comic_writer.assemble(TYPED, SERIES, "linkedin"))
     assert "The words are in Malay." in comic.prompt_full(s)
 
 
@@ -193,7 +193,9 @@ def test_the_writer_gets_the_rules_the_voice_the_cast_and_the_brief() -> None:
     assert f"at most {comic.MAX_CHARS}" in system and "WRITE LIKE A PERSON" in system        # the anti-slop block
     assert BRIEF in user and len(llm.seen) == 1
     assert out["title"] == "Logo halal bukan hijau. Palsu ke?" and out["citation"] == SOURCE  # no emphasis marks in a comic
-    assert "English for regulatory" in comic_writer.system_prompt("linkedin", SERIES)
+    for stream in ("regulab", "linkedin"):         # Wan, 7 Dec 2026: every comic is in Malaysian Malay, never English
+        assert "natural Malaysian Malay" in comic_writer.system_prompt(stream, SERIES)
+        assert "English for regulatory" not in comic_writer.system_prompt(stream, SERIES)
 
 
 @pytest.mark.parametrize("bad, reason", [
@@ -215,18 +217,20 @@ def test_a_script_that_breaks_a_rule_is_asked_again_then_refused_with_the_reason
     assert comic_writer.write(Writer(bad, GOOD), BRIEF, "regulab", SERIES)["panels"] == PANELS
 
 
-def test_a_linkedin_comic_in_malay_is_refused_and_one_in_english_is_not() -> None:
-    with pytest.raises(comic.ComicError, match="LinkedIn stream is English"):
-        comic_writer.write(Writer(with_bubble(
-            "Pemegang sijil boleh cetak logo yang sesuai dengan pembungkusan untuk produk anda kerana tidak diubah.")),
-            BRIEF, "linkedin", SERIES)
-    english = {"title": "A halal logo that is not green", "setting": "", "citation": SOURCE, "panels": [
-        {"scene": "A studies a pack.", "lines": [{"who": "A", "text": "This halal logo is black. Should it be green?"}]},
-        {"scene": "B smiles.", "lines": [{"who": "B", "text": "Colour does not decide it."}]},
-        {"scene": "B points.", "lines": [{"who": "B", "text": "The holder may print it in a colour that suits the pack."}]},
-        {"scene": "A nods.", "lines": [{"who": "A", "text": "Where is that written?"},
-                                       {"who": "B", "text": "MPPHM (Domestik) 2020, Klausa 40(2)."}]}]}
-    assert comic_writer.write(Writer(english), BRIEF, "linkedin", SERIES)["title"] == english["title"]
+def test_a_linkedin_comic_in_malay_is_accepted_because_every_comic_is_malay() -> None:
+    malay = with_bubble("Pemegang sijil boleh cetak logo yang sesuai dengan pembungkusan untuk produk anda kerana tidak diubah.")
+    assert comic_writer.write(Writer(malay), BRIEF, "linkedin", SERIES)["panels"][3]["lines"][0]["text"].startswith("Pemegang")
+
+
+def test_an_english_source_line_is_put_into_malay_and_never_with_a_changed_figure() -> None:
+    src = "Marrakesh Agreement Establishing the World Trade Organization (Final Act of the Uruguay Round, 15 April 1994)"
+    good = {"source": "Perjanjian Marrakesh Menubuhkan Pertubuhan Perdagangan Dunia (Akta Akhir Pusingan Uruguay, 15 April 1994)"}
+    assert comic_writer.malay_source(Writer(good), src) == good["source"]
+    assert comic_writer.malay_source(Writer({"source": good["source"].replace("1994", "1995")}), src) == src, "a figure changed"
+    assert comic_writer.malay_source(Writer({"source": ""}), src) == src
+    llm = Writer(good)
+    assert comic_writer.malay_source(llm, "MPPHM (Domestik) 2020, Klausa 40(2)") == "MPPHM (Domestik) 2020, Klausa 40(2)"
+    assert llm.seen == [], "a line with no English word is not sent to the writer"
 
 
 def test_no_writer_no_answer_and_no_brief_each_say_so() -> None:
@@ -261,7 +265,7 @@ def test_a_typed_script_is_judged_by_the_same_rules() -> None:
 
 
 def test_the_source_line_is_labelled_in_the_streams_language() -> None:
-    assert script()["source"] == f"Sumber: {SOURCE}" and script("linkedin")["source"] == f"Source: {SOURCE}"
+    assert script()["source"] == f"Sumber: {SOURCE}" and script("linkedin")["source"] == f"Sumber: {SOURCE}"
     assert comic_writer.source_line("Sumber: JAKIM", "linkedin") == "Sumber: JAKIM"
     assert comic_writer.source_line("", "regulab") == ""
 
@@ -660,7 +664,7 @@ def test_wans_own_style_and_series_are_used_and_an_edit_reaches_the_next_episode
     assert "not in the library" in s2.tables["media_generations"][0]["error"]
 
 
-def test_a_linkedin_comic_is_in_english_and_carries_no_brand(uploads) -> None:
+def test_a_linkedin_comic_is_in_malay_and_carries_no_brand(uploads) -> None:
     english = {"title": "A halal logo that is not green", "panels": [
         {"scene": "A studies a pack.", "lines": [{"who": "A", "text": "This halal logo is black. Should it be green?"}]},
         {"scene": "B smiles.", "lines": [{"who": "B", "text": "Colour does not decide it."}]},
@@ -672,7 +676,7 @@ def test_a_linkedin_comic_is_in_english_and_carries_no_brand(uploads) -> None:
     maker = Maker()
     assert comic_job.process(store, copy.deepcopy(row), settings(), None, draw=maker, read=None) is True
     c = store.tables["media_generations"][0]["meta"]["comic"]
-    assert c["episode_line"] == "Kak Lin Tanya · Episode 1"
+    assert c["episode_line"] == "Siri Kak Lin Tanya · Episod 1"
     poster = Image.open(io.BytesIO(next(iter(uploads.values())))).convert("RGB")
     logo = comic.layout(script(), episode="x", stream="regulab")["logo"]
     region = (logo["x"], logo["y"], logo["x"] + logo["w"], logo["y"] + logo["h"])

@@ -302,3 +302,29 @@ def test_the_films_bubbles_sit_above_the_people_too_and_stay_inside_their_panel(
             assert x >= 0 and y >= 0 and x + w <= comic_film.BOX and y + hh <= comic_film.BOX, "inside the panel as shown"
             box = (ox + x / k, oy + y / k, ox + (x + w) / k, oy + (y + hh) / k)
             assert inks(img, (box[0] + 4, box[1] + 4, box[2] - 4, box[3] - 4), n) <= 6, "the film's bubble covers nobody"
+
+
+def _flat_heads(room: float) -> comic.Heads:
+    """Heads whose highest ink in every panel sits `room` px below the panel's top, everywhere."""
+    return comic.Heads([[room] * comic.HEAD_BINS for _ in range(comic.PANELS)], comic.SIDE,
+                       [{"top": False, "left": False, "right": False}] * comic.PANELS)
+
+
+def _long_script() -> dict:
+    script = {k: v for k, v in comic_sample.SCRIPT.items()}
+    long = "Laporan itu sebut 149 premis tiada lesen PBT, tapi ada penyembelih halal bertauliah di Selangor tahun ini."
+    script["panels"] = [{**p, "lines": [{**ln, "text": long} for ln in p["lines"]]} for p in script["panels"]]
+    return script
+
+
+def test_a_near_miss_of_headroom_now_fits_instead_of_refusing_the_comic():
+    """7 Dec 2026: five of eight post comics were refused with 'the highest head leaves 137 px for a bubble that needs 148'.
+    Wider bubbles (fewer rows) and, last of all, tighter margins place those; nothing is placed over a head."""
+    script, heads = _long_script(), _flat_heads(170)
+    placed = comic.bubbles(script, heads=heads)
+    assert len(placed) == 6
+    for b in placed:
+        panel_top = ((b["panel"] - 1) // 2) * (comic.SIDE // 2)
+        assert b["box"][3] <= panel_top + 170, "a bubble never reaches the highest head"
+    with pytest.raises(comic.NoRoom):
+        comic.bubbles(script, heads=_flat_heads(100))

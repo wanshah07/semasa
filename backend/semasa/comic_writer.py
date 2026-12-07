@@ -34,7 +34,8 @@ SHAPE = """THE PAGE. Exactly 4 panels, read top left, top right, bottom left, bo
 - Panel 1 raises the question or the wrong belief, the way a real person would say it. Panels 2 and 3 work it out. Panel 4
   lands on the answer the BRIEF gives. It never ends on an invitation, an offer or a call to action.
 - Each panel has 1 or 2 speech bubbles. Each character speaks at most once in a panel. A bubble has at most {chars}
-  characters, spaces included; under 70 reads best. Natural spoken sentences, one thought a bubble.
+  characters, spaces included, and you should aim for 60: a long bubble leaves no room above the heads and the comic is
+  refused (five of eight post comics on 7 Dec 2026). Never write a bubble past 80. Natural spoken sentences, one thought a bubble.
 - No narrator boxes, no sound effects, no thought bubbles. A name of an instrument, a clause number or a figure appears in a
   bubble only if the BRIEF gives it, copied exactly as the BRIEF writes it. If the BRIEF gives no figure, the comic has none.
 - "title": the poster's headline above the comic: the question or the wrong belief in at most 9 words and {title}

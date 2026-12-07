@@ -356,6 +356,9 @@ def send_draft(store: Any, bot: Bot, chat: int, post: dict[str, Any], now: datet
     now = now or datetime.now(UTC)
     media = media_for(store, list(post.get("media_ids") or []))
     pics = [u for m in media for u in pictures_of(m)]
+    if not pics:                       # a job just drawn may not be on the post's media_ids yet: its pictures still go
+        from . import art_guard
+        pics = art_guard.art_state(store, post, now)["urls"]
     if pics:
         for index, picture in enumerate(pics, 1):
             try:
@@ -393,8 +396,12 @@ def send_draft(store: Any, bot: Bot, chat: int, post: dict[str, Any], now: datet
         buttons = [*make, [{"text": "✅ Approve", "callback_data": f"ok:{post['id']}"},
                            {"text": "❌ Reject", "callback_data": f"no:{post['id']}"}], open_btn]
     mid = bot.send(chat, text, buttons)
+    from .publisher import video_of
+    carried = len(pics) + sum(1 for m in media if m.get("status") == "done" and video_of(m))
+    if not carried and post.get("stream") != "linkedin":
+        log.warning("draft %s was sent with no picture", str(post.get("id"))[:8])
     store.table(SENT).upsert({"post_id": post["id"], "version": post["updated_at"], "chat_id": chat, "message_id": mid,
-                              "sent_at": datetime.now(UTC).isoformat()}, on_conflict="post_id").execute()
+                              "sent_at": datetime.now(UTC).isoformat(), "artwork": carried}, on_conflict="post_id").execute()
     return mid
 
 
@@ -1023,7 +1030,7 @@ def handle_callback(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, A
             return "catalogue single card picture"
         elif rest.startswith("scgo:"):
             _, post_id, look, picture = rest.split(":", 3)
-            bot.send(chat, cat.requeue_single(store, post_id, look, picture), reply_to=mid)
+            bot.send(chat, cat.requeue_single(store, post_id, look, picture, link), reply_to=mid)
             return "catalogue single card queued"
         elif rest.startswith("pm:"):
             post_id = rest.split(":", 1)[1]
@@ -1315,23 +1322,15 @@ def push_new_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datetime | 
     since = max(str(link.get("linked_at") or ""), (now - ANNOUNCE_WINDOW).isoformat())
     todo = [p for p in drafts(store, 200, now) if p["id"] not in known and str(p.get("created_at") or "") >= since]
     n = 0
+    from . import art_guard
     from .publisher import media_for
     for p in todo:
         if n >= limit:
             break
+        if art_guard.art_state(store, p, now)["state"] in ("drawing", "missing"):
+            continue                      # never announced without its carousel or card: the guard below puts it back to draw
         media = media_for(store, list(p.get("media_ids") or []))
-        drawing = [m for m in media if m.get("status") not in ("done", "error")]
-        if not media:            # the worker's picture jobs are attached once drawn: one still queued for the post counts too
-            jobs = (store.table(db.MEDIA).select("id,status,provider").eq("post_id", p["id"])
-                    .in_("status", ["pending", "processing"]).execute().data or [])
-            drawing = [m for m in jobs if (m.get("provider") or "") != "unsplash"]     # a search waits for Wan's pick
-        young = str(p.get("created_at") or "") > (now - DRAW_WAIT).isoformat()
-        if drawing and young:
-            continue                      # still drawing: announced on a later run, with its picture
-        if not media and str(p.get("created_at") or "") > (now - JUST_WRITTEN).isoformat():
-            continue                      # written this minute: its picture jobs may not be queued yet
-        note = ("gambar masih dijana; ia akan muncul di Semasa apabila siap" if drawing else
-                "satu gambar gagal dijana: semak di Semasa" if any(m.get("status") == "error" for m in media) else "")
+        note = "satu gambar gagal dijana: semak di Semasa" if any(m.get("status") == "error" for m in media) else ""
         if not _claim_announce(store, p, chat, now, p["id"] in stale):
             continue                      # another run announced it a moment ago
         try:
@@ -1346,6 +1345,10 @@ def push_new_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datetime | 
                 store.table(SENT).delete().eq("post_id", p["id"]).is_("message_id", "null").execute()
             except Exception:  # noqa: BLE001
                 pass
+    pool = list({p["id"]: p for p in [*todo, *art_guard.bare_posts(store)]}.values())
+    stuck = art_guard.hold(store, pool, now)
+    art_guard.alert_missing(store, bot, chat, stuck, now)
+    art_guard.resend_with_artwork(store, bot, link, now)
     return n
 
 
@@ -1390,7 +1393,7 @@ def remind_pending_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datet
     chat = int(link["chat_id"])
     sent = {r["post_id"]: r for r in store.table(SENT).select("post_id,message_id,sent_at").execute().data or []}
     due_before = (now - timedelta(hours=every)).isoformat()
-    from .publisher import media_for
+    from . import art_guard
     n = 0
     for p in drafts(store, 200, now):
         if n >= limit:
@@ -1398,14 +1401,8 @@ def remind_pending_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datet
         last = sent.get(p["id"]) or {}
         if last and (last.get("message_id") is None or str(last.get("sent_at") or "") > due_before):
             continue                      # claimed a moment ago, or reminded inside the window
-        media = media_for(store, list(p.get("media_ids") or []))
-        jobs = store.table(db.MEDIA).select("id,status,provider").eq("post_id", p["id"]) \
-            .in_("status", ["pending", "processing"]).execute().data or []
-        drawing = [m for m in media if m.get("status") not in ("done", "error")]
-        if drawing or [j for j in jobs if (j.get("provider") or "") != "unsplash"]:
-            continue                      # still drawing
-        if not media and not p.get("slides") and p.get("stream") != "linkedin":
-            continue                      # a ws.regulab draft with no picture at all is not ready
+        if art_guard.art_state(store, p, now)["state"] in ("drawing", "missing"):
+            continue                      # no carousel or card yet: not asked about (the announce pass holds and re-draws it)
         if blockers(store, p, now):
             continue                      # cannot be approved as it stands: Wan is told in /draf, not nagged
         if not _claim_remind(store, p, chat, now, last):

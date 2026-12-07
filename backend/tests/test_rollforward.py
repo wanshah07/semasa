@@ -201,18 +201,17 @@ def test_both_streams_are_announced_once_with_a_heading_and_a_past_slot_draft_to
     assert sum(r["event"] == "post.announced" for r in st.tables.get(db.LOG, [])) == 3
 
 
-def test_a_draft_whose_slides_are_still_queued_waits_then_goes_with_a_note():
+def test_a_draft_whose_slides_are_still_queued_waits_and_goes_when_they_are_drawn():
     young = post("p1", media_ids=[], created_at="2026-11-07T11:50:00+00:00")
     st = store(**{db.POSTS: [young], db.MEDIA: [{"id": "j1", "post_id": "p1", "status": "pending", "mode": "slides"}]})
     bot = Bot()
     assert tb.push_new_drafts(st, bot, LINK, TG_NOW) == 0, "the slides are drawn first"
-    st.tables[db.MEDIA][0]["status"] = "done"
+    st.tables[db.MEDIA][0].update(status="done", meta={"slide_urls": ["https://x/1.jpg", "https://x/2.jpg"]})
     assert tb.push_new_drafts(st, bot, LINK, TG_NOW) == 1
     old = post("p2", media_ids=["m1"], created_at="2026-11-07T08:00:00+00:00")
     st = store(**{db.POSTS: [old], db.MEDIA: [{"id": "m1", "status": "processing", "generated_media_url": None}]})
     bot = Bot()
-    assert tb.push_new_drafts(st, bot, LINK, TG_NOW) == 1, "four hours drawing: announced anyway"
-    assert "gambar masih dijana" in bot.sent()[-1]["text"]
+    assert tb.push_new_drafts(st, bot, LINK, TG_NOW) == 0, "four hours drawing: still never announced without its artwork"
 
 
 def test_an_unsplash_search_waiting_for_a_pick_does_not_hold_the_announcement():

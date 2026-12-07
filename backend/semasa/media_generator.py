@@ -620,6 +620,37 @@ def picture_pending(store: Any, row: dict[str, Any]) -> bool:
     return any(r.get("mode") != "slides" and r.get("id") != row["id"] for r in rows)
 
 
+def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, bytes | None, str]:
+    """The comic page a carousel was asked to open with (meta.comic_page_job): ("none", None, "") when it asked for none,
+    ("wait", None, why) while the comic is still queued or being drawn (for at most SLIDES_WAIT), ("ready", picture, "")
+    when it is drawn, and ("missing", None, why) when it failed or is gone: the carousel is then drawn without it."""
+    job = (row.get("meta") or {}).get("comic_page_job")
+    if not job:
+        return "none", None, ""
+    try:
+        got = store.table(db.MEDIA).select("id,status,error,meta").eq("id", job).limit(1).execute().data or []
+    except Exception as exc:  # noqa: BLE001 - a look-up that fails never blocks the carousel
+        return "missing", None, f"the comic could not be looked up ({str(exc)[:80]})"
+    if not got:
+        return "missing", None, "the comic job is gone"
+    comic = got[0]
+    if comic.get("status") in ("pending", "processing"):
+        try:
+            made = datetime.fromisoformat(str(row.get("created_at")).replace("Z", "+00:00"))
+            if datetime.now(UTC) - made <= SLIDES_WAIT:
+                return "wait", None, "the comic is still being drawn"
+        except (TypeError, ValueError):
+            pass
+        return "missing", None, "the comic was not drawn in time"
+    paths = [x for x in ((comic.get("meta") or {}).get("slide_paths") or []) if x]
+    if comic.get("status") != "done" or not paths:
+        return "missing", None, str(comic.get("error") or "the comic was not drawn")[:200]
+    try:
+        return "ready", store.storage.from_(db.GENERATED_BUCKET).download(paths[0]), ""
+    except Exception as exc:  # noqa: BLE001
+        return "missing", None, f"the comic file could not be read ({str(exc)[:80]})"
+
+
 def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM | None = None) -> bool:
     """Mode `slides`: draw the snapshot of words in meta.slides with semasa.slides. No provider,
     no key, no cost. Too long to fit is a final error that names the slide, never a cut.
@@ -644,6 +675,17 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
                                       "error": None}).eq("id", row_id).eq("status", "processing").execute()
         log.info("%s: waiting for the post's picture before drawing the slides", row_id)
         return True
+    comic_state, comic_bytes, comic_why = comic_page_state(store, row)
+    if comic_state == "wait":
+        # the comic page goes right after the cover: wait for it rather than draw the carousel without it
+        store.table(db.MEDIA).update({"status": "pending", "attempts": max(0, int(row.get("attempts") or 1) - 1),
+                                      "error": None}).eq("id", row_id).eq("status", "processing").execute()
+        log.info("%s: waiting for the comic page before drawing the carousel", row_id)
+        return True
+    comic_pics = [comic_bytes] if comic_bytes else []
+    if comic_state == "missing":
+        meta["comic_page_missing"] = comic_why             # the ordinary carousel stands (Wan, 7 Dec 2026)
+        log.info("%s: no comic page (%s); the carousel is drawn without it", row_id, comic_why)
     try:
         items = slides.normalise(meta.get("slides"))
         stream = meta.get("stream") or "regulab"
@@ -800,9 +842,9 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
                                                source=str(meta.get("citation") or ""), ground=ground,
                                                ground_mime=content_type_of(ground) if ground else "image/jpeg", size=size,
                                                mascots=cards_library.mascots(store), fit=bool(meta.get("fit")), design=saved,
-                                               final=True, offset=int(bool(cover_words)),
+                                               final=True, offset=int(bool(cover_words)) + len(comic_pics),
                                                total=len(drawn) + int(carousel.has_logo_card(stream, len(drawn)))
-                                               + int(bool(cover_words)))
+                                               + int(bool(cover_words)) + len(comic_pics))
                 else:
                     look = "classic"
                     full = size or slides.SIZES.get(stream, slides.SIZES["regulab"])
@@ -868,6 +910,9 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
                 cover = True
             except Exception as exc:  # noqa: BLE001 - the pages as drawn stand: a cover is never worth a failed render
                 log.info("%s: no cover (%s); the first slide stands", row_id, str(exc)[:120])
+        if comic_pics and not kind:
+            pics = [*pics[:1], *comic_pics, *pics[1:]] if cover else [*comic_pics, *pics]     # the comic right after the cover
+            meta["comic_pages"] = len(comic_pics)
         closing = not kind and carousel.has_logo_card(stream, len(pics))
         if closing:
             pics = [*pics, carousel.closing_jpeg(len(pics), len(pics) + 1, ground=ground, size=size)]

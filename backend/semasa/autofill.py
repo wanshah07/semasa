@@ -230,7 +230,9 @@ def held(store: Any, stream: str, now: datetime | None = None) -> set[tuple[str,
     return {(str(r["date"]), r["slot"]) for r in rows if r.get("date") and r.get("slot")}
 
 
-SLOT_FORMATS = ("video", "carousel", "poster", "single", "comic")      # comic: a four-panel dialogue comic (6 Dec 2026)
+SLOT_FORMATS = ("video", "carousel", "poster", "single", "comic", "comic_carousel")      # comic: four panels (6 Dec 2026)
+# comic_carousel (Wan, 7 Dec 2026): a carousel whose first page after the cover is a comic; a comic that cannot be drawn
+# leaves the ordinary carousel standing
 MOTIONS = "semasa_motions"
 
 
@@ -896,7 +898,7 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
     fmt = auto_format(fmt)
     graw = item.get("raw") or {}
     drgd_item = bool(graw.get("guideline") or graw.get("drgd"))
-    if drgd_item and fmt != "comic":
+    if drgd_item and fmt not in ("comic", "comic_carousel"):
         fmt = "carousel"                       # a guideline post: a carousel with a flow chart and a numbered slide (4 Dec 2026)
     news = item.get("section") == "news"
     # facts first (22 Nov 2026): a regulator's or an official source's own words are "official"; only a newspaper
@@ -943,6 +945,9 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         brief["slot_format"] = fmt             # the rota's format for this slot, shown on the idea
     if fmt in ("carousel", "poster", "comic"):
         brief["format"] = fmt                  # a poster or a comic is ONE picture (ideas.format_of), not a slide set
+    if fmt == "comic_carousel":
+        brief["format"] = "carousel"           # a carousel: cover, the comic page, the slides, the logo card
+        brief["comic_first"] = True
     store.table(db.IDEAS).insert({
         **({"trend_id": item["trend_id"]} if news else {}),
         "source_title": str(item.get("title") or "")[:500], "source_url": None if faq else item["url"],
@@ -1158,7 +1163,7 @@ def fill_floor(store: Any, brand: dict[str, Any], streams: list[str], taken: dic
                 break
             while reach[stream]:
                 date, slot, allow = reach[stream].pop(0)
-                comic = slot_format(brand, stream, slot) == "comic"
+                comic = slot_format(brand, stream, slot) in ("comic", "comic_carousel")
                 item = (comic_item(pool, stream, allow, date, cfg.get("regulab_only")) if comic else None) \
                     or (None if comic else (hist.item(stream, date) if hist else None)) or pick(
                         pool, stream, allow, date, focus.prefer() if focus else None, cfg.get("regulab_only"), papers)
@@ -1233,7 +1238,7 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
             for date, slot, allow in gaps(stream, brand, busy, cfg["days_ahead"], now):
                 if made >= cfg["per_run"]:
                     break
-                comic = slot_format(brand, stream, slot) == "comic"
+                comic = slot_format(brand, stream, slot) in ("comic", "comic_carousel")
                 item = (comic_item(pool, stream, allow, date, cfg["regulab_only"]) if comic else None) \
                     or (None if comic else hist.item(stream, date)) \
                     or pick(pool, stream, allow, date, focus.prefer(), cfg["regulab_only"], papers)

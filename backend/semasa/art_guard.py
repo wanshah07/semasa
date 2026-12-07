@@ -163,6 +163,9 @@ def resend_with_artwork(store: Any, bot: Any, link: dict[str, Any], now: datetim
     if not ids:
         return 0
     posts = store.table(db.POSTS).select("*").in_("id", ids).in_("status", ["draft", "approved"]).execute().data or []
+    from . import stream_pause
+    if stream_pause.linkedin_paused(store):
+        posts = [p for p in posts if not stream_pause.held(p)]      # LinkedIn on hold: nothing of it is sent again
     posts.sort(key=lambda p: (str(p.get("date") or "9999"), str(p.get("slot") or "")))
     n = 0
     for p in posts:

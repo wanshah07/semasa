@@ -165,6 +165,7 @@ class Maker:
 
 GOOD = wordless({k: (130, 230, 240) for k in range(4)})
 TOO_HIGH = wordless({k: (130, 60, 70) for k in range(4)})
+TIGHT = wordless({k: (130, 90, 100) for k in range(4)})
 TOUCHING = wordless({0: (150, 6, 8), 1: (130, 230, 240), 2: (130, 230, 240), 3: (130, 230, 240)})
 
 
@@ -328,3 +329,35 @@ def test_a_near_miss_of_headroom_now_fits_instead_of_refusing_the_comic():
         assert b["box"][3] <= panel_top + 170, "a bubble never reaches the highest head"
     with pytest.raises(comic.NoRoom):
         comic.bubbles(script, heads=_flat_heads(100))
+
+
+def _short(script: dict) -> dict:
+    out = copy.deepcopy(script)
+    for panel in out["panels"]:
+        for line in panel["lines"]:
+            line["text"] = "Ya." if line["who"] == "A" else "Betul."
+    return out
+
+
+def test_no_room_tries_shorter_words_on_the_same_picture_before_paying_for_another_drawing():
+    """7 Dec 2026 ("make sure ... tak jadi gagal"): the words are shortened to fit the picture already drawn, and the shorter
+    script comes back so the post and the poster carry the same words as the picture."""
+    asked: list[int] = []
+
+    def fit(limit: int) -> dict:
+        asked.append(limit)
+        return _short(SCRIPT)
+    draw = Maker(TIGHT)
+    with pytest.raises(comic.NoRoom):
+        comic_job.make(SCRIPT, None, Maker(TIGHT), None, mode="art")      # without it: refused
+    pic, words = comic_job.make(SCRIPT, None, draw, None, mode="art", fit=fit)
+    assert len(draw.prompts) == 1, "no second picture was paid for"
+    assert words["shortened"] == comic_writer.FIT_LIMITS[0] and asked == [comic_writer.FIT_LIMITS[0]]
+    assert words["script"]["panels"][0]["lines"][0]["text"] == "Ya."
+    assert pic.size[0] == pic.size[1]
+
+
+def test_when_shorter_words_cannot_be_had_the_picture_is_drawn_again_as_before():
+    draw = Maker(TIGHT, GOOD)
+    _pic, words = comic_job.make(SCRIPT, None, draw, None, mode="art", fit=lambda _limit: None)
+    assert len(draw.prompts) == 2 and words["retried"] is True and "shortened" not in words

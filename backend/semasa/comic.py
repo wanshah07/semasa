@@ -269,6 +269,7 @@ def _clean_gutters(img: Image.Image, dark: Image.Image) -> Image.Image:
 HEAD_EDGE = 0.03          # a panel's outline and the gutter are not measured: this share of its side is skipped on every side
 HEAD_BINS = 36            # the panel is read in this many columns
 INK_DIFF = 40             # a pixel this far (largest colour channel) from the wall is ink; so is anything darker than _DARK
+TIGHT_AIR, TIGHT_EDGE = 0.4, 0.35   # the last-resort layout keeps this share of the air above a head and of the top margin
 HEAD_MARGIN = 0.03        # air between a bubble's lowest edge and the highest ink under it, as a share of a panel's side
 WALL_ROWS = 0.30          # the wall's colour is read from the top of the panel this far down (its commonest colour)
 
@@ -373,21 +374,27 @@ def bubbles(script: dict[str, Any], side: int = SIDE, heads: Heads | None = None
     half = side // 2
     pad, gap, edge = round(side * 0.013), round(side * 0.011), round(side * 0.017)
     zone_h = round(half * ZONE)
-    air = round(half * HEAD_MARGIN)
     stuck = ""
     # stacked first (A above B, the second a step lower), from the largest lettering down to the smallest readable; only then,
     # when people are in the way, the two bubbles of a panel side by side in the empty width above the two heads
+    # then, only when nothing fits, wider bubbles (fewer rows, so lower), and last of all the margins above the bubble and over
+    # the highest head tightened: the near misses that refused 5 of 8 post comics on 7 Dec 2026 ("the highest head leaves 137 px
+    # for a bubble that needs 148") are these
     modes = (False, True) if heads is not None else (False,)
-    layouts = [(c, z) for c in modes for z in range(FONT_MAX, FONT_MIN - 1, -1)]
-    for columns, size in layouts:
+    shapes = [(m, False) for m in modes] + ([(False, True)] if heads is not None else [])
+    layouts = [(c, w, t, z) for t in ((False, True) if heads is not None else (False,))
+               for z in range(FONT_MAX, FONT_MIN - 1, -1) for c, w in shapes]
+    for columns, wide, tight, size in layouts:
+        pad_air = round(half * HEAD_MARGIN * (TIGHT_AIR if tight else 1))
+        top_edge = round(side * 0.017 * (TIGHT_EDGE if tight else 1))
         font, lh = _font(BODY_BOLD, size * side / SIDE), round(size * side / SIDE * 1.24)
         out, fits = [], True
         for n, panel in enumerate(script["panels"]):
             px, py = (n % 2) * half, (n // 2) * half
             two = len(panel["lines"]) == 2
             row = columns and two
-            max_w = round(half * (0.46 if row else 0.70 if two else 0.84)) - 2 * pad
-            y = py + edge
+            max_w = round(half * (0.46 if row else (0.92 if wide else 0.70) if two else 0.84)) - 2 * pad
+            y = py + top_edge
             top = y
             for line in panel["lines"]:
                 text = _words(line)
@@ -403,9 +410,9 @@ def bubbles(script: dict[str, Any], side: int = SIDE, heads: Heads | None = None
                 tip = (tx + round(half * (-0.03 if left else 0.03)), y + h + round(half * 0.07))
                 if heads is not None:
                     roof = py + heads.floor(n, x0 - px, x0 - px + w)           # the highest ink over this bubble's columns
-                    if y + h > roof - air:
+                    if y + h > roof - pad_air:
                         fits = False
-                        room = max(0, round(roof - air - y))
+                        room = max(0, round(roof - pad_air - y))
                         stuck = f"panel {n + 1}: the highest head leaves {room} px for a bubble that needs {h}"
                     under = py + heads.floor(n, tip[0] - px - 4, tip[0] - px + 4)
                     tip = (tip[0], max(y + h + 6, min(tip[1], under)))         # the tail stops at the head's top

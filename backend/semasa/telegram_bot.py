@@ -1352,8 +1352,8 @@ def push_new_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datetime | 
     return n
 
 
-REMIND_HOURS = 12                      # hours before a ready draft still waiting is asked about again (0 = off)
-REMIND_PER_RUN = 3                     # reminders a run: never a flood, soonest slot first, the rest follow on later runs
+REMIND_HOURS = 4                       # hours before a ready draft still waiting is sent again (0 = off; Wan, 7 Dec 2026: 4)
+REMIND_PER_RUN = 5                     # reminders a run: never a flood, soonest slot first, the rest follow on later runs
 QUIET_FROM, QUIET_TO = 23, 7           # no reminders from 23:00 to 07:00 Malaysia time
 REMIND_INTRO = "⏰ Peringatan: draf ini siap dan masih menunggu kelulusan anda"
 

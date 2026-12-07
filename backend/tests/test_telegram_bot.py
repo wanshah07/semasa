@@ -293,7 +293,7 @@ def test_ready_drafts_still_waiting_are_sent_again_for_approval_routinely():
              post("bare", date="2026-11-08", media_ids=[], stream="regulab")]
     sents = [{"post_id": i, "version": "2026-11-07T10:00:00.123456+00:00", "chat_id": CHAT, "message_id": 5, "sent_at": sent_at}
              for i in ("a", "b", "drawing", "hard", "bare")]
-    sents.append({**sents[0], "post_id": "fresh", "sent_at": "2026-11-07T08:00:00+00:00"})     # reminded 4 hours ago
+    sents.append({**sents[0], "post_id": "fresh", "sent_at": "2026-11-07T09:00:00+00:00"})     # reminded 3 hours ago
     st = store(**{db.POSTS: posts, tb.SENT: sents, db.MEDIA: [PIC, {"id": "m1", "status": "working"}]})
     bot = Bot()
     n = tb.remind_pending_drafts(st, bot, LINK, NOW, limit=10)

@@ -27,10 +27,17 @@ from .log import get_logger
 
 log = get_logger("semasa.comic_writer")
 
-LANG = {"regulab": "bm", "linkedin": "en"}
+# EVERY comic is in Malaysian Malay, on every stream (Wan, 7 Dec 2026: "komik semua in malay not english")
+LANG = {"regulab": "bm", "linkedin": "bm"}
+MALAY_RULE = (
+    "LANGUAGE. Every word of this comic, the title, every bubble and the source line, is in natural Malaysian Malay (Bahasa "
+    "Malaysia), never English and never Bahasa Indonesia, whatever language the BRIEF is in: carry its meaning over. Official "
+    "names (an Act, a guideline, an organisation, a product), clause numbers, dates and figures stay exactly as the BRIEF "
+    "writes them; every other word is Malay. No English words in a bubble except a name that has no Malay form.")
 SHORT_LIMIT = 80          # a bubble shortened because it was over the limit is brought to this
 FIT_LIMITS = (70, 55)     # bubbles shortened, in turn, to fit the space a drawing left above the people
 _FIGURE = re.compile(r"\d+(?:[.,/]\d+)*")
+_ENGLISH_HINT = re.compile(r"\b(the|of|and|for|under|act|agreement|guidelines?|regulations?|establishing|emergency|use)\b", re.I)
 _SOURCE_LABEL = re.compile(r"^\s*(sumber|source|rujukan)\s*:", re.I)
 
 SHAPE = """THE PAGE. Exactly 4 panels, read top left, top right, bottom left, bottom right.
@@ -138,9 +145,7 @@ def flags(script: dict[str, Any], stream: str, brand: dict[str, Any] | None = No
         out.append({"hard": False, "where": "Comic",
                     "msg": f'vague: "{phrase}". {compliance.VAGUE_FIX} in that bubble or the two after it.'})
     text = "\n".join(units(script))
-    if stream == "linkedin" and compliance.NOT_ENGLISH.search(text):
-        out.append({"hard": True, "where": "Comic", "msg": "reads as Bahasa Malaysia. The LinkedIn stream is English: write "
-                                                           "the comic in English."})
+    out = [f for f in out if "reads as Bahasa Malaysia" not in f.get("msg", "")]      # a comic is Malay on every stream
     if re.search(r"[\u2014\u2013]", text):
         out.append({"hard": True, "where": "Comic", "msg": "an em dash. Use a full stop or a comma."})
     return out
@@ -170,7 +175,7 @@ def system_prompt(stream: str, series: dict[str, Any]) -> str:
         return (f"Character {who} is {p['name']}: {p.get('role') or default}. How {who} speaks: "
                 f"{p.get('voice') or 'plainly'}.\n")
     return (f"You write the script of a four-panel dialogue comic for social media: two fixed characters talk one regulatory "
-            f"question through. {design.VOICE.get(stream, design.VOICE['regulab'])}\n\n"
+            f"question through. {design.VOICE['regulab']}\n\n{MALAY_RULE}\n\n"
             f"THE SERIES \"{series['name']}\". The same two people appear in every episode.\n"
             + person("A", "the one who asks") + person("B", "the one who answers")
             + "These notes describe each person's manner, whatever language the notes are in; the bubbles are in the language "
@@ -241,6 +246,31 @@ def shorten(llm: LLM | None, written: dict[str, Any], series: dict[str, Any], st
     if refusal(flags(script, stream, brand)) or unsourced_figures(script, known):
         return None
     return candidate
+
+
+def malay_source(llm: LLM | None, source: str) -> str:
+    """The poster's source line in Malaysian Malay (the comic's footer printed "Marrakesh Agreement Establishing the World Trade
+    Organization (Final Act of the Uruguay Round ...)": the document's official name stays, the words around it are Malay).
+    The original comes back when the writer cannot be reached, or when its answer loses or adds a figure or runs over the
+    source limit: a translated line never carries a different clause, date or number."""
+    source = " ".join(str(source or "").split())
+    if not source or not llm or not getattr(llm, "configured", False):
+        return source
+    if not _ENGLISH_HINT.search(source):
+        return source                   # no English word in it (a Malay line, or names and numbers only): left as it is
+    try:
+        out = llm.chat_json(
+            "Rewrite a source line printed under a Malaysian comic in natural Malaysian Malay (never Bahasa Indonesia). Keep the "
+            "official names of documents, laws, guidelines and organisations as they are written, and keep every number, clause, "
+            "page, date and abbreviation exactly; translate only the other words. Add nothing and drop nothing. Answer only with "
+            'JSON: {"source": "..."}', source, max_tokens=400)
+    except Exception as exc:  # noqa: BLE001 - the original line is used
+        log.info("comic source not put into Malay: %s", str(exc)[:120])
+        return source
+    new = " ".join(str(out.get("source") if isinstance(out, dict) else "").split())
+    if not new or len(new) > comic.MAX_SOURCE or sorted(_FIGURE.findall(new)) != sorted(_FIGURE.findall(source)):
+        return source
+    return new
 
 
 def write(llm: LLM | None, brief: str, stream: str, series: dict[str, Any], *, source: str = "",

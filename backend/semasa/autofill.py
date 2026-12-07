@@ -1213,6 +1213,11 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
                         + f" at {queue['limit']}); ideas resume when a post goes out")
         else:
             streams = cfg["streams"]
+        from . import stream_pause
+        if stream_pause.linkedin_paused(store):
+            streams = [s for s in streams if s != "linkedin"]      # LinkedIn on hold: no idea is written for its slots
+            if not streams:
+                return "Autofill: LinkedIn is on hold and no other stream is switched on"
         pool = rank_candidates(candidates(store, now, cfg["news"], "faq" in cfg["focus"], cfg["unofficial"], cfg["blocked"]), now)
         hist = DayExtras(store, cfg["history"], cfg["evergreen"])
         seen = {"pool": len(pool), "faq": sum(1 for x in pool if x.get("section") == "faq")}

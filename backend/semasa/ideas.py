@@ -957,7 +957,12 @@ def recover_stale(store: Any) -> int:
 
 
 def claim(store: Any, limit: int) -> list[dict[str, Any]]:
-    rows = store.table(db.IDEAS).select("*").eq("status", "new").order("created_at").limit(limit).execute().data or []
+    from . import stream_pause
+    hold = stream_pause.linkedin_paused(store)      # LinkedIn on hold: its ideas stay "new" until Wan lifts it
+    rows = store.table(db.IDEAS).select("*").eq("status", "new").order("created_at") \
+        .limit(limit * 5 if hold else limit).execute().data or []
+    if hold:
+        rows = [r for r in rows if not stream_pause.held(r)][:limit]
     got = []
     for row in rows:
         res = (store.table(db.IDEAS).update({"status": "working", "attempts": int(row.get("attempts") or 0) + 1,
@@ -1586,6 +1591,9 @@ def repair_picture_only(store: Any, llm: LLM, limit: int = 3) -> str:
     2026: "for semasa linkedin post, make sure its poster not only generated image"). The poster is made from the draft's own
     caption, the AI picture comes off the post and a new job draws the poster. A draft only: an approved post is what Wan
     approved, and the worker never touches it."""
+    from . import stream_pause
+    if stream_pause.linkedin_paused(store):
+        return "Poster repair: LinkedIn is on hold"
     try:
         drafts = (store.table(db.POSTS).select("*").eq("stream", "linkedin").eq("status", "draft").limit(60).execute().data
                   or [])

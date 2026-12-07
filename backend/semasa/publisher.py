@@ -945,6 +945,13 @@ def run(store: Any, now: datetime | None = None, clients: dict[str, Any] | None 
     # an approved post, and a scheduled one only when a person moved it after a channel failed (stale_failures): every
     # other scheduled post is in the queue already and is the tally's business, never this loop's
     posts = [p for p in posts if p.get("status") == "approved" or resend_due(p)]
+    from . import stream_pause
+    if stream_pause.linkedin_paused(settings=settings):
+        # LinkedIn on hold (Wan, 7 Dec 2026): no approved LinkedIn post is handed over or moved to a new slot until he lifts it
+        held_li = [p for p in posts if stream_pause.held(p)]
+        posts = [p for p in posts if not stream_pause.held(p)]
+        if held_li:
+            log.info("publisher: LinkedIn is on hold; %d approved LinkedIn post(s) left as they are", len(held_li))
     # an approved post that missed its slot before anything was handed over moves to the next free slot of its stream and
     # stays approved (Wan, 22 Nov 2026: "kalau terlepas tarikh dan masa, auto cari next slot"): it is never sent late, and
     # never left behind. Only while publishing is on: the emergency stop (`paused`) moves nothing either.

@@ -206,10 +206,11 @@ def test_the_writer_gets_the_rules_the_voice_the_cast_and_the_brief() -> None:
 ])
 def test_a_script_that_breaks_a_rule_is_asked_again_then_refused_with_the_reason(bad, reason) -> None:
     llm = Writer(bad)
-    with pytest.raises(comic.ComicError, match="refused twice") as err:
+    with pytest.raises(comic.ComicError, match="refused three times") as err:
         comic_writer.write(llm, BRIEF, "regulab", SERIES)
     assert reason in str(err.value)
-    assert len(llm.seen) == 2 and "Your last script was refused" in llm.seen[1][1] and reason in llm.seen[1][1]
+    asks = [u for _, u in llm.seen if u.startswith("BRIEF")]     # the rest are attempts to shorten an over-long bubble
+    assert len(asks) == 3 and "Your last script was refused" in asks[1] and reason in asks[1]
     # the same bad script, then a good one: the second is taken
     assert comic_writer.write(Writer(bad, GOOD), BRIEF, "regulab", SERIES)["panels"] == PANELS
 
@@ -632,7 +633,7 @@ def test_an_idea_without_review_is_written_and_drawn_in_one_go_and_a_refused_scr
     refused = job(comic_meta={"script": None})
     refused["meta"]["brief"] = BRIEF
     ok, done, draw = run(store_with(refused), llm=Writer(with_bubble("Produk ini dijamin lulus NPRA, tahu lagi.")))
-    assert ok is False and done["status"] == "error" and "refused twice" in done["error"] and draw.prompts == []
+    assert ok is False and done["status"] == "error" and "refused three times" in done["error"] and draw.prompts == []
     nothing = job(comic_meta={"script": None})
     ok, done, _ = run(store_with(nothing))
     assert ok is False and "no script" in done["error"]
@@ -726,3 +727,33 @@ def test_a_job_that_names_no_series_or_style_takes_the_librarys_defaults() -> No
     c = store.tables["media_generations"][0]["meta"]["comic"]
     assert (c["series"], c["style"]) == (comic_library.RULES["default_series"], comic_library.RULES["default_style"])
     assert STYLES[0]["prompt"] in maker.prompts[0] and c["episode_line"] == "Siri Kak Lin Tanya · Episod 1"
+
+
+def _shortened(answer_panels=None) -> dict:
+    return {"panels": answer_panels if answer_panels is not None else [
+        {"lines": [{"who": ln["who"], "text": ln["text"][:40].rsplit(" ", 1)[0] + "."} for ln in p["lines"]]} for p in PANELS]}
+
+
+def test_shorten_keeps_the_panels_and_speakers_and_refuses_a_new_figure_or_a_changed_shape() -> None:
+    """7 Dec 2026 ("make sure ... tak jadi gagal"): bubbles can be brought under a limit; a shorter bubble may lose words,
+    never gain a fact, and the comic's shape never changes."""
+    ok = comic_writer.shorten(Writer(_shortened()), GOOD, SERIES, "regulab", 60, source=SOURCE)
+    assert ok is not None and all(len(ln["text"]) <= 60 for p in ok["panels"] for ln in p["lines"])
+    assert [ln["who"] for p in ok["panels"] for ln in p["lines"]] == [ln["who"] for p in PANELS for ln in p["lines"]]
+    added = _shortened()
+    added["panels"][0]["lines"][0]["text"] = "Denda RM 50000 sekarang."
+    assert comic_writer.shorten(Writer(added), GOOD, SERIES, "regulab", 60, source=SOURCE) is None, "a new figure"
+    fewer = _shortened()
+    fewer["panels"][0]["lines"] = fewer["panels"][0]["lines"][:1] if len(PANELS[0]["lines"]) > 1 else []
+    assert comic_writer.shorten(Writer(fewer), GOOD, SERIES, "regulab", 60, source=SOURCE) is None, "a bubble lost"
+    long = _shortened()
+    long["panels"][1]["lines"][0]["text"] = "x " * 50
+    assert comic_writer.shorten(Writer(long), GOOD, SERIES, "regulab", 60, source=SOURCE) is None, "still too long"
+
+
+def test_a_bubble_over_the_limit_is_shortened_instead_of_refusing_the_comic() -> None:
+    """The 25 Dec comic was refused ("a bubble has 117 characters, more than the 110"): the same script, shorter, is used."""
+    too_long = with_bubble("Ya, dan itu yang penting: " + "warna logo boleh ikut kesesuaian pembungkusan produk " * 2)
+    llm = Writer(too_long, _shortened())
+    out = comic_writer.write(llm, BRIEF, "regulab", SERIES, source=SOURCE)
+    assert len(llm.seen) == 2 and all(len(ln["text"]) <= comic_writer.SHORT_LIMIT for p in out["panels"] for ln in p["lines"])

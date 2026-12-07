@@ -137,7 +137,7 @@ def _full(script: dict[str, Any], style: dict[str, Any] | None, draw: Any, read:
 
 
 def _art(script: dict[str, Any], style: dict[str, Any] | None, draw: Any, read: Any, words: dict[str, Any],
-         keep: dict[str, Any] | None) -> tuple[Image.Image, dict[str, Any]]:
+         keep: dict[str, Any] | None, fit: Any = None) -> tuple[Image.Image, dict[str, Any]]:
     """The people are drawn with no words and Semasa prints the bubbles where the picture is EMPTY (comic.measure_heads reads the
     people's position off the picture; a bubble never covers a head). When the first drawing leaves no room for the words at the
     smallest readable size, or has a head against the panel's top edge, it is drawn ONCE more with a stronger framing instruction.
@@ -155,6 +155,9 @@ def _art(script: dict[str, Any], style: dict[str, Any] | None, draw: Any, read: 
             also = f"; a head also touches the top edge of panel {', '.join(map(str, touching))}" if touching else ""
             reason = str(exc) + also
             words.setdefault("framing", []).append(f"drawing {attempt + 1}: {reason}")
+            got = _fit_shorter(art, script, heads, fit, words, keep, attempt)
+            if got:
+                return got
             continue
         if touching and attempt == 0:
             where = ", ".join(map(str, touching))
@@ -174,8 +177,31 @@ def _art(script: dict[str, Any], style: dict[str, Any] | None, draw: Any, read: 
     raise comic.NoRoom(f"{words['why']}. Shorten the longest bubble or ask for fewer words, then draw again")
 
 
+def _fit_shorter(art: Image.Image, script: dict[str, Any], heads: Any, fit: Any, words: dict[str, Any],
+                 keep: dict[str, Any] | None, attempt: int) -> tuple[Image.Image, dict[str, Any]] | None:
+    """The same picture with SHORTER words, before another picture is paid for (Wan, 7 Dec 2026: "make sure ... tak jadi
+    gagal"): `fit(limit)` gives the script with every bubble at most `limit` characters (comic_writer.shorten), or None.
+    The shortened script rides back in words["script"] so the post and the poster use the words that are on the picture."""
+    if fit is None:
+        return None
+    for limit in comic_writer.FIT_LIMITS:
+        shorter = fit(limit)
+        if shorter is None:
+            continue
+        try:
+            lettered = comic.letter(art, shorter, heads=heads)
+        except comic.NoRoom:
+            continue
+        if keep is not None:
+            keep.update(art=art, wordless=True)
+        words.setdefault("framing", []).append(f"drawing {attempt + 1}: the bubbles were shortened to {limit} characters")
+        return lettered, {**words, "path": "art", "exact": True, "by": "semasa", "retried": attempt > 0,
+                          "shortened": limit, "script": shorter}
+    return None
+
+
 def make(script: dict[str, Any], style: dict[str, Any] | None, draw: Any, read: Any = None, *,
-         mode: str = "auto", keep: dict[str, Any] | None = None) -> tuple[Image.Image, dict[str, Any]]:
+         mode: str = "auto", keep: dict[str, Any] | None = None, fit: Any = None) -> tuple[Image.Image, dict[str, Any]]:
     """(the square comic, how its words got there). `draw(prompt) -> picture bytes`; `read(jpeg bytes) -> the reader's JSON
     answer, or None when it gave nothing`; `read` itself None means there is no reader. Every picture is trimmed of the
     picture maker's stray border first. See the module note for the steps.
@@ -194,7 +220,7 @@ def make(script: dict[str, Any], style: dict[str, Any] | None, draw: Any, read: 
     else:
         words["why"] = "Semasa was asked to print the words itself"
     # in "auto" the picture maker's own words were already tried above, so a failure here is final; in "art" they are the way out
-    return _art(script, style, draw, read if mode == "art" else None, words, keep)
+    return _art(script, style, draw, read if mode == "art" else None, words, keep, fit)
 
 
 # ------------------------------------------------------------------------------------------------------------ the worker
@@ -310,8 +336,21 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
                 used.update(maker=name, model=gen.model, **({"failover": tried} if tried else {}))
                 return gen.data
         kept: dict[str, Any] | None = {} if c.get("film") else None       # a film is made from this comic (comic_film.py)
+        raw = c.get("script")
+        fitted: dict[str, Any] = {}
+
+        def fit(limit: int) -> dict[str, Any] | None:
+            short = comic_writer.shorten(llm, raw, series, stream, limit, source=source, brand=reg)
+            if short is None:
+                return None
+            fitted["raw"] = short
+            return comic_writer.assemble(short, series, stream, source)
+
         picture, words = make(script, style, draw, _reader(llm) if read == "auto" else read,
-                              mode=str(c.get("words_mode") or "auto"), keep=kept)
+                              mode=str(c.get("words_mode") or "auto"), keep=kept, fit=fit if raw else None)
+        if words.get("script") is not None:
+            script = words.pop("script")          # the words now on the picture: the post and the poster use the same ones
+            c["script"] = fitted.get("raw") or raw
         if words.get("checked"):
             words["reader"] = getattr(llm, "last_model", "") or None
         episode = _number(c.get("episode")) or episodes_so_far(store, series["id"], row_id) + 1

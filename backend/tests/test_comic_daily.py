@@ -583,8 +583,8 @@ def test_a_script_that_rules_without_the_row_naming_a_body_is_asked_again_once_t
     sb, _ = comic_daily.write_storyboard(store, row, llm, {})
     assert len(llm.asked) == 2 and "states a ruling" in llm.asked[1][1] and "refused" in llm.asked[1][1]
     assert sb["panels"][0]["lines"][0]["text"] == GOOD["panels"][0]["lines"][0]["text"]
-    with pytest.raises(comic.ComicError, match="refused twice.*ruling"):
-        comic_daily.write_storyboard(store, row, Writer(bad, bad), {})
+    with pytest.raises(comic.ComicError, match="refused three times.*ruling"):
+        comic_daily.write_storyboard(store, row, Writer(bad, bad, bad), {})
 
 
 def test_a_reported_position_must_name_the_body_the_row_gives():
@@ -612,8 +612,8 @@ def test_a_reported_position_must_name_the_body_the_row_gives():
 def test_no_call_to_action_no_url_no_social_source_no_scripture_even_when_the_writer_tries(bad, why):
     store = store_with([NEWS_HALAL], [])
     row = planned_row(store)
-    with pytest.raises(comic.ComicError, match="refused twice"):
-        comic_daily.write_storyboard(store, row, Writer(bad, bad), {})
+    with pytest.raises(comic.ComicError, match="refused three times"):
+        comic_daily.write_storyboard(store, row, Writer(bad, bad, bad), {})
 
 
 def test_a_figure_the_row_does_not_give_is_refused_and_one_it_gives_is_fine():
@@ -621,7 +621,7 @@ def test_a_figure_the_row_does_not_give_is_refused_and_one_it_gives_is_fine():
     row = planned_row(store)
     invented = rewritten(GOOD, p3="Denda sehingga RM50,000 untuk setiap kesalahan, Pak Mat.")
     with pytest.raises(comic.ComicError, match="figure"):
-        comic_daily.write_storyboard(store, row, Writer(invented, invented), {})
+        comic_daily.write_storyboard(store, row, Writer(invented, invented, invented), {})
 
 
 def test_the_approved_storyboard_is_checked_again_with_the_same_rules_and_the_source_cannot_be_edited():

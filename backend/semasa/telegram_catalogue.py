@@ -434,17 +434,28 @@ def single_picture_options(post_id: str, look: str) -> tuple[str, list[list[dict
         _back("c:post", "⬅ Post")])
 
 
-def requeue_single(store: Any, post_id: str, look: str, picture: str) -> str:
-    rows = store.table(db.MEDIA).select("id,meta,status").eq("post_id", post_id).eq("mode", "slides") \
-        .order("created_at", desc=True).limit(1).execute().data or []
-    if not rows:
+def requeue_single(store: Any, post_id: str, look: str, picture: str, link: dict[str, Any] | None = None) -> str:
+    """A single card for a draft. A draft whose latest picture is already one card or poster has it redrawn in the look chosen.
+    A draft with a MULTI-SLIDE carousel (or a comic) is never turned into a card in place: that rewrote the carousel's job as
+    `design: card`, and the card check then refused its many slides ("a card is one picture", 14 jobs on 7 Dec 2026), leaving
+    the draft with no picture at all. It gets a new card draft from the writer instead, the way Carousel does, and the draft
+    in hand is untouched."""
+    rows = (store.table(db.MEDIA).select("id,meta,status").eq("post_id", post_id).eq("mode", "slides")
+            .order("created_at", desc=True).limit(1).execute().data or [])
+    meta = dict(rows[0].get("meta") or {}) if rows else {}
+    many = len([x for x in (meta.get("slides") or []) if x]) > 1
+    if rows and not (many or meta.get("design") == "comic"):
+        meta.update(look=look, bg="post_image" if picture == "post" else "none", design="card", format="portrait")
+        store.table(db.MEDIA).update({"status": "pending", "attempts": 0, "error": None, "meta": meta}) \
+            .eq("id", rows[0]["id"]).execute()
+        return ("🎨 Single card queued with the selected design and picture source. "
+                "The updated card will appear here when Semasa finishes.")
+    posts = store.table(db.POSTS).select("*").eq("id", post_id).limit(1).execute().data or []
+    if not posts:
+        return "That draft was not found."
+    if link is None:
         return "No single-card render is attached to that post yet. Open Semasa and generate the card first."
-    row = rows[0]
-    meta = dict(row.get("meta") or {})
-    meta.update(look=look, bg="post_image" if picture == "post" else "none", design="card", format="portrait")
-    store.table(db.MEDIA).update({"status": "pending", "attempts": 0, "error": None, "meta": meta}).eq("id", row["id"]).execute()
-    return ("🎨 Single card queued with the selected design and picture source. "
-            "The updated card will appear here when Semasa finishes.")
+    return make_carousel(store, link, posts[0], look, picture, fmt="card")
 
 
 # ---- Post: carousel and motion from a draft (the card and the edit are in telegram_bot.py) -------------------------------------
@@ -470,7 +481,8 @@ def _words_of_post(post: dict[str, Any]) -> str:
     return ("\n\n".join(parts) or _caption_of(post))[:1900]
 
 
-def make_carousel(store: Any, link: dict[str, Any], post: dict[str, Any], look: str = "image", picture: str = "post") -> str:
+def make_carousel(store: Any, link: dict[str, Any], post: dict[str, Any], look: str = "image", picture: str = "post",
+                  fmt: str = "carousel") -> str:
     """A carousel version of a draft: a NEW idea on the same source with make_slides, written by the idea worker like any
     carousel (its slides and pictures are media jobs, its caption goes through the same hook and citation rules). The draft it
     comes from is not touched."""
@@ -478,7 +490,7 @@ def make_carousel(store: Any, link: dict[str, Any], post: dict[str, Any], look: 
         return "That post is no longer active, so I did not make a carousel from it."
     made = store.table(db.IDEAS).select("id,status,brief").contains("brief", {"from_post": post["id"]}).execute().data or []
     if any(i.get("status") in ("new", "working") for i in made):
-        return "🖼 A carousel for this post is already with the writer."
+        return "🖼 A carousel or card for this post is already with the writer."
     src: dict[str, Any] = {}
     if post.get("idea_id"):
         src = (store.table(db.IDEAS).select("source_title,source_url,source_name,source_summary,reference_urls")
@@ -491,13 +503,17 @@ def make_carousel(store: Any, link: dict[str, Any], post: dict[str, Any], look: 
            "stream": stream, "make_media": "image", "make_slides": True,
            "domain": post.get("domain") if stream == "regulab" else None,
            "angle": post.get("angle") if stream == "linkedin" else None,
-           "note": ("A carousel version of an existing draft. Keep every fact and the citation the draft carries and add none. "
+           "note": (f"A {'single-card' if fmt == 'card' else 'carousel'} version of an existing draft. "
+                    "Keep every fact and the citation the draft carries and add none. "
                     f"Draft hook: {post.get('hook') or ''} Draft caption: {caption[:600]}")[:2000],
            "status": "new", "created_by": link["user_id"],
-           "brief": {"via": "telegram", "catalogue": "post", "format": "carousel", "from_post": post["id"],
+           "brief": {"via": "telegram", "catalogue": "post", "format": fmt, "from_post": post["id"],
                      "look": look, "picture": picture,
                      "hook_required": True, "source_required": True, "requirements": REQUIREMENTS}}
     store.table(db.IDEAS).insert(row).execute()
+    if fmt == "card":
+        return ("🎨 Single card sent to the writer. It comes back as a new draft with one card; the draft you "
+                "are looking at is unchanged.")
     return ("🖼 Carousel sent to the writer. It comes back as a new draft with its slides and pictures; the draft you "
             "are looking at is unchanged.")
 

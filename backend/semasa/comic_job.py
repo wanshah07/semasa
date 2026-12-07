@@ -378,7 +378,7 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
                         model=used.get("model") or "comic-v1", error=None, meta=meta)
         new_art = (c.get("art") or {}).get("path")
         mg._drop_files(store, row_id, [x for x in before if x != path] + ([old_art] if old_art and old_art != new_art else []))
-        if row.get("post_id"):
+        if row.get("post_id") and not meta.get("carousel_page"):      # a carousel's comic page is the carousel job's to place
             db.attach_media_to_draft(store, row["post_id"], row_id)
         log.info("%s: comic drawn (%s episode %s, words %s, %d drawing(s))", row_id, series["id"], episode,
                  words["path"], words["draws"])

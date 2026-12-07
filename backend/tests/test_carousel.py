@@ -394,3 +394,73 @@ def test_linkedin_has_no_cover_and_keeps_every_slide(worker, monkeypatch):
     row = _job("linkedin", _set(4))
     assert media_generator.process_slides(FakeStore(media_generations=[row]), row, media_generator.MediaSettings.load()) is True
     assert seen == [["Tajuk utama", "Fakta nombor 1", "Fakta nombor 2", "Penutup yang jelas"]]
+
+
+def _page(color=(200, 30, 30)) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (1080, 1350), color).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def test_a_comic_page_goes_right_after_the_cover_and_the_pages_are_counted(worker, monkeypatch):
+    """Wan, 7 Dec 2026: a comic can open a carousel, after the cover like every other carousel."""
+    from fakestore import FakeStore
+    saved, uploads = worker
+    comic = _page()
+    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("ready", comic, ""))
+    row = _job("regulab", _set(4))
+    row["meta"]["comic_page_job"] = "c1"
+    assert media_generator.process_slides(FakeStore(media_generations=[row]), row, media_generator.MediaSettings.load()) is True
+    meta = saved["meta"]
+    assert meta["count"] == 6 and meta["comic_pages"] == 1 and meta["cover"] is True and meta["closing_logo"] is True
+    assert uploads[1] == comic, "cover, then the comic, then the content pages, then the logo card"
+    assert uploads[0] != comic and uploads[2] != comic and uploads[-1] != comic
+
+
+def test_a_comic_that_failed_leaves_the_ordinary_carousel_and_a_comic_still_drawing_makes_it_wait(worker, monkeypatch):
+    from fakestore import FakeStore
+    saved, uploads = worker
+    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("missing", None, "NoRoom: no room"))
+    row = _job("regulab", _set(4))
+    row["meta"]["comic_page_job"] = "c1"
+    assert media_generator.process_slides(FakeStore(media_generations=[row]), row, media_generator.MediaSettings.load()) is True
+    assert saved["meta"]["count"] == 5 and "comic_pages" not in saved["meta"]
+    assert saved["meta"]["comic_page_missing"] == "NoRoom: no room"
+    saved.clear()
+    uploads.clear()
+    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("wait", None, "still drawing"))
+    row = _job("regulab", _set(4))
+    row["meta"]["comic_page_job"] = "c1"
+    store = FakeStore(media_generations=[row])
+    assert media_generator.process_slides(store, row, media_generator.MediaSettings.load()) is True
+    assert uploads == [] and saved == {} and store.tables["media_generations"][0]["status"] == "pending"
+
+
+def test_the_comic_page_state_reads_the_comic_job():
+    from datetime import UTC, datetime
+
+    from fakestore import FakeStore
+
+    class Bucket:
+        def download(self, path):
+            return b"JPEG:" + path.encode()
+
+    class Storage:
+        def from_(self, name):
+            return Bucket()
+    now = datetime.now(UTC).isoformat()
+    row = {"id": "s1", "created_at": now, "meta": {"comic_page_job": "c1"}}
+
+    def state(comic):
+        st = FakeStore(media_generations=[comic] if comic else [])
+        st.storage = Storage()
+        return media_generator.comic_page_state(st, row)
+    assert media_generator.comic_page_state(FakeStore(), {"meta": {}}) == ("none", None, "")
+    assert state({"id": "c1", "status": "processing", "meta": {}})[0] == "wait"
+    assert state({"id": "c1", "status": "done", "meta": {"slide_paths": ["a/b.jpg"]}}) == ("ready", b"JPEG:a/b.jpg", "")
+    gone = state({"id": "c1", "status": "error", "error": "NoRoom: no room", "meta": {}})
+    assert gone[0] == "missing" and "NoRoom" in gone[2]
+    assert state(None)[0] == "missing"
+    old = {"id": "s1", "created_at": "2020-01-01T00:00:00+00:00", "meta": {"comic_page_job": "c1"}}
+    st = FakeStore(media_generations=[{"id": "c1", "status": "pending", "meta": {}}])
+    assert media_generator.comic_page_state(st, old)[0] == "missing", "waited past SLIDES_WAIT: drawn without it"

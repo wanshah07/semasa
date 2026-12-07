@@ -662,3 +662,29 @@ def test_a_reminder_or_a_history_post_is_not_filed_under_the_domain_the_writer_g
     store.tables["semasa_ideas"].append({**idea, "status": "working"})
     ideas.process_idea(store, Seq(_answer([])), idea, ideas.load_settings(store))
     assert store.tables["semasa_posts"][0]["domain"] == want
+
+
+def test_a_comic_carousel_slot_asks_for_a_carousel_with_a_comic_first_and_takes_a_guideline():
+    # Wan, 7 Dec 2026: "komik pun boleh jadi permulaan carousel ... start dengan cover page sama macam carousel lain"
+    brand = {"regulab": {**BRAND["regulab"], "slots": ["09:00"], "slot_formats": {"09:00": "comic_carousel"}}, "linkedin": BRAND["linkedin"]}
+    store = FakeStore(isu_semasa_trends=[], semasa_watch=[_news_row(1), _guide_row(1)], semasa_ideas=[], semasa_posts=[],
+                      semasa_log=[], semasa_settings=[])
+    autofill.run(store, {"brand": brand, "autofill": {"enabled": True, "days_ahead": 1, "per_run": 2, "streams": ["regulab"],
+                                                     "min_drafts": 0, "history": False, "evergreen": False, "news": False, "focus": []}}, NOW)
+    made = store.tables["semasa_ideas"][0]
+    assert made["source_url"].startswith("drgd://"), "a guideline first, as a comic slot does"
+    assert made["brief"]["format"] == "carousel" and made["brief"]["comic_first"] is True
+    assert made["brief"]["slot_format"] == "comic_carousel" and ideas.format_of(made) == "carousel"
+
+
+def test_a_comic_first_carousel_makes_its_comic_page_a_separate_job_the_carousel_waits_for(monkeypatch):
+    llm = Seq(_answer([COVER, FLOW, NUM, LAST]))
+    store, pid = _run(llm, monkeypatch, brief={"guideline": True, "guideline_name": "NPRA, DRGD", "comic_first": True})
+    jobs = store.tables["media_generations"]
+    comic = next(j for j in jobs if j["meta"].get("design") == "comic")
+    slides_job = next(j for j in jobs if j["meta"].get("design") != "comic")
+    assert comic["meta"]["carousel_page"] is True, "never attached to the post by itself"
+    assert slides_job["meta"]["comic_page_job"] == comic["id"], "the carousel waits for its comic"
+    assert "GUIDELINE COMIC" in " ".join(llm.seen[0][0].split()), "the caption carries the clause and the page"
+    plain, _ = _run(Seq(_answer([COVER, FLOW, NUM, LAST])), monkeypatch)
+    assert all("comic_page_job" not in j["meta"] and j["meta"].get("design") != "comic" for j in plain.tables["media_generations"])

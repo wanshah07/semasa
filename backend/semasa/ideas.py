@@ -1148,7 +1148,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         system += storyline.block(stream)        # last, so it outranks every hook sentence above it
     # a DRGD post has two fixed slides, a flow chart and a numbered one (Wan, 4 Dec 2026)
     gbrief = idea.get("brief") if isinstance(idea.get("brief"), dict) else {}
-    if fmt == "comic" and (gbrief.get("guideline") or gbrief.get("drgd")):
+    if (fmt == "comic" or (fmt == "carousel" and gbrief.get("comic_first"))) and (gbrief.get("guideline") or gbrief.get("drgd")):
         system += COMIC_GUIDELINE_RULES.replace("{name}", str(gbrief.get("guideline_name") or f"NPRA, {guidelines.DRGD_EDITION}"))
     structured = want_slides and bool(gbrief.get("guideline") or gbrief.get("drgd"))
     if structured:
@@ -1364,8 +1364,19 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         jobs = [] if has_jobs or kept else [comic_job(idea, post, post_id)]
     else:
         jobs = []         # no AI picture beside the slides or the poster (Wan, 21 Nov 2026): it was the "ugly single card"
+    comic_page = None
+    if want_slides and post.get("slides") and not has_jobs and not kept and brief0.get("comic_first"):
+        # COMIC FIRST (Wan, 7 Dec 2026): the carousel's first page after its cover is a comic, drawn from the post's own words.
+        # It is its own job, never attached to the post by itself (meta.carousel_page); the carousel job waits for it and puts
+        # the comic after the cover. A comic that cannot be drawn leaves the ordinary carousel standing.
+        cj = comic_job(idea, post, post_id)
+        cj["meta"]["carousel_page"] = True
+        got = store.table(db.MEDIA).insert(cj).execute().data or []
+        comic_page = (got[0] or {}).get("id") if got else None
     if want_slides and post.get("slides") and not has_jobs:
         jobs.append(slide_job(idea, post, post_id, bg=slide_ground(stream, bool(jobs or kept)), chosen=chosen))
+        if comic_page:
+            jobs[-1]["meta"]["comic_page_job"] = comic_page
     if poster and not has_jobs:
         jobs.append(poster_job(idea, post, post_id, poster, bg=slide_ground(stream, bool(jobs or kept)), chosen=chosen,
                                design="card" if fmt == "card" else "poster"))

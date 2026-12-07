@@ -16,6 +16,7 @@ Wan typed is checked the same way, except for the figures: his own words are his
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from typing import Any
@@ -27,6 +28,8 @@ from .log import get_logger
 log = get_logger("semasa.comic_writer")
 
 LANG = {"regulab": "bm", "linkedin": "en"}
+SHORT_LIMIT = 80          # a bubble shortened because it was over the limit is brought to this
+FIT_LIMITS = (70, 55)     # bubbles shortened, in turn, to fit the space a drawing left above the people
 _FIGURE = re.compile(r"\d+(?:[.,/]\d+)*")
 _SOURCE_LABEL = re.compile(r"^\s*(sumber|source|rujukan)\s*:", re.I)
 
@@ -188,6 +191,58 @@ def _tidy(out: dict[str, Any]) -> dict[str, Any]:
             "citation": _flat(out.get("citation"))[:comic.MAX_SOURCE]}
 
 
+SHORTEN = (
+    "You shorten the speech bubbles of a four-panel comic so the words fit above the people in the picture. "
+    'Rewrite ONLY the "text" of each bubble. Keep every panel, every bubble, its order and its speaker exactly. '
+    "Each bubble has at most {limit} characters, spaces included. Keep the meaning of each bubble, and copy every figure, "
+    "clause number, date and name EXACTLY as it is written: shorten the other words around them. Add nothing that is not "
+    "already there. Same language and register as the input (Malaysian Malay stays Malaysian Malay, never Bahasa "
+    'Indonesia). Answer only with JSON: {{"panels": [{{"lines": [{{"who": "A", "text": "..."}}]}}]}}')
+
+
+def shorten(llm: LLM | None, written: dict[str, Any], series: dict[str, Any], stream: str, limit: int, *,
+            source: str = "", brand: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """The same script with every bubble at most `limit` characters, or None when the writer cannot do it inside the rules
+    (Wan, 7 Dec 2026: "make sure ... tak jadi gagal"). The panels, bubbles and speakers stay as they were; a figure that was not
+    in the script before is refused (a shorter bubble may lose words, never gain a fact); the result must still pass every
+    comic and post rule. Used when the words are too long for the writer's limit or too tall for the picture drawn."""
+    if not llm or not getattr(llm, "configured", False) or not isinstance(written, dict):
+        return None
+    old = [[(str(ln.get("who") or ""), str(ln.get("text") or "")) for ln in (p.get("lines") or []) if isinstance(ln, dict)]
+           for p in (written.get("panels") or []) if isinstance(p, dict)]
+    ask = {"panels": [{"lines": [{"who": w, "text": t} for w, t in panel]} for panel in old]}
+    try:
+        out = llm.chat_json(SHORTEN.format(limit=limit), json.dumps(ask, ensure_ascii=False), max_tokens=1600)
+    except Exception as exc:  # noqa: BLE001 - None: the caller keeps its own way out
+        log.info("comic bubbles not shortened: %s", str(exc)[:120])
+        return None
+    panels = out.get("panels") if isinstance(out, dict) else None
+    if not isinstance(panels, list) or len(panels) != len(old):
+        return None
+    known = " ".join(t for panel in old for _, t in panel) + f" {written.get('title') or ''} {written.get('citation') or ''}"
+    new_panels = []
+    for was, got in zip(old, panels, strict=True):
+        lines = got.get("lines") if isinstance(got, dict) else None
+        if not isinstance(lines, list) or len(lines) != len(was):
+            return None
+        texts = []
+        for (who, _), ln in zip(was, lines, strict=True):
+            text = _words_only(ln.get("text") if isinstance(ln, dict) else "")
+            if not text or len(text) > limit:
+                return None
+            texts.append({"who": who, "text": text})
+        new_panels.append(texts)
+    candidate = {**written, "panels": [{**p, "lines": lines} for p, lines in
+                                       zip(written["panels"], new_panels, strict=True)]}
+    try:
+        script = assemble(candidate, series, stream, source or str(written.get("citation") or ""))
+    except comic.ComicError:
+        return None
+    if refusal(flags(script, stream, brand)) or unsourced_figures(script, known):
+        return None
+    return candidate
+
+
 def write(llm: LLM | None, brief: str, stream: str, series: dict[str, Any], *, source: str = "",
           note: str = "", brand: dict[str, Any] | None = None, extra_rules: str = "",
           check: Callable[[dict[str, Any]], str] | None = None) -> dict[str, Any]:
@@ -209,7 +264,7 @@ def write(llm: LLM | None, brief: str, stream: str, series: dict[str, Any], *, s
     if note.strip():
         user += f"\n\nChanges Wan asked for on the last version: {note.strip()[:600]}"
     why = ""
-    for _ in range(2):
+    for _ in range(3):
         ask = user + (f"\n\nYour last script was refused: {why}. Write it again and fix exactly that." if why else "")
         out = llm.chat_json(system, ask, max_tokens=2200)
         if not isinstance(out, dict):
@@ -219,6 +274,11 @@ def write(llm: LLM | None, brief: str, stream: str, series: dict[str, Any], *, s
             script = assemble(written, series, stream, source or written["citation"])
         except comic.ComicError as exc:
             why = str(exc)
+            if "characters" in why:     # a bubble too long: the same script with shorter bubbles, rather than another try
+                short = shorten(llm, written, series, stream, SHORT_LIMIT, source=source or written["citation"], brand=brand)
+                if short is not None and not (check and check(assemble(short, series, stream,
+                                                                        source or written["citation"]))):
+                    return short
             continue
         why = refusal(flags(script, stream, brand))
         if not why and check:
@@ -231,4 +291,4 @@ def write(llm: LLM | None, brief: str, stream: str, series: dict[str, Any], *, s
         if not why:
             return written
         log.info("comic script refused (%s); asked again", why[:160])
-    raise comic.ComicError(f"the script was refused twice: {why}. Change the idea, or write the script yourself.")
+    raise comic.ComicError(f"the script was refused three times: {why}. Change the idea, or write the script yourself.")

@@ -228,6 +228,10 @@ def test_an_english_source_line_is_put_into_malay_and_never_with_a_changed_figur
     assert comic_writer.malay_source(Writer(good), src) == good["source"]
     assert comic_writer.malay_source(Writer({"source": good["source"].replace("1994", "1995")}), src) == src, "a figure changed"
     assert comic_writer.malay_source(Writer({"source": ""}), src) == src
+    assert comic_writer.malay_source(Writer({"source": src}), src) == src, "the English left in is not an improvement"
+    llm = Writer(good)
+    comic_writer.malay_source(llm, src)
+    assert "Translate every English word" in llm.seen[0][0] and "Pertubuhan Perdagangan Dunia" in llm.seen[0][0]
     llm = Writer(good)
     assert comic_writer.malay_source(llm, "MPPHM (Domestik) 2020, Klausa 40(2)") == "MPPHM (Domestik) 2020, Klausa 40(2)"
     assert llm.seen == [], "a line with no English word is not sent to the writer"

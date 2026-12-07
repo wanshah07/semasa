@@ -260,15 +260,22 @@ def malay_source(llm: LLM | None, source: str) -> str:
         return source                   # no English word in it (a Malay line, or names and numbers only): left as it is
     try:
         out = llm.chat_json(
-            "Rewrite a source line printed under a Malaysian comic in natural Malaysian Malay (never Bahasa Indonesia). Keep the "
-            "official names of documents, laws, guidelines and organisations as they are written, and keep every number, clause, "
-            "page, date and abbreviation exactly; translate only the other words. Add nothing and drop nothing. Answer only with "
-            'JSON: {"source": "..."}', source, max_tokens=400)
+            "Rewrite a source line printed under a Malaysian comic entirely in natural Malaysian Malay (never Bahasa Indonesia). "
+            "Translate every English word, including the title of a foreign agreement, report or law, into Malay (for example "
+            "'Marrakesh Agreement Establishing the World Trade Organization' becomes 'Perjanjian Marrakesh Menubuhkan "
+            "Pertubuhan Perdagangan Dunia'); an organisation may keep its well-known abbreviation in brackets, for example "
+            "'Pertubuhan Perdagangan Dunia (WTO)'. Keep exactly: every number, clause, page and date, abbreviations, and names "
+            "of people and places. A Malaysian title already in Malay stays as it is. Add nothing and drop nothing. "
+            'Answer only with JSON: {"source": "..."}', source, max_tokens=500)
     except Exception as exc:  # noqa: BLE001 - the original line is used
         log.info("comic source not put into Malay: %s", str(exc)[:120])
         return source
     new = " ".join(str(out.get("source") if isinstance(out, dict) else "").split())
     if not new or len(new) > comic.MAX_SOURCE or sorted(_FIGURE.findall(new)) != sorted(_FIGURE.findall(source)):
+        log.info("comic source kept as written: the Malay version changed a figure, was empty or was too long")
+        return source
+    if new == source or len(_ENGLISH_HINT.findall(new)) >= len(_ENGLISH_HINT.findall(source)):
+        log.info("comic source kept as written: the writer left the English in")
         return source
     return new
 

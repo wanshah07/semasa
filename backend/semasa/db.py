@@ -253,9 +253,14 @@ def claim_pending(db: Client, limit: int, only_id: str | None = None) -> list[di
     rows: list[dict[str, Any]] = []
     if only_id:
         rows = db.table(MEDIA).select("*").eq("status", "pending").eq("id", only_id).limit(1).execute().data or []
+    from . import stream_pause
+    hold = stream_pause.linkedin_paused(db)         # LinkedIn on hold: its drafts' pictures are not drawn (no credit spent)
+    if hold:
+        rows = [r for r in rows if not stream_pause.held(r)]
     if len(rows) < limit:
-        more = db.table(MEDIA).select("*").eq("status", "pending").order("created_at").limit(limit + 1).execute().data or []
-        rows += [r for r in more if r["id"] != only_id][: limit - len(rows)]
+        more = db.table(MEDIA).select("*").eq("status", "pending").order("created_at") \
+            .limit((limit + 1) * (5 if hold else 1)).execute().data or []
+        rows += [r for r in more if r["id"] != only_id and not (hold and stream_pause.held(r))][: limit - len(rows)]
     claimed: list[dict[str, Any]] = []
     for row in rows:
         res = (

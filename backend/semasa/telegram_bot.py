@@ -1320,7 +1320,10 @@ def push_new_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datetime | 
     stale = {r["post_id"] for r in rows if r.get("message_id") is None and str(r.get("sent_at") or "") < stale_before}
     known = {r["post_id"] for r in rows} - stale
     since = max(str(link.get("linked_at") or ""), (now - ANNOUNCE_WINDOW).isoformat())
-    todo = [p for p in drafts(store, 200, now) if p["id"] not in known and str(p.get("created_at") or "") >= since]
+    from . import stream_pause
+    hold_li = stream_pause.linkedin_paused(store)     # LinkedIn on hold: none of its drafts is announced
+    todo = [p for p in drafts(store, 200, now) if p["id"] not in known and str(p.get("created_at") or "") >= since
+            and not (hold_li and stream_pause.held(p))]
     n = 0
     from . import art_guard
     from .publisher import media_for
@@ -1345,7 +1348,8 @@ def push_new_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datetime | 
                 store.table(SENT).delete().eq("post_id", p["id"]).is_("message_id", "null").execute()
             except Exception:  # noqa: BLE001
                 pass
-    pool = list({p["id"]: p for p in [*todo, *art_guard.bare_posts(store)]}.values())
+    pool = [p for p in {p["id"]: p for p in [*todo, *art_guard.bare_posts(store)]}.values()
+            if not (hold_li and stream_pause.held(p))]
     stuck = art_guard.hold(store, pool, now)
     art_guard.alert_missing(store, bot, chat, stuck, now)
     art_guard.resend_with_artwork(store, bot, link, now)
@@ -1393,9 +1397,12 @@ def remind_pending_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datet
     chat = int(link["chat_id"])
     sent = {r["post_id"]: r for r in store.table(SENT).select("post_id,message_id,sent_at").execute().data or []}
     due_before = (now - timedelta(hours=every)).isoformat()
-    from . import art_guard
+    from . import art_guard, stream_pause
+    hold_li = stream_pause.linkedin_paused(store)     # LinkedIn on hold: none of its drafts is reminded about
     n = 0
     for p in drafts(store, 200, now):
+        if hold_li and stream_pause.held(p):
+            continue
         if n >= limit:
             break
         last = sent.get(p["id"]) or {}

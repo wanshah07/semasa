@@ -1369,14 +1369,25 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         # COMIC FIRST (Wan, 7 Dec 2026): the carousel's first page after its cover is a comic, drawn from the post's own words.
         # It is its own job, never attached to the post by itself (meta.carousel_page); the carousel job waits for it and puts
         # the comic after the cover. A comic that cannot be drawn leaves the ordinary carousel standing.
-        cj = comic_job(idea, post, post_id)
-        cj["meta"]["carousel_page"] = True
-        got = store.table(db.MEDIA).insert(cj).execute().data or []
-        comic_page = (got[0] or {}).get("id") if got else None
+        # A STORY CAN RUN OVER SEVERAL PAGES (brief.comic_pages, Wan, 8 Dec 2026): one job per page, page 1 writes the whole
+        # story and the later pages take theirs (comic_job.story_page); the carousel waits for every page, in order.
+        n_pages = max(1, min(int(brief0.get("comic_pages") or 1), 4))
+        comic_page = []
+        for n in range(1, n_pages + 1):
+            cj = comic_job(idea, post, post_id)
+            cj["meta"]["carousel_page"] = True
+            if n_pages > 1:
+                cj["meta"]["comic"].update(pages=n_pages, page=n, **({"story_job": comic_page[0]} if n > 1 else {}))
+            got = store.table(db.MEDIA).insert(cj).execute().data or []
+            if not got or not (got[0] or {}).get("id"):
+                break
+            comic_page.append(got[0]["id"])
     if want_slides and post.get("slides") and not has_jobs:
         jobs.append(slide_job(idea, post, post_id, bg=slide_ground(stream, bool(jobs or kept)), chosen=chosen))
         if comic_page:
-            jobs[-1]["meta"]["comic_page_job"] = comic_page
+            jobs[-1]["meta"]["comic_page_job"] = comic_page[0]
+            if len(comic_page) > 1:
+                jobs[-1]["meta"]["comic_page_jobs"] = comic_page
     if poster and not has_jobs:
         jobs.append(poster_job(idea, post, post_id, poster, bg=slide_ground(stream, bool(jobs or kept)), chosen=chosen,
                                design="card" if fmt == "card" else "poster"))
@@ -1724,6 +1735,9 @@ def comic_job(idea: dict[str, Any], post: dict[str, Any], post_id: str) -> dict[
                                     "This comic explains an official guideline: in the answering bubbles name the clause and "
                                     "page exactly as the words above give them, tell any steps in order, copy every figure."
                                     if guide else "") if x)
+    if brief.get("case_study"):
+        from . import comic_writer
+        told = f"{told}\n\n{comic_writer.CASE_STUDY}"       # a guideline told as a made-up example (8 Dec 2026)
     return {"idea_id": idea["id"], "post_id": post_id, "type": "image", "mode": "slides", "status": "pending",
             "prompt": "", "created_by": idea.get("created_by"),
             "meta": {"flow": "A", "design": "comic", "format": "portrait", "stream": stream, "brief": told[:4000],

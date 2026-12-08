@@ -267,6 +267,73 @@ def drop_repeated_gloss(text: str) -> str:
     return re.sub(r"\s{2,}", " ", " ".join(x for x in out if x)).replace(" ,", ",").replace(" .", ".").strip()
 
 
+PAGES_RULE = """
+A STORY OVER {n} PAGES (Wan, 8 Dec 2026: a bubble that does not fit goes to another page). This overrides "exactly 4 panels":
+the comic has {n} PAGES of exactly 4 panels each, ONE continuous story. Page 1 sets the situation up (the question or the
+mistake), the middle page(s) work it out, and the last page lands on the answer the BRIEF gives. Every page follows every
+rule above for its four panels. Do not repeat a bubble between pages and do not squeeze a page: a bubble that will not fit
+goes to the next page. Answer in this JSON shape:
+{{"title": "...", "setting": "...", "citation": "...", "pages": [{{"panels": [four panels as above]}}, ...]}}
+with exactly {n} pages."""
+
+CASE_STUDY = (
+    "A CASE STUDY, so a reader UNDERSTANDS the guideline (Wan, 8 Dec 2026: from a guideline, tell a story or a case study that "
+    "helps people understand it). Tell it as one small made-up example of a shop, a product or a label: a person meets the "
+    "situation the guideline covers, makes the common mistake or asks the right question, and the answering character shows "
+    "what the guideline says, clause by clause. The example is an illustration, not a real company or a real event: a "
+    "character says so once (\"contoh\" or \"andaian\") and no real brand, person, product, place or date is named. Every "
+    "rule, figure, clause and page comes from the SOURCE and is copied exactly; the story adds no rule, no penalty and no "
+    "figure of its own.")
+
+
+def write_story(llm: LLM | None, brief: str, stream: str, series: dict[str, Any], pages: int, *, source: str = "",
+                brand: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """A story over `pages` pages: one script of four panels for each, written in ONE call so the pages continue each other.
+    Each script carries the story's title, setting and citation, and is checked like a single comic (shape, rules, figures
+    the brief does not give). Raises comic.ComicError with the reason after two refused answers."""
+    brief = str(brief or "").strip()
+    if not brief:
+        raise comic.ComicError("there is no idea to write the comic from: give an idea, or write the script yourself")
+    if not llm or not llm.configured:
+        raise comic.ComicError("the writer is off, so the story cannot be written: "
+                               + (llm.why_off() if llm else "no writer") + ". Write the script yourself instead.")
+    pages = max(2, min(int(pages), 4))
+    system = system_prompt(stream, series) + "\n" + PAGES_RULE.format(n=pages)
+    user = f"BRIEF (Wan's idea or prompt):\n{brief[:4000]}"
+    if source.strip():
+        user += f"\n\nSOURCE Wan named (printed under every page; a bubble may name it): {source.strip()[:comic.MAX_SOURCE]}"
+    why = ""
+    for _ in range(2):
+        ask = user + (f"\n\nYour last story was refused: {why}. Write it again and fix exactly that." if why else "")
+        out = llm.chat_json(system, ask, max_tokens=4200)
+        got = out.get("pages") if isinstance(out, dict) else None
+        if not isinstance(got, list) or len(got) != pages:
+            why = f"it must have exactly {pages} pages in a list called pages"
+            continue
+        written, why = [], ""
+        for n, page in enumerate(got, 1):
+            part = _tidy({"title": out.get("title"), "setting": out.get("setting"), "citation": out.get("citation"),
+                          "panels": (page or {}).get("panels") if isinstance(page, dict) else None})
+            try:
+                script = assemble(part, series, stream, source or part["citation"])
+            except comic.ComicError as exc:
+                why = f"page {n}: {exc}"
+                break
+            why = refusal(flags(script, stream, brand))
+            if why:
+                why = f"page {n}: {why}"
+                break
+            written.append(part)
+        if not why:
+            extra = unsourced_figures({"title": "", "panels": [p for w in written for p in w["panels"]]}, f"{brief}\n{source}")
+            if extra:
+                why = f"it gives a figure the brief does not ({', '.join(extra[:4])})"
+        if not why:
+            return written
+        log.info("comic story refused (%s); asked again", why[:160])
+    raise comic.ComicError(f"the story was refused twice: {why}. Change the idea, or write the script yourself.")
+
+
 def malay_source(llm: LLM | None, source: str) -> str:
     """The poster's source line in Malaysian Malay (the comic's footer printed "Marrakesh Agreement Establishing the World Trade
     Organization (Final Act of the Uruguay Round ...)": the document's official name stays, the words around it are Malay).

@@ -777,3 +777,61 @@ def test_a_bracket_that_only_repeats_the_words_before_it_is_dropped_and_one_that
     src = "WHO emergency use validation (emergency use validation) of 31 December 2020"
     good = {"source": "WHO pengesahan penggunaan kecemasan (pengesahan penggunaan kecemasan) pada 31 Disember 2020"}
     assert comic_writer.malay_source(Writer(good), src) == "WHO pengesahan penggunaan kecemasan pada 31 Disember 2020"
+
+
+# ---- a story over several pages (Wan, 8 Dec 2026) ----------------------------------------------------------------------------
+def _story(pages: int = 2, **over) -> dict:
+    """The writer's answer for a story: a title and `pages` pages of the sample's four panels, each opening differently."""
+    out = {"title": "Kak Lin dan label produk", "setting": "", "citation": SOURCE, "pages": []}
+    for n in range(pages):
+        panels = copy.deepcopy(PANELS)
+        panels[0]["lines"][0]["text"] = f"Halaman {('satu', 'dua', 'tiga')[n]}: label ni cukup ke, Encik Adam?"
+        out["pages"].append({"panels": panels})
+    out.update(over)
+    return out
+
+
+def test_a_story_is_written_in_one_call_as_one_script_a_page_and_refused_for_a_wrong_page_count_or_a_new_figure() -> None:
+    llm = Writer(_story(2))
+    pages = comic_writer.write_story(llm, BRIEF, "regulab", SERIES, 2, source=SOURCE)
+    assert len(llm.seen) == 1 and len(pages) == 2 and all(len(p["panels"]) == 4 for p in pages)
+    first_words = [p["panels"][0]["lines"][0]["text"] for p in pages]
+    assert first_words[0].startswith("Halaman satu") and first_words[1].startswith("Halaman dua")
+    assert "A STORY OVER 2 PAGES" in llm.seen[0][0] and "exactly 2 pages" in llm.seen[0][0]
+    again = Writer(_story(3), _story(2))
+    assert len(comic_writer.write_story(again, BRIEF, "regulab", SERIES, 2, source=SOURCE)) == 2 and len(again.seen) == 2
+    assert "exactly 2 pages" in again.seen[1][1], "the refusal says what was wrong"
+    invented = _story(2)
+    invented["pages"][1]["panels"][1]["lines"][0]["text"] = "Denda sehingga 50000 ringgit kalau salah."
+    with pytest.raises(comic.ComicError, match="refused twice"):
+        comic_writer.write_story(Writer(invented), BRIEF, "regulab", SERIES, 2, source=SOURCE)
+
+
+def test_page_one_writes_the_whole_story_and_page_two_waits_for_it_then_takes_its_own_page(uploads) -> None:
+    story = _story(2)
+    one = job("c1", comic_meta={"script": None, "pages": 2, "page": 1}, created_at="2099-01-01T00:00:00+00:00")
+    one["meta"]["brief"] = BRIEF
+    two = job("c2", comic_meta={"script": None, "pages": 2, "page": 2, "story_job": "c1"})
+    two["meta"]["brief"] = BRIEF
+    st = store_with(one, two)
+    ok, waiting, _ = run(st, "c2", llm=Writer(story))
+    assert ok is True and waiting["status"] == "pending" and waiting["attempts"] == 0, "page 2 waits for page 1's story"
+    ok, first, draw = run(st, "c1", llm=Writer(story), read=lambda _j: None)
+    assert first["meta"]["comic"]["story"][1]["panels"][0]["lines"][0]["text"].startswith("Halaman dua")
+    assert first["meta"]["comic"]["episode_line"] == "Siri Kak Lin Tanya · Bahagian 1/2"
+    assert first["meta"]["comic"]["episode"] == 0, "a story's pages take no episode number"
+    st.tables["media_generations"][1]["status"] = "processing"
+    ok, second, _ = run(st, "c2", llm=Writer(story), read=lambda _j: None)
+    assert second["status"] == "done", second.get("error")
+    assert second["meta"]["comic"]["script"]["panels"][0]["lines"][0]["text"].startswith("Halaman dua")
+    assert second["meta"]["comic"]["episode_line"].endswith("Bahagian 2/2")
+
+
+def test_a_later_page_fails_with_the_reason_when_page_one_failed() -> None:
+    one = job("c1", status="error", comic_meta={"script": None, "pages": 2, "page": 1})
+    one["error"] = "ComicError: the story was refused twice"
+    two = job("c2", comic_meta={"script": None, "pages": 2, "page": 2, "story_job": "c1"})
+    two["meta"]["brief"] = BRIEF
+    st = store_with(one, two)
+    ok, done, _ = run(st, "c2", llm=Writer(_story(2)))
+    assert ok is False and done["status"] in ("error", "pending") and "page 1 failed" in str(done.get("error") or "")

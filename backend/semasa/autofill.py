@@ -521,13 +521,17 @@ def doc_of(url: Any) -> str:
     return u.split("://", 1)[1].split("#", 1)[0] if guidelines.by_scheme(u) else ""
 
 
+REJECT_BLOCK = 2          # rejected pages after which a whole document is blocked (Wan, 8 Dec 2026: "2 kali ditolak")
+
+
 def rejected_docs(store: Any) -> set[str]:
-    """The documents Wan does not want written from any more (Wan, 8 Dec 2026: "block whole source for rejected posts"). A
-    document whose pages he has rejected at least as often as he has approved is blocked WHOLE: every other page of it is
-    skipped, however it is headlined (the valproate guide, DRGD Appendix 22, was rejected on four different pages under four
-    headlines). A document he mostly approves is not blocked by a rejection or two (the KKM labelling guideline stands at ten
-    rejected against forty-four approved or posted). `autofill.block_docs` adds documents, `autofill.unblock_docs` lifts them.
-    Never raises: a failed read is no memory, and the per-story check still holds."""
+    """The documents Wan does not want written from any more (Wan, 8 Dec 2026: "block whole source for rejected posts", then
+    "2 kali ditolak"). A document with REJECT_BLOCK of its pages rejected is blocked WHOLE: every other page of it is skipped,
+    however it is headlined (the valproate guide, DRGD Appendix 22, was rejected on four different pages under four headlines),
+    and however many pages of it he approved: a blocked document with approved pages is the cost of the rule, said when it was
+    set (the KKM labelling guideline has ten rejected against forty-four approved or posted). `autofill.block_docs` adds
+    documents and `autofill.unblock_docs` lifts them. Never raises: a failed read is no memory, and the per-story check
+    still holds."""
     try:
         rows = (store.table(db.POSTS).select("idea_id,status").in_("status", ["rejected", "approved", "scheduled", "posted"])
                 .limit(5000).execute().data or [])
@@ -543,7 +547,7 @@ def rejected_docs(store: Any) -> set[str]:
             if doc:
                 tally = bad if r.get("status") == "rejected" else good
                 tally[doc] = tally.get(doc, 0) + 1
-        out = {d for d, n in bad.items() if n >= good.get(d, 0)}
+        out = {d for d, n in bad.items() if n >= REJECT_BLOCK}
         cfg = (store.table(db.SETTINGS).select("value").eq("key", "autofill").execute().data or [{}])[0].get("value") or {}
         out |= {str(d) for d in (cfg.get("block_docs") or [])}
         return out - {str(d) for d in (cfg.get("unblock_docs") or [])}

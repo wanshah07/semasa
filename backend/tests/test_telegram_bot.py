@@ -3,7 +3,7 @@ version Wan was shown, a link becomes an idea on his tap, questions are answered
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -515,3 +515,49 @@ def test_draf_lists_every_draft_and_a_past_one_says_approve_moves_it():
     undated = next(m for m in bot.sent() if "tiada tarikh" in m["text"])
     assert "Lulus akan memindahkannya" in undated["text"]
     assert [p["id"] for p in tb.drafts(st, 50, NOW)] == ["old", "p1", "nodate"]
+
+
+def _waiting(posts):
+    sents = [{"post_id": p["id"], "version": "2026-11-07T10:00:00.123456+00:00", "chat_id": CHAT, "message_id": 5,
+              "sent_at": "2026-11-07T00:00:00+00:00"} for p in posts]          # 12 hours before NOW
+    return sents
+
+
+def test_reminders_go_in_one_batch_every_four_hours_not_one_per_draft():
+    """Wan, 8 Dec 2026: "kenapa dekat telegram banyak post sama perlu approval": 89 reminders in a day."""
+    posts = [post(f"p{i}", date="2026-11-20") for i in range(8)]
+    st = store(**{db.POSTS: posts, tb.SENT: _waiting(posts)})
+    bot = Bot()
+    t0 = NOW - timedelta(hours=6)                                 # 14:00 Malaysia: +4 hours is still before the quiet hours
+    assert tb.remind_pending_drafts(st, bot, LINK, t0) == tb.REMIND_PER_RUN == 3
+    assert tb.remind_pending_drafts(st, bot, LINK, t0 + timedelta(minutes=15)) == 0, "the media run 15 minutes later: nothing"
+    assert tb.remind_pending_drafts(st, bot, LINK, t0 + timedelta(hours=3)) == 0, "not before four hours"
+    assert tb.remind_pending_drafts(st, bot, LINK, t0 + timedelta(hours=4, minutes=1)) == 3, "the next batch: other drafts"
+    asked = [r["post_id"] for r in st.tables[tb.SENT] if str(r["sent_at"]) > "2026-11-07T05"]
+    assert len(set(asked)) == 6, "every draft gets its turn before any is asked about twice"
+
+
+def test_a_slot_within_two_days_goes_first_and_two_drafts_of_one_source_never_share_a_batch():
+    near = post("near", date="2026-11-08", idea_id="i1")
+    twin = post("twin", date="2026-11-08", idea_id="i2")
+    far = post("far", date="2026-11-30", idea_id="i3")
+    other = post("other", date="2026-11-30", idea_id="i4")
+    ideas = [{"id": "i1", "source_title": "Pelabelan makanan KKM 2023: Prosedur semakan"},
+             {"id": "i2", "source_title": "Pelabelan makanan KKM 2023: Prosedur  semakan"},
+             {"id": "i3", "source_title": "WTO"}, {"id": "i4", "source_title": "Halal"}]
+    posts = [far, twin, other, near]
+    sents = _waiting(posts)
+    sents[0]["sent_at"] = "2026-11-06T00:00:00+00:00"            # far was asked about longest ago, but near is urgent
+    st = store(**{db.POSTS: posts, tb.SENT: sents, db.IDEAS: ideas})
+    tb.remind_pending_drafts(st, Bot(), LINK, NOW)
+    done = [e["ref_id"] for e in st.tables[db.LOG] if e["event"] == "post.reminded"]
+    assert done[0] in ("near", "twin") and not ("near" in done and "twin" in done), done
+
+
+def test_a_rejected_post_is_never_reminded_or_sent_again():
+    gone, kept = post("gone", date="2026-11-08"), post("kept", date="2026-11-09")
+    st = store(**{db.POSTS: [gone, kept], tb.SENT: _waiting([gone, kept])})
+    st.tables[db.POSTS][0]["status"] = "rejected"
+    bot = Bot()
+    assert tb.remind_pending_drafts(st, bot, LINK, NOW) == 1
+    assert [e["ref_id"] for e in st.tables[db.LOG] if e["event"] == "post.reminded"] == ["kept"]

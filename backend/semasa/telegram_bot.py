@@ -1357,7 +1357,8 @@ def push_new_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datetime | 
 
 
 REMIND_HOURS = 4                       # hours before a ready draft still waiting is sent again (0 = off; Wan, 7 Dec 2026: 4)
-REMIND_PER_RUN = 5                     # reminders a run: never a flood, soonest slot first, the rest follow on later runs
+REMIND_PER_RUN = 3                     # reminders in one batch (7 Dec 2026: 89 in a day at 5 a run was a flood)
+URGENT_DAYS = 2                        # a draft whose slot is this close is asked about before the rest
 QUIET_FROM, QUIET_TO = 23, 7           # no reminders from 23:00 to 07:00 Malaysia time
 REMIND_INTRO = "⏰ Peringatan: draf ini siap dan masih menunggu kelulusan anda"
 
@@ -1395,16 +1396,32 @@ def remind_pending_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datet
     if every <= 0 or not draft_alerts_on(store) or hour >= QUIET_FROM or hour < QUIET_TO:
         return 0
     chat = int(link["chat_id"])
+    # ONE BATCH EVERY `remind_hours`, not one per draft (Wan, 8 Dec 2026: "kenapa dekat telegram banyak post sama perlu
+    # approval"): with 51 drafts waiting, a per-draft window sent up to 25 reminders in an hour, because the media run that
+    # calls this every 15 minutes also took a turn. The batch has its own clock, kept in telegram_chat.remind_batch_at.
+    if not _batch_due(store, "remind_batch_at", now, every):
+        return 0
     sent = {r["post_id"]: r for r in store.table(SENT).select("post_id,message_id,sent_at").execute().data or []}
     due_before = (now - timedelta(hours=every)).isoformat()
     from . import art_guard, stream_pause
     hold_li = stream_pause.linkedin_paused(store)     # LinkedIn on hold: none of its drafts is reminded about
+    # the draft asked about longest ago goes first (so every draft gets its turn), a slot within URGENT_DAYS before any other
+    today = (now + timedelta(hours=8)).date()
+    soon = (today + timedelta(days=URGENT_DAYS)).isoformat()
+    order = sorted(drafts(store, 200, now), key=lambda p: (str(p.get("date") or "9999") > soon,
+                                                           str((sent.get(p["id"]) or {}).get("sent_at") or "")))
+    stories: set[str] = set()
     n = 0
-    for p in drafts(store, 200, now):
+    for p in order:
         if hold_li and stream_pause.held(p):
             continue
         if n >= limit:
             break
+        if (store.table(db.POSTS).select("status").eq("id", p["id"]).limit(1).execute().data or [{}])[0].get("status") != "draft":
+            continue                      # rejected, approved or posted since the list was read: never sent again
+        story = story_of(store, p)
+        if story and story in stories:
+            continue                      # a second draft of the same source in one batch: the other one waits its turn
         last = sent.get(p["id"]) or {}
         if last and (last.get("message_id") is None or str(last.get("sent_at") or "") > due_before):
             continue                      # claimed a moment ago, or reminded inside the window
@@ -1417,6 +1434,8 @@ def remind_pending_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datet
         try:
             send_draft(store, bot, chat, p, now, intro=REMIND_INTRO)
             n += 1
+            if story:
+                stories.add(story)
             db.log_event(store, "info", "post", "post.reminded", f"Telegram: peringatan kelulusan: "
                          f"{str(p.get('hook') or p['id'])[:80]}", ref_table=db.POSTS, ref_id=p["id"],
                          detail={"stream": p.get("stream") or "regulab", "date": p.get("date"), "slot": p.get("slot")})
@@ -1426,7 +1445,30 @@ def remind_pending_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datet
                 store.table(SENT).update({"sent_at": last["sent_at"]}).eq("post_id", p["id"]).execute()
             else:
                 store.table(SENT).delete().eq("post_id", p["id"]).is_("message_id", "null").execute()
+    if n:
+        tt.save_chat_state(store, {"remind_batch_at": now.isoformat()})
     return n
+
+
+def _batch_due(store: Any, key: str, now: datetime, hours: float) -> bool:
+    """True when the last batch of this kind (the time kept in telegram_chat.<key>) is at least `hours` ago, or never was."""
+    try:
+        last = tt.chat_state(store).get(key)
+        return not last or datetime.fromisoformat(str(last)) <= now - timedelta(hours=hours)
+    except (TypeError, ValueError):
+        return True
+
+
+def story_of(store: Any, post: dict[str, Any]) -> str:
+    """The source a draft was written from (its idea's source title): two drafts of one guideline section or one story are the
+    same post to Wan, so a batch carries only one of them."""
+    if not post.get("idea_id"):
+        return ""
+    try:
+        rows = store.table(db.IDEAS).select("source_title").eq("id", post["idea_id"]).limit(1).execute().data or []
+    except Exception:  # noqa: BLE001 - no story: the draft is not held back
+        return ""
+    return " ".join(str((rows[0] if rows else {}).get("source_title") or "").lower().split())[:120]
 
 
 def announce(store: Any, bot: Bot | None = None, now: datetime | None = None) -> dict[str, Any]:

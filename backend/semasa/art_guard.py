@@ -146,6 +146,7 @@ def alert_missing(store: Any, bot: Any, chat: int, stuck: list[dict[str, Any]], 
 
 
 RESEND_PER_RUN = 3
+RESEND_EVERY_HOURS = 2     # one batch of re-sends every two hours, never one per media run
 QUIET_FROM, QUIET_TO = 23, 7       # the same quiet hours as the reminders, Malaysia time
 
 
@@ -157,6 +158,8 @@ def resend_with_artwork(store: Any, bot: Any, link: dict[str, Any], now: datetim
     now = now or datetime.now(UTC)
     hour = (now + timedelta(hours=8)).hour
     if not tb.draft_alerts_on(store) or hour >= QUIET_FROM or hour < QUIET_TO:
+        return 0
+    if not tb._batch_due(store, "resend_batch_at", now, RESEND_EVERY_HOURS):
         return 0
     rows = store.table(tb.SENT).select("post_id").eq("artwork", 0).not_.is_("message_id", "null").execute().data or []
     ids = [r["post_id"] for r in rows]
@@ -173,6 +176,9 @@ def resend_with_artwork(store: Any, bot: Any, link: dict[str, Any], now: datetim
             break
         if art_state(store, p, now)["state"] != "ready":
             continue
+        if (store.table(db.POSTS).select("status").eq("id", p["id"]).limit(1).execute().data or [{}])[0].get("status") not in (
+                "draft", "approved"):
+            continue                      # rejected or posted since: never sent again
         try:
             tb.send_draft(store, bot, int(link["chat_id"]), p, now,
                           intro="🖼 Gambar draf ini kini siap (sebelum ini dihantar tanpa gambar)")
@@ -181,4 +187,6 @@ def resend_with_artwork(store: Any, bot: Any, link: dict[str, Any], now: datetim
                          f"{str(p.get('hook') or p['id'])[:80]}", ref_table=db.POSTS, ref_id=p["id"])
         except Exception as exc:  # noqa: BLE001 - tried again on the next run
             log.warning("resend of %s: %s", str(p["id"])[:8], str(exc)[:160])
+    if n:
+        tt.save_chat_state(store, {"resend_batch_at": now.isoformat()})
     return n

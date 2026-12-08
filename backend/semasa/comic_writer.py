@@ -248,6 +248,25 @@ def shorten(llm: LLM | None, written: dict[str, Any], series: dict[str, Any], st
     return candidate
 
 
+_GLOSS = re.compile(r"\(([^()]{3,120})\)")
+
+
+def drop_repeated_gloss(text: str) -> str:
+    """A bracketed phrase that only repeats the words just before it is dropped: "pengesahan penggunaan kecemasan (pengesahan
+    penggunaan kecemasan)" becomes "pengesahan penggunaan kecemasan" (Wan, 8 Dec 2026). It happens when a Malay phrase and its
+    English gloss are both put into Malay. A bracket that adds anything stays."""
+    def norm(words: str) -> list[str]:
+        return re.findall(r"[\w']+", words.lower())
+    out, last = [], 0
+    for m in _GLOSS.finditer(text):
+        inner, before = norm(m.group(1)), norm(text[:m.start()])
+        if inner and before[-len(inner):] == inner:
+            out.append(text[last:m.start()].rstrip())
+            last = m.end()
+    out.append(text[last:])
+    return re.sub(r"\s{2,}", " ", " ".join(x for x in out if x)).replace(" ,", ",").replace(" .", ".").strip()
+
+
 def malay_source(llm: LLM | None, source: str) -> str:
     """The poster's source line in Malaysian Malay (the comic's footer printed "Marrakesh Agreement Establishing the World Trade
     Organization (Final Act of the Uruguay Round ...)": the document's official name stays, the words around it are Malay).
@@ -274,6 +293,7 @@ def malay_source(llm: LLM | None, source: str) -> str:
     if not new or len(new) > comic.MAX_SOURCE or sorted(_FIGURE.findall(new)) != sorted(_FIGURE.findall(source)):
         log.info("comic source kept as written: the Malay version changed a figure, was empty or was too long")
         return source
+    new = drop_repeated_gloss(new)
     if new == source or len(_ENGLISH_HINT.findall(new)) >= len(_ENGLISH_HINT.findall(source)):
         log.info("comic source kept as written: the writer left the English in")
         return source

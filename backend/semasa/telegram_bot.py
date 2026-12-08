@@ -1359,6 +1359,7 @@ def push_new_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datetime | 
 REMIND_HOURS = 4                       # hours before a ready draft still waiting is sent again (0 = off; Wan, 7 Dec 2026: 4)
 REMIND_PER_RUN = 3                     # reminders in one batch (7 Dec 2026: 89 in a day at 5 a run was a flood)
 URGENT_DAYS = 2                        # a draft whose slot is this close is asked about before the rest
+MAX_REMINDERS = 2                      # reminders a draft gets after its announcement; past that it waits in /draf (8 Dec 2026)
 QUIET_FROM, QUIET_TO = 23, 7           # no reminders from 23:00 to 07:00 Malaysia time
 REMIND_INTRO = "⏰ Peringatan: draf ini siap dan masih menunggu kelulusan anda"
 
@@ -1411,6 +1412,7 @@ def remind_pending_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datet
     order = sorted(drafts(store, 200, now), key=lambda p: (str(p.get("date") or "9999") > soon,
                                                            str((sent.get(p["id"]) or {}).get("sent_at") or "")))
     stories: set[str] = set()
+    counts = reminder_counts(store, [p["id"] for p in order])
     n = 0
     for p in order:
         if hold_li and stream_pause.held(p):
@@ -1419,6 +1421,11 @@ def remind_pending_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datet
             break
         if (store.table(db.POSTS).select("status").eq("id", p["id"]).limit(1).execute().data or [{}])[0].get("status") != "draft":
             continue                      # rejected, approved or posted since the list was read: never sent again
+        if counts.get(p["id"], 0) >= MAX_REMINDERS:
+            continue                      # asked about twice already: it stays in /draf, not in the chat again and again
+        if has_twin(store, p):
+            continue                      # the same source is already an approved, scheduled or posted post (a carousel or card
+                                          # made from it with the Telegram buttons): Wan has this post, nothing to approve
         story = story_of(store, p)
         if story and story in stories:
             continue                      # a second draft of the same source in one batch: the other one waits its turn
@@ -1448,6 +1455,43 @@ def remind_pending_drafts(store: Any, bot: Bot, link: dict[str, Any], now: datet
     if n:
         tt.save_chat_state(store, {"remind_batch_at": now.isoformat()})
     return n
+
+
+def reminder_counts(store: Any, ids: list[str]) -> dict[str, int]:
+    """{post id: how many reminders it has had}, from the log (post.reminded). Never raises: a failed read is no memory."""
+    out: dict[str, int] = {}
+    try:
+        for chunk in db._in_filter_chunks(ids):
+            rows = store.table(db.LOG).select("ref_id").eq("event", "post.reminded").in_("ref_id", chunk).execute().data or []
+            for r in rows:
+                out[str(r.get("ref_id"))] = out.get(str(r.get("ref_id")), 0) + 1
+    except Exception as exc:  # noqa: BLE001
+        log.info("reminder counts not read: %s", str(exc)[:100])
+    return out
+
+
+def has_twin(store: Any, post: dict[str, Any]) -> bool:
+    """True when another post from the SAME source (the idea's source_url) is already approved, scheduled or posted. The
+    Telegram Carousel and Single card buttons make a new draft on the source of a post Wan already has; two such rows
+    (guide://fsq-pelabelan-2023#semak-label-p188 and #p181) were reminded about again and again on 8 Dec 2026."""
+    if not post.get("idea_id"):
+        return False
+    try:
+        mine = (store.table(db.IDEAS).select("source_url").eq("id", post["idea_id"]).limit(1).execute().data or [{}])[0]
+        url = str(mine.get("source_url") or "")
+        if not url:
+            return False
+        same = [r["id"] for r in (store.table(db.IDEAS).select("id").eq("source_url", url).execute().data or [])
+                if r.get("id") != post["idea_id"]]
+        if not same:
+            return False
+        for chunk in db._in_filter_chunks(same):
+            if store.table(db.POSTS).select("id").in_("idea_id", chunk).in_("status", ["approved", "scheduled", "posted"]) \
+                    .limit(1).execute().data:
+                return True
+    except Exception as exc:  # noqa: BLE001 - no twin found: the draft is reminded as before
+        log.info("twin check skipped: %s", str(exc)[:100])
+    return False
 
 
 def _batch_due(store: Any, key: str, now: datetime, hours: float) -> bool:

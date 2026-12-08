@@ -274,6 +274,34 @@ def _reader(llm: Any) -> Any:
     return read
 
 
+def story_page(store: Any, row: dict[str, Any], c: dict[str, Any]) -> tuple[str, dict[str, Any] | None, str]:
+    """The script for page N (N > 1) of a story told over several pages, which page 1 writes for all of them (`comic.story` on
+    page 1's job). ("ready", the page's script, "") when it is there, ("wait", None, why) while page 1 is still being written
+    (at most SLIDES_WAIT), ("failed", None, why) when page 1 failed or is gone."""
+    from .media_generator import SLIDES_WAIT
+    first = str(c.get("story_job") or "")
+    page = int(c.get("page") or 1)
+    try:
+        got = store.table(db.MEDIA).select("id,status,error,meta").eq("id", first).limit(1).execute().data or []
+    except Exception as exc:  # noqa: BLE001
+        return "failed", None, f"page 1 could not be looked up ({str(exc)[:80]})"
+    if not got:
+        return "failed", None, "page 1 of the story is gone"
+    lead = got[0]
+    story = ((lead.get("meta") or {}).get("comic") or {}).get("story")
+    if isinstance(story, list) and len(story) >= page:
+        return "ready", dict(story[page - 1]), ""
+    if lead.get("status") == "error":
+        return "failed", None, f"page 1 failed: {str(lead.get('error') or '')[:120]}"
+    try:
+        made = datetime.fromisoformat(str(row.get("created_at")).replace("Z", "+00:00"))
+        if datetime.now(UTC) - made <= SLIDES_WAIT:
+            return "wait", None, "page 1 is still writing the story"
+    except (TypeError, ValueError):
+        pass
+    return "failed", None, "the story was not written in time"
+
+
 def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, providers: dict[str, Any] | None = None,
             deadline: float | None = None, draw: Any = None, read: Any = "auto") -> bool:
     """One comic job. `draw` and `read` are for tests; the worker passes neither."""
@@ -296,9 +324,30 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
         c.update(series=series["id"], style=style["id"])
         reg = ((settings.get("brand") or {}).get("regulab") or {})
         source = comic_writer.malay_source(llm, str(meta.get("citation") or ""))     # the footer too is Malay
+        pages, page = int(c.get("pages") or 1), int(c.get("page") or 1)
+        if pages > 1 and page > 1 and not c.get("script"):
+            state, mine, why = story_page(store, row, c)
+            if state == "wait":
+                store.table(db.MEDIA).update({"status": "pending", "attempts": max(0, int(row.get("attempts") or 1) - 1),
+                                              "error": None}).eq("id", row_id).eq("status", "processing").execute()
+                log.info("%s: page %d waits for the story", row_id, page)
+                return True
+            if mine is None:
+                raise comic.ComicError(f"page {page} of {pages} cannot be drawn: {why}")
+            cit = mine.pop("citation", "")
+            c["script"] = mine
+            if not source.strip():
+                meta["citation"] = source = cit
         note = str((c.get("revise") or {}).get("note") or "") if isinstance(c.get("revise"), dict) else ""
         if (not c.get("script") or note) and str(meta.get("brief") or "").strip():
-            written = comic_writer.write(llm, str(meta["brief"]), stream, series, source=source, note=note, brand=reg)
+            if pages > 1 and page == 1 and not note:
+                # PAGE 1 WRITES THE WHOLE STORY (one call, so the pages continue each other) and keeps every page on its own job
+                # for the later pages to take; the pages are drawn one picture each
+                story = comic_writer.write_story(llm, str(meta["brief"]), stream, series, pages, source=source, brand=reg)
+                c["story"] = [dict(x) for x in story]
+                written = dict(story[0])
+            else:
+                written = comic_writer.write(llm, str(meta["brief"]), stream, series, source=source, note=note, brand=reg)
             cit = written.pop("citation", "")
             c.update(script=written, written_by=getattr(llm, "last_model", "") or None)
             c.pop("revise", None)
@@ -353,9 +402,12 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
             c["script"] = fitted.get("raw") or raw
         if words.get("checked"):
             words["reader"] = getattr(llm, "last_model", "") or None
-        episode = _number(c.get("episode")) or episodes_so_far(store, series["id"], row_id) + 1
+        # the pages of one story take no episode number: they are one story, and a number each would skip the series' count
+        episode = 0 if pages > 1 else (_number(c.get("episode")) or episodes_so_far(store, series["id"], row_id) + 1)
         website = str(reg.get("website") or "www.kkmhalalconsultant.com")
         line = comic_library.episode_line(series["name"], episode, script["lang"])
+        if pages > 1:       # the pages of one story carry no episode number of their own, only their place in it
+            line = f"{comic_library.episode_line(series['name'], None, script['lang'])} · Bahagian {page}/{pages}"
         poster = comic.frame(picture, script, episode=line, stream=stream, website=website)
 
         day, stamp = datetime.now(UTC).strftime("%Y/%m"), datetime.now(UTC).strftime("%d%H%M%S")

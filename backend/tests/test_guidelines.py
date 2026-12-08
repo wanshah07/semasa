@@ -694,7 +694,7 @@ def _doc_row(doc, i):
     return {**_guide_row(i), "id": f"{doc}-{i}", "url": f"guide://{doc}#p{i}", "title": f"{doc} page {i}"}
 
 
-def test_a_document_wan_rejects_as_often_as_he_approves_is_blocked_whole_and_one_he_mostly_approves_is_not():
+def test_a_document_with_two_rejected_pages_is_blocked_whole_whatever_he_approved_and_one_rejection_is_not():
     """Wan, 8 Dec 2026: "block whole source for rejected posts". DRGD Appendix 22 was rejected on four different pages under four
     headlines; the KKM labelling guideline is rejected ten times and approved forty-four."""
     ideas_rows, posts = [], []
@@ -704,9 +704,10 @@ def test_a_document_wan_rejects_as_often_as_he_approves_is_blocked_whole_and_one
             ideas_rows.append({"id": iid, "source_url": f"guide://{doc}#old{n}"})
             posts.append({"idea_id": iid, "status": "rejected" if n < bad else "approved"})
     store = FakeStore(semasa_posts=posts, semasa_ideas=ideas_rows, semasa_settings=[])
-    assert autofill.rejected_docs(store) == {"drgd-app-22", "drgd-app-34"}
+    assert autofill.rejected_docs(store) == {"drgd-app-22", "fsq-pelabelan-2023"}, "two rejections block it, 44 approvals or not"
     assert autofill.doc_of("guide://drgd-app-22#a-p17") == "drgd-app-22" and autofill.doc_of("https://npra.gov.my/x") == ""
-    store.tables["semasa_settings"].append({"key": "autofill", "value": {"unblock_docs": ["drgd-app-34"], "block_docs": ["cos-x"]}})
+    store.tables["semasa_settings"].append(
+        {"key": "autofill", "value": {"unblock_docs": ["fsq-pelabelan-2023"], "block_docs": ["cos-x"]}})
     assert autofill.rejected_docs(store) == {"drgd-app-22", "cos-x"}, "Wan can lift one and add one"
     assert autofill.rejected_docs(FakeStore(semasa_posts=[], semasa_ideas=[], semasa_settings=[])) == set()
 
@@ -721,10 +722,12 @@ def test_autofill_skips_every_page_of_a_blocked_document_and_writes_from_another
 
     def written(history):
         store = FakeStore(isu_semasa_trends=[], semasa_watch=[dict(r) for r in rows], semasa_log=[], semasa_settings=[],
-                          semasa_ideas=[{"id": "old", "source_url": "guide://drgd-app-22#old", "status": "drafted"}],
+                          semasa_ideas=[{"id": f"old{n}", "source_url": f"guide://drgd-app-22#old{n}", "status": "drafted"}
+                                        for n in range(2)],
                           semasa_posts=history)
         autofill.run(store, cfg, NOW)
-        return sorted(m["source_url"] for m in store.tables["semasa_ideas"] if m["id"] != "old")
+        return sorted(m["source_url"] for m in store.tables["semasa_ideas"] if not m["id"].startswith("old"))
     assert len(written([])) == 3, "no rejection: all three pages are written"
-    only = written([{"idea_id": "old", "status": "rejected"}])
+    assert len(written([{"idea_id": "old0", "status": "rejected"}])) == 3, "one rejected page does not block the document"
+    only = written([{"idea_id": "old0", "status": "rejected"}, {"idea_id": "old1", "status": "rejected"}])
     assert only == ["guide://cos-annex-i-part-6#p1"], only

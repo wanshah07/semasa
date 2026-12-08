@@ -579,6 +579,18 @@ def test_wanshah_1_reads_pictures_with_the_model_pinned_for_it_and_never_with_it
     assert s.vision_key != "mk-1", "Mireld's key never goes to rootsys"
 
 
+def test_a_page_picture_reader_does_not_leave_the_first_link_with_the_page_readers_model():
+    # 7 Dec 2026: the page's writer slot named a RootSys model ("admingay"), the team put Claude first, and because a page
+    # picture reader was also set, the first link kept the RootSys model name: Anthropic answered 404 on every picture read.
+    cfg = {"reader": {"provider": "openai", "base_url": "https://old.example/v1", "model": "page-reader-model"},
+           "image_reader": {"provider": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-4o",
+                            "api_key": "sk-img", "key_host": "api.openai.com"}}
+    s = ai_team.route(FakeStore(), _github(), cfg, NOW)
+    assert s.vision_reader_model == "gpt-4o", "the page's own picture reader is still the first one asked"
+    assert s.model != "page-reader-model", "the team moved the writer off the page's model"
+    assert s.vision_model == s.model, "the first link reads a picture with its own model, not the page reader's"
+
+
 def test_a_picture_pin_with_no_model_on_wanshah_1_reads_nothing_until_a_model_is_picked():
     store = FakeStore()
     _pin_reader_of_pictures(store, "rootsys", "")

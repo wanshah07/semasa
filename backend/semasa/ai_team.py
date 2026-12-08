@@ -605,9 +605,12 @@ def route(store: Any, github: LLMSettings, cfg: dict[str, dict[str, Any]], now: 
     # the picture reader pinned on the API tab (Wan, 11 Nov 2026): that robot and model are asked first for a picture, with the
     # robot's own key at its own address; the rest of the chain still reads it when it gives nothing
     change.update(picture_reader_change(read_pins(store).get("image_reader"), ranked))
-    # a writer that moved host or model reads pictures with its own model unless the page set a picture reader
-    reader_set = base.vision_reader_model or change.get("vision_reader_model")
-    if not reader_set and (host_of(first["base_url"]) != host_of(base.base_url) or first["model"] != base.model):
+    # A writer that moved host or model reads pictures with its own model. A separate picture reader set in the page (its
+    # own endpoint and key, `vision_reader_model`) is asked first by itself and does not change this: the chain's first link
+    # still needs ITS model to read a picture when that reader gives nothing. Until 8 Dec 2026 a page reader suppressed
+    # this, so the first link (Claude) was asked for the page's reader model ("admingay", a RootSys model) and answered 404
+    # on every picture read.
+    if host_of(first["base_url"]) != host_of(base.base_url) or first["model"] != base.model:
         change["vision_model"] = first["model"]
     pic = None
     if change.get("vision_reader_model"):

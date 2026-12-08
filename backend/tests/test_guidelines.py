@@ -688,3 +688,43 @@ def test_a_comic_first_carousel_makes_its_comic_page_a_separate_job_the_carousel
     assert "GUIDELINE COMIC" in " ".join(llm.seen[0][0].split()), "the caption carries the clause and the page"
     plain, _ = _run(Seq(_answer([COVER, FLOW, NUM, LAST])), monkeypatch)
     assert all("comic_page_job" not in j["meta"] and j["meta"].get("design") != "comic" for j in plain.tables["media_generations"])
+
+
+def _doc_row(doc, i):
+    return {**_guide_row(i), "id": f"{doc}-{i}", "url": f"guide://{doc}#p{i}", "title": f"{doc} page {i}"}
+
+
+def test_a_document_wan_rejects_as_often_as_he_approves_is_blocked_whole_and_one_he_mostly_approves_is_not():
+    """Wan, 8 Dec 2026: "block whole source for rejected posts". DRGD Appendix 22 was rejected on four different pages under four
+    headlines; the KKM labelling guideline is rejected ten times and approved forty-four."""
+    ideas_rows, posts = [], []
+    for doc, bad, good in (("drgd-app-22", 4, 2), ("fsq-pelabelan-2023", 10, 44), ("drgd-app-34", 1, 0)):
+        for n in range(bad + good):
+            iid = f"{doc}-i{n}"
+            ideas_rows.append({"id": iid, "source_url": f"guide://{doc}#old{n}"})
+            posts.append({"idea_id": iid, "status": "rejected" if n < bad else "approved"})
+    store = FakeStore(semasa_posts=posts, semasa_ideas=ideas_rows, semasa_settings=[])
+    assert autofill.rejected_docs(store) == {"drgd-app-22", "drgd-app-34"}
+    assert autofill.doc_of("guide://drgd-app-22#a-p17") == "drgd-app-22" and autofill.doc_of("https://npra.gov.my/x") == ""
+    store.tables["semasa_settings"].append({"key": "autofill", "value": {"unblock_docs": ["drgd-app-34"], "block_docs": ["cos-x"]}})
+    assert autofill.rejected_docs(store) == {"drgd-app-22", "cos-x"}, "Wan can lift one and add one"
+    assert autofill.rejected_docs(FakeStore(semasa_posts=[], semasa_ideas=[], semasa_settings=[])) == set()
+
+
+def test_autofill_skips_every_page_of_a_blocked_document_and_writes_from_another():
+    slots = ["09:00", "13:00", "19:00"]
+    brand = {"regulab": {**BRAND["regulab"], "slots": slots, "slot_formats": {s: "carousel" for s in slots}},
+             "linkedin": BRAND["linkedin"]}
+    rows = [_doc_row("drgd-app-22", 1), _doc_row("drgd-app-22", 2), _doc_row("cos-annex-i-part-6", 1)]
+    cfg = {"brand": brand, "autofill": {"enabled": True, "days_ahead": 1, "per_run": 3, "streams": ["regulab"], "min_drafts": 0,
+                                        "history": False, "evergreen": False, "news": False, "focus": []}}
+
+    def written(history):
+        store = FakeStore(isu_semasa_trends=[], semasa_watch=[dict(r) for r in rows], semasa_log=[], semasa_settings=[],
+                          semasa_ideas=[{"id": "old", "source_url": "guide://drgd-app-22#old", "status": "drafted"}],
+                          semasa_posts=history)
+        autofill.run(store, cfg, NOW)
+        return sorted(m["source_url"] for m in store.tables["semasa_ideas"] if m["id"] != "old")
+    assert len(written([])) == 3, "no rejection: all three pages are written"
+    only = written([{"idea_id": "old", "status": "rejected"}])
+    assert only == ["guide://cos-annex-i-part-6#p1"], only

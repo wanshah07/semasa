@@ -521,6 +521,7 @@ def doc_of(url: Any) -> str:
     return u.split("://", 1)[1].split("#", 1)[0] if guidelines.by_scheme(u) else ""
 
 
+COMIC_STORY_PAGES = 2     # pages of the case study a comic_carousel slot tells from a guideline
 REJECT_BLOCK = 2          # rejected pages after which a whole document is blocked (Wan, 8 Dec 2026: "2 kali ditolak")
 
 
@@ -992,6 +993,8 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
     if fmt == "comic_carousel":
         brief["format"] = "carousel"           # a carousel: cover, the comic page, the slides, the logo card
         brief["comic_first"] = True
+        if drgd_item:          # a guideline is told as a made-up case study over COMIC_STORY_PAGES pages (Wan, 8 Dec 2026)
+            brief.update({"comic_pages": COMIC_STORY_PAGES, "case_study": True})
     store.table(db.IDEAS).insert({
         **({"trend_id": item["trend_id"]} if news else {}),
         "source_title": str(item.get("title") or "")[:500], "source_url": None if faq else item["url"],

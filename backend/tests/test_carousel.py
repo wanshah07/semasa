@@ -407,7 +407,7 @@ def test_a_comic_page_goes_right_after_the_cover_and_the_pages_are_counted(worke
     from fakestore import FakeStore
     saved, uploads = worker
     comic = _page()
-    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("ready", comic, ""))
+    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("ready", [comic], ""))
     row = _job("regulab", _set(4))
     row["meta"]["comic_page_job"] = "c1"
     assert media_generator.process_slides(FakeStore(media_generations=[row]), row, media_generator.MediaSettings.load()) is True
@@ -420,7 +420,7 @@ def test_a_comic_page_goes_right_after_the_cover_and_the_pages_are_counted(worke
 def test_a_comic_that_failed_leaves_the_ordinary_carousel_and_a_comic_still_drawing_makes_it_wait(worker, monkeypatch):
     from fakestore import FakeStore
     saved, uploads = worker
-    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("missing", None, "NoRoom: no room"))
+    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("missing", [], "NoRoom: no room"))
     row = _job("regulab", _set(4))
     row["meta"]["comic_page_job"] = "c1"
     assert media_generator.process_slides(FakeStore(media_generations=[row]), row, media_generator.MediaSettings.load()) is True
@@ -428,7 +428,7 @@ def test_a_comic_that_failed_leaves_the_ordinary_carousel_and_a_comic_still_draw
     assert saved["meta"]["comic_page_missing"] == "NoRoom: no room"
     saved.clear()
     uploads.clear()
-    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("wait", None, "still drawing"))
+    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("wait", [], "still drawing"))
     row = _job("regulab", _set(4))
     row["meta"]["comic_page_job"] = "c1"
     store = FakeStore(media_generations=[row])
@@ -455,12 +455,27 @@ def test_the_comic_page_state_reads_the_comic_job():
         st = FakeStore(media_generations=[comic] if comic else [])
         st.storage = Storage()
         return media_generator.comic_page_state(st, row)
-    assert media_generator.comic_page_state(FakeStore(), {"meta": {}}) == ("none", None, "")
+    assert media_generator.comic_page_state(FakeStore(), {"meta": {}}) == ("none", [], "")
     assert state({"id": "c1", "status": "processing", "meta": {}})[0] == "wait"
-    assert state({"id": "c1", "status": "done", "meta": {"slide_paths": ["a/b.jpg"]}}) == ("ready", b"JPEG:a/b.jpg", "")
+    assert state({"id": "c1", "status": "done", "meta": {"slide_paths": ["a/b.jpg"]}}) == ("ready", [b"JPEG:a/b.jpg"], "")
     gone = state({"id": "c1", "status": "error", "error": "NoRoom: no room", "meta": {}})
     assert gone[0] == "missing" and "NoRoom" in gone[2]
     assert state(None)[0] == "missing"
     old = {"id": "s1", "created_at": "2020-01-01T00:00:00+00:00", "meta": {"comic_page_job": "c1"}}
     st = FakeStore(media_generations=[{"id": "c1", "status": "pending", "meta": {}}])
     assert media_generator.comic_page_state(st, old)[0] == "missing", "waited past SLIDES_WAIT: drawn without it"
+
+
+def test_two_comic_pages_go_after_the_cover_in_order_and_the_page_numbers_count_them(worker, monkeypatch):
+    """Wan, 8 Dec 2026: a story over more than one page; the cover first, then every comic page, then the slides."""
+    from fakestore import FakeStore
+    saved, uploads = worker
+    one, two = _page((200, 30, 30)), _page((30, 30, 200))
+    monkeypatch.setattr(media_generator, "comic_page_state", lambda store, row: ("ready", [one, two], ""))
+    row = _job("regulab", _set(4))
+    row["meta"]["comic_page_jobs"] = ["c1", "c2"]
+    assert media_generator.process_slides(FakeStore(media_generations=[row]), row, media_generator.MediaSettings.load()) is True
+    meta = saved["meta"]
+    assert meta["count"] == 7 and meta["comic_pages"] == 2 and meta["cover"] is True and meta["closing_logo"] is True
+    assert uploads[1] == one and uploads[2] == two, "cover, comic page one, comic page two, then the content"
+    assert uploads[0] not in (one, two) and uploads[-1] not in (one, two)

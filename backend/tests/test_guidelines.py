@@ -731,3 +731,30 @@ def test_autofill_skips_every_page_of_a_blocked_document_and_writes_from_another
     assert len(written([{"idea_id": "old0", "status": "rejected"}])) == 3, "one rejected page does not block the document"
     only = written([{"idea_id": "old0", "status": "rejected"}, {"idea_id": "old1", "status": "rejected"}])
     assert only == ["guide://cos-annex-i-part-6#p1"], only
+
+
+def test_a_comic_carousel_from_a_guideline_is_a_two_page_case_study_and_a_plain_one_is_one_page():
+    brand = {"regulab": {**BRAND["regulab"], "slots": ["09:00", "13:00"], "slot_formats": {"09:00": "comic_carousel", "13:00": "comic_carousel"}},
+             "linkedin": BRAND["linkedin"]}
+    store = FakeStore(isu_semasa_trends=[], semasa_watch=[_guide_row(1), _news_row(1)], semasa_ideas=[], semasa_posts=[],
+                      semasa_log=[], semasa_settings=[])
+    autofill.run(store, {"brand": brand, "autofill": {"enabled": True, "days_ahead": 1, "per_run": 2, "streams": ["regulab"],
+                                                     "min_drafts": 0, "history": False, "evergreen": False, "news": False, "focus": []}}, NOW)
+    by = {m["source_url"].split("://")[0]: m for m in store.tables["semasa_ideas"]}
+    guide = by["drgd"]
+    assert guide["brief"]["comic_pages"] == autofill.COMIC_STORY_PAGES == 2 and guide["brief"]["case_study"] is True
+    other = next(m for m in store.tables["semasa_ideas"] if m is not guide)
+    assert "comic_pages" not in other["brief"] and "case_study" not in other["brief"]
+
+
+def test_a_comic_first_idea_with_two_pages_makes_two_linked_comic_jobs_and_a_case_study_brief(monkeypatch):
+    llm = Seq(_answer([COVER, FLOW, NUM, LAST]))
+    store, pid = _run(llm, monkeypatch, brief={"guideline": True, "guideline_name": "NPRA, DRGD", "comic_first": True,
+                                                "comic_pages": 2, "case_study": True})
+    jobs = store.tables["media_generations"]
+    comics = [j for j in jobs if j["meta"].get("design") == "comic"]
+    carousel = next(j for j in jobs if j["meta"].get("design") != "comic")
+    assert [c["meta"]["comic"]["page"] for c in comics] == [1, 2] and all(c["meta"]["comic"]["pages"] == 2 for c in comics)
+    assert comics[1]["meta"]["comic"]["story_job"] == comics[0]["id"] and "story_job" not in comics[0]["meta"]["comic"]
+    assert carousel["meta"]["comic_page_jobs"] == [c["id"] for c in comics]
+    assert all(c["meta"]["carousel_page"] is True and "A CASE STUDY" in c["meta"]["brief"] for c in comics)

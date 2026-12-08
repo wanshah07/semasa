@@ -620,35 +620,41 @@ def picture_pending(store: Any, row: dict[str, Any]) -> bool:
     return any(r.get("mode") != "slides" and r.get("id") != row["id"] for r in rows)
 
 
-def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, bytes | None, str]:
-    """The comic page a carousel was asked to open with (meta.comic_page_job): ("none", None, "") when it asked for none,
-    ("wait", None, why) while the comic is still queued or being drawn (for at most SLIDES_WAIT), ("ready", picture, "")
-    when it is drawn, and ("missing", None, why) when it failed or is gone: the carousel is then drawn without it."""
-    job = (row.get("meta") or {}).get("comic_page_job")
-    if not job:
-        return "none", None, ""
+def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes], str]:
+    """The comic page or pages a carousel was asked to open with (meta.comic_page_jobs, else the one in meta.comic_page_job):
+    ("none", [], "") when it asked for none, ("wait", [], why) while any is still queued or being drawn (for at most
+    SLIDES_WAIT), ("ready", [pictures in page order], "") when all are drawn, and ("missing", [], why) when one failed, is gone
+    or is late: the carousel is then drawn without any of them, as an ordinary one (a story with a missing page is not told)."""
+    meta = row.get("meta") or {}
+    ids = [str(x) for x in (meta.get("comic_page_jobs") or []) if x] or ([str(meta["comic_page_job"])]
+                                                                         if meta.get("comic_page_job") else [])
+    if not ids:
+        return "none", [], ""
     try:
-        got = store.table(db.MEDIA).select("id,status,error,meta").eq("id", job).limit(1).execute().data or []
+        found = {r["id"]: r for r in (store.table(db.MEDIA).select("id,status,error,meta").in_("id", ids).execute().data or [])}
     except Exception as exc:  # noqa: BLE001 - a look-up that fails never blocks the carousel
-        return "missing", None, f"the comic could not be looked up ({str(exc)[:80]})"
-    if not got:
-        return "missing", None, "the comic job is gone"
-    comic = got[0]
-    if comic.get("status") in ("pending", "processing"):
+        return "missing", [], f"the comic could not be looked up ({str(exc)[:80]})"
+    pics: list[bytes] = []
+    for n, job in enumerate(ids, 1):
+        comic = found.get(job)
+        if not comic:
+            return "missing", [], f"comic page {n} is gone"
+        if comic.get("status") in ("pending", "processing"):
+            try:
+                made = datetime.fromisoformat(str(row.get("created_at")).replace("Z", "+00:00"))
+                if datetime.now(UTC) - made <= SLIDES_WAIT:
+                    return "wait", [], f"comic page {n} is still being drawn"
+            except (TypeError, ValueError):
+                pass
+            return "missing", [], f"comic page {n} was not drawn in time"
+        paths = [x for x in ((comic.get("meta") or {}).get("slide_paths") or []) if x]
+        if comic.get("status") != "done" or not paths:
+            return "missing", [], f"comic page {n}: {str(comic.get('error') or 'not drawn')[:160]}"
         try:
-            made = datetime.fromisoformat(str(row.get("created_at")).replace("Z", "+00:00"))
-            if datetime.now(UTC) - made <= SLIDES_WAIT:
-                return "wait", None, "the comic is still being drawn"
-        except (TypeError, ValueError):
-            pass
-        return "missing", None, "the comic was not drawn in time"
-    paths = [x for x in ((comic.get("meta") or {}).get("slide_paths") or []) if x]
-    if comic.get("status") != "done" or not paths:
-        return "missing", None, str(comic.get("error") or "the comic was not drawn")[:200]
-    try:
-        return "ready", store.storage.from_(db.GENERATED_BUCKET).download(paths[0]), ""
-    except Exception as exc:  # noqa: BLE001
-        return "missing", None, f"the comic file could not be read ({str(exc)[:80]})"
+            pics.append(store.storage.from_(db.GENERATED_BUCKET).download(paths[0]))
+        except Exception as exc:  # noqa: BLE001
+            return "missing", [], f"comic page {n} could not be read ({str(exc)[:80]})"
+    return "ready", pics, ""
 
 
 def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM | None = None) -> bool:
@@ -675,14 +681,13 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
                                       "error": None}).eq("id", row_id).eq("status", "processing").execute()
         log.info("%s: waiting for the post's picture before drawing the slides", row_id)
         return True
-    comic_state, comic_bytes, comic_why = comic_page_state(store, row)
+    comic_state, comic_pics, comic_why = comic_page_state(store, row)
     if comic_state == "wait":
         # the comic page goes right after the cover: wait for it rather than draw the carousel without it
         store.table(db.MEDIA).update({"status": "pending", "attempts": max(0, int(row.get("attempts") or 1) - 1),
                                       "error": None}).eq("id", row_id).eq("status", "processing").execute()
         log.info("%s: waiting for the comic page before drawing the carousel", row_id)
         return True
-    comic_pics = [comic_bytes] if comic_bytes else []
     if comic_state == "missing":
         meta["comic_page_missing"] = comic_why             # the ordinary carousel stands (Wan, 7 Dec 2026)
         log.info("%s: no comic page (%s); the carousel is drawn without it", row_id, comic_why)

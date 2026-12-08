@@ -515,6 +515,43 @@ def rejected_stories(store: Any) -> list[tuple[str, str]]:
         return []
 
 
+def doc_of(url: Any) -> str:
+    """The document a guideline or DRGD source URL belongs to: "guide://drgd-app-22#a-p17" is "drgd-app-22". "" for any other."""
+    u = str(url or "")
+    return u.split("://", 1)[1].split("#", 1)[0] if guidelines.by_scheme(u) else ""
+
+
+def rejected_docs(store: Any) -> set[str]:
+    """The documents Wan does not want written from any more (Wan, 8 Dec 2026: "block whole source for rejected posts"). A
+    document whose pages he has rejected at least as often as he has approved is blocked WHOLE: every other page of it is
+    skipped, however it is headlined (the valproate guide, DRGD Appendix 22, was rejected on four different pages under four
+    headlines). A document he mostly approves is not blocked by a rejection or two (the KKM labelling guideline stands at ten
+    rejected against forty-four approved or posted). `autofill.block_docs` adds documents, `autofill.unblock_docs` lifts them.
+    Never raises: a failed read is no memory, and the per-story check still holds."""
+    try:
+        rows = (store.table(db.POSTS).select("idea_id,status").in_("status", ["rejected", "approved", "scheduled", "posted"])
+                .limit(5000).execute().data or [])
+        ids = sorted({r["idea_id"] for r in rows if r.get("idea_id")})
+        url_of: dict[str, str] = {}
+        for chunk in db._in_filter_chunks(ids):
+            url_of.update({r["id"]: str(r.get("source_url") or "") for r in
+                           (store.table(db.IDEAS).select("id,source_url").in_("id", chunk).execute().data or [])})
+        bad: dict[str, int] = {}
+        good: dict[str, int] = {}
+        for r in rows:
+            doc = doc_of(url_of.get(r.get("idea_id") or ""))
+            if doc:
+                tally = bad if r.get("status") == "rejected" else good
+                tally[doc] = tally.get(doc, 0) + 1
+        out = {d for d, n in bad.items() if n >= good.get(d, 0)}
+        cfg = (store.table(db.SETTINGS).select("value").eq("key", "autofill").execute().data or [{}])[0].get("value") or {}
+        out |= {str(d) for d in (cfg.get("block_docs") or [])}
+        return out - {str(d) for d in (cfg.get("unblock_docs") or [])}
+    except Exception as exc:  # noqa: BLE001
+        log.info("rejected documents not read: %s", str(exc)[:100])
+        return set()
+
+
 def news_candidates(store: Any, now: datetime | None = None) -> list[dict[str, Any]]:
     """Newspaper headlines from the last NEWS_HOURS in a regulatory-adjacent category that no idea has used, shaped like feed
     items. Never raises: no table yet, or a failed read, is no news and the feed still fills the gaps."""
@@ -687,6 +724,9 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
     # a row with no words to write from is no candidate: the OneDrive angle bank carried spreadsheet cells titled "40" and "0"
     # (25 Nov 2026), and the floor spent two of its first three ideas on them, each one failing "no fit" at the writer
     rows = [r for r in rows if usable_title(r.get("title")) and not blocked_by(r, blocked)]
+    docs = rejected_docs(store)
+    if docs:
+        rows = [r for r in rows if doc_of(r.get("url")) not in docs]       # a document Wan rejects more than he approves
     # a row the writer already refused (no fit, or the same event) was deleted with its idea and is not picked again (26 Nov 2026)
     skip = idea_failures.skipped(store)
     if skip:

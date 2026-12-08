@@ -765,3 +765,15 @@ def test_a_bubble_over_the_limit_is_shortened_instead_of_refusing_the_comic() ->
     llm = Writer(too_long, _shortened())
     out = comic_writer.write(llm, BRIEF, "regulab", SERIES, source=SOURCE)
     assert len(llm.seen) == 2 and all(len(ln["text"]) <= comic_writer.SHORT_LIMIT for p in out["panels"] for ln in p["lines"])
+
+
+def test_a_bracket_that_only_repeats_the_words_before_it_is_dropped_and_one_that_adds_something_stays() -> None:
+    """Wan, 8 Dec 2026: "pengesahan penggunaan kecemasan (pengesahan penggunaan kecemasan)" in a comic's source line."""
+    got = comic_writer.drop_repeated_gloss(
+        "Sumber: WHO, pengesahan penggunaan kecemasan (pengesahan  Penggunaan kecemasan) pertama, 2020.")
+    assert got == "Sumber: WHO, pengesahan penggunaan kecemasan pertama, 2020."
+    assert comic_writer.drop_repeated_gloss("Pertubuhan Perdagangan Dunia (WTO)") == "Pertubuhan Perdagangan Dunia (WTO)"
+    assert comic_writer.drop_repeated_gloss("Akta (Akta) dan (pindaan 2020)") == "Akta dan (pindaan 2020)"
+    src = "WHO emergency use validation (emergency use validation) of 31 December 2020"
+    good = {"source": "WHO pengesahan penggunaan kecemasan (pengesahan penggunaan kecemasan) pada 31 Disember 2020"}
+    assert comic_writer.malay_source(Writer(good), src) == "WHO pengesahan penggunaan kecemasan pada 31 Disember 2020"

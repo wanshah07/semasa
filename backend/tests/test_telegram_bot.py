@@ -561,3 +561,33 @@ def test_a_rejected_post_is_never_reminded_or_sent_again():
     bot = Bot()
     assert tb.remind_pending_drafts(st, bot, LINK, NOW) == 1
     assert [e["ref_id"] for e in st.tables[db.LOG] if e["event"] == "post.reminded"] == ["kept"]
+
+
+def _log_reminders(st, post_id, n):
+    st.tables.setdefault(db.LOG, [])
+    for _ in range(n):
+        st.tables[db.LOG].append({"event": "post.reminded", "ref_id": post_id, "at": "2026-11-06T00:00:00+00:00"})
+
+
+def test_a_draft_is_reminded_twice_at_most_and_then_waits_in_draf():
+    """Wan, 8 Dec 2026: "draft post berulang": one draft had five reminders in 21 hours."""
+    a, b = post("a", date="2026-11-08"), post("b", date="2026-11-09")
+    st = store(**{db.POSTS: [a, b], tb.SENT: _waiting([a, b])})
+    _log_reminders(st, "a", tb.MAX_REMINDERS)
+    _log_reminders(st, "b", tb.MAX_REMINDERS - 1)
+    t0 = NOW - timedelta(hours=6)
+    tb.remind_pending_drafts(st, Bot(), LINK, t0)
+    done = [e["ref_id"] for e in st.tables[db.LOG] if e["event"] == "post.reminded"][2 * tb.MAX_REMINDERS - 1:]
+    assert done == ["b"], "a had its two; b has one left"
+    assert tb.remind_pending_drafts(st, Bot(), LINK, t0 + timedelta(hours=5)) == 0, "nothing left to remind about"
+
+
+def test_a_draft_whose_source_is_already_an_approved_post_is_not_reminded():
+    """The Telegram Carousel button makes a second draft on a post's source: two of them were reminded on 8 Dec."""
+    twin, own = post("twin", date="2026-11-08", idea_id="i2"), post("own", date="2026-11-08", idea_id="i3")
+    have = post("have", status="approved", date="2026-11-20", idea_id="i1")
+    ideas = [{"id": "i1", "source_url": "guide://fsq#p188"}, {"id": "i2", "source_url": "guide://fsq#p188"},
+             {"id": "i3", "source_url": "guide://fsq#p200"}]
+    st = store(**{db.POSTS: [twin, own, have], tb.SENT: _waiting([twin, own]), db.IDEAS: ideas})
+    tb.remind_pending_drafts(st, Bot(), LINK, NOW - timedelta(hours=6))
+    assert [e["ref_id"] for e in st.tables[db.LOG] if e["event"] == "post.reminded"] == ["own"]

@@ -557,6 +557,35 @@ def rejected_docs(store: Any) -> set[str]:
         return set()
 
 
+def rejected_source_match(store: Any, idea: dict[str, Any]) -> str:
+    """Why this idea must not become a draft because Wan already rejected the SAME thing, or "" (Wan, 9 Dec 2026: "add guard so
+    no repeat draft appear once rejected"). The pool already filters what auto-fill picks; this is the check at the one place
+    every draft is written, so it also stops an idea that was queued BEFORE the rejection, one made by a Telegram button, and
+    one whose source reaches the feed under a new link. Three ways to be the same, in order: the same source address as the
+    idea behind a rejected post; a page of a document with REJECT_BLOCK rejected pages (rejected_docs); the same story by
+    headline words (story_key, same_story_profile) as any rejected post's source. Never raises: a failed read is no memory."""
+    try:
+        url = str(idea.get("source_url") or "")
+        rows = (store.table(db.POSTS).select("idea_id").eq("status", "rejected").limit(3000).execute().data or [])
+        ids = sorted({r["idea_id"] for r in rows if r.get("idea_id")})
+        if url:
+            for chunk in db._in_filter_chunks(ids):
+                if (store.table(db.IDEAS).select("id").in_("id", chunk).eq("source_url", url).limit(1).execute().data or []):
+                    return "this source was already written and Wan rejected it"
+            doc = doc_of(url)
+            if doc and doc in rejected_docs(store):
+                return f"Wan rejected pages of this document ({doc})"
+        mine = story_key(idea.get("source_title"))
+        profile = story_profile(idea.get("source_title"), idea.get("source_summary"))
+        for title, summary in rejected_stories(store):
+            key = story_key(title)
+            if (mine and key and mine == key) or (profile[0] and same_story_profile(profile, story_profile(title, summary))):
+                return f"Wan rejected the same story ({title[:80]})"
+    except Exception as exc:  # noqa: BLE001
+        log.info("rejected source check skipped: %s", str(exc)[:100])
+    return ""
+
+
 def news_candidates(store: Any, now: datetime | None = None) -> list[dict[str, Any]]:
     """Newspaper headlines from the last NEWS_HOURS in a regulatory-adjacent category that no idea has used, shaped like feed
     items. Never raises: no table yet, or a failed read, is no news and the feed still fills the gaps."""

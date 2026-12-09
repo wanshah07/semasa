@@ -9,8 +9,9 @@ as a bare caption and were never sent again when their pictures were redrawn. Th
   requeue_art   a missing draft's errored picture jobs go back to pending, a few a run and at most RETRIES times each
   alert_missing ONE Telegram line about drafts the guard is holding back, once per draft per ALERT_EVERY
 
-A draft is announced and reminded only when it is `ready`. One announced without artwork (semasa_telegram_sent.artwork = 0,
-supabase/102) is sent again, once, when its artwork exists. Nothing here writes a post's status: Wan's tap is still the gate.
+A draft is announced only when it is `ready`, and ONCE: Telegram never repeats a draft (Wan, 9 Dec 2026: "remove feature that
+need to repeat message in telegram if not yet approved"), neither as a reminder nor as a re-send. A draft that went out bare
+before this guard stays in /draf. Nothing here writes a post's status: Wan's tap is still the gate.
 """
 from __future__ import annotations
 
@@ -115,15 +116,6 @@ def hold(store: Any, posts: list[dict[str, Any]], now: datetime | None = None) -
     return stuck
 
 
-def bare_posts(store: Any) -> list[dict[str, Any]]:
-    """Drafts already announced WITHOUT artwork (semasa_telegram_sent.artwork = 0): the guard keeps drawing them."""
-    from . import telegram_bot as tb
-    ids = [r["post_id"] for r in store.table(tb.SENT).select("post_id").eq("artwork", 0).execute().data or []]
-    if not ids:
-        return []
-    return store.table(db.POSTS).select("*").in_("id", ids).in_("status", ["draft", "approved"]).execute().data or []
-
-
 def alert_missing(store: Any, bot: Any, chat: int, stuck: list[dict[str, Any]], now: datetime | None = None) -> int:
     """ONE message naming the drafts held back with no artwork the guard can get, each at most once per ALERT_EVERY."""
     if not stuck:
@@ -145,48 +137,4 @@ def alert_missing(store: Any, bot: Any, chat: int, stuck: list[dict[str, Any]], 
     return len(fresh)
 
 
-RESEND_PER_RUN = 3
-RESEND_EVERY_HOURS = 2     # one batch of re-sends every two hours, never one per media run
-QUIET_FROM, QUIET_TO = 23, 7       # the same quiet hours as the reminders, Malaysia time
 
-
-def resend_with_artwork(store: Any, bot: Any, link: dict[str, Any], now: datetime | None = None,
-                        limit: int = RESEND_PER_RUN) -> int:
-    """A draft announced bare (semasa_telegram_sent.artwork = 0) whose artwork now exists is sent again, ONCE, with its
-    pictures: send_draft writes the picture count back, so it is never sent a second time for the same reason."""
-    from . import telegram_bot as tb
-    now = now or datetime.now(UTC)
-    hour = (now + timedelta(hours=8)).hour
-    if not tb.draft_alerts_on(store) or hour >= QUIET_FROM or hour < QUIET_TO:
-        return 0
-    if not tb._batch_due(store, "resend_batch_at", now, RESEND_EVERY_HOURS):
-        return 0
-    rows = store.table(tb.SENT).select("post_id").eq("artwork", 0).not_.is_("message_id", "null").execute().data or []
-    ids = [r["post_id"] for r in rows]
-    if not ids:
-        return 0
-    posts = store.table(db.POSTS).select("*").in_("id", ids).in_("status", ["draft", "approved"]).execute().data or []
-    from . import stream_pause
-    if stream_pause.linkedin_paused(store):
-        posts = [p for p in posts if not stream_pause.held(p)]      # LinkedIn on hold: nothing of it is sent again
-    posts.sort(key=lambda p: (str(p.get("date") or "9999"), str(p.get("slot") or "")))
-    n = 0
-    for p in posts:
-        if n >= limit:
-            break
-        if art_state(store, p, now)["state"] != "ready":
-            continue
-        if (store.table(db.POSTS).select("status").eq("id", p["id"]).limit(1).execute().data or [{}])[0].get("status") not in (
-                "draft", "approved"):
-            continue                      # rejected or posted since: never sent again
-        try:
-            tb.send_draft(store, bot, int(link["chat_id"]), p, now,
-                          intro="🖼 Gambar draf ini kini siap (sebelum ini dihantar tanpa gambar)")
-            n += 1
-            db.log_event(store, "info", "post", "post.resent_with_art", "Telegram: draf dihantar semula dengan gambarnya: "
-                         f"{str(p.get('hook') or p['id'])[:80]}", ref_table=db.POSTS, ref_id=p["id"])
-        except Exception as exc:  # noqa: BLE001 - tried again on the next run
-            log.warning("resend of %s: %s", str(p["id"])[:8], str(exc)[:160])
-    if n:
-        tt.save_chat_state(store, {"resend_batch_at": now.isoformat()})
-    return n

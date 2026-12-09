@@ -2,7 +2,7 @@
 
 One switch, the settings row `linkedin` = {"paused": true}, and every place that makes, draws, shows or sends a LinkedIn post
 reads it: no LinkedIn idea is written into a draft (ideas.claim), the empty-slot filler writes none (autofill), no picture
-job of a LinkedIn draft is drawn (db.claim_pending), Telegram announces, reminds and re-sends none (telegram_bot, art_guard)
+job of a LinkedIn draft is drawn (db.claim_pending), Telegram announces none (telegram_bot)
 and the publisher hands no approved LinkedIn post to Zernio or Composio and moves none to a new slot (publisher.run).
 Nothing is deleted, rejected or re-statused: the drafts and approvals stay exactly as they are, and set `paused` to false
 (or delete the row) and everything carries on from where it stopped. A post past its slot when the pause ends is moved

@@ -3,7 +3,7 @@ version Wan was shown, a link becomes an idea on his tap, questions are answered
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -278,37 +278,11 @@ def test_new_drafts_are_pushed_once_and_a_draft_still_drawing_waits():
                   db.MEDIA: [PIC, {"id": "m1", "status": "working", "generated_media_url": None}]})
     bot = Bot()
     tb.run(st, bot=bot, now=NOW, webhook=False)
-    # p2 waits for its picture; the old draft is outside the announce window, but it is READY and was never answered, so the
-    # routine reminder (Wan, 23 Nov 2026) sends it
-    assert [r["post_id"] for r in st.tables[tb.SENT]] == ["p1", "old"]
+    # p2 waits for its picture; the old draft is outside the announce window and is NOT sent: Telegram no longer repeats a
+    # draft that was not answered (Wan, 9 Dec 2026), so a draft nobody announced stays in /draf
+    assert [r["post_id"] for r in st.tables[tb.SENT]] == ["p1"]
     tb.run(st, bot=bot, now=NOW, webhook=False)
-    assert len(st.tables[tb.SENT]) == 2
-
-
-def test_ready_drafts_still_waiting_are_sent_again_for_approval_routinely():
-    # Wan, 23 Nov 2026: "all carousel and ready draft send to semasa telegram for approval routinely"
-    sent_at = "2026-11-07T00:00:00+00:00"                                  # 12 hours before NOW
-    posts = [post("a", date="2026-11-08"), post("b", date="2026-11-09"), post("drawing", date="2026-11-08", media_ids=["m1"]),
-             post("fresh", date="2026-11-08"), post("hard", date="2026-11-08", text={"bm": {"instagram": "[SAHKAN: x]"}}),
-             post("bare", date="2026-11-08", media_ids=[], stream="regulab")]
-    sents = [{"post_id": i, "version": "2026-11-07T10:00:00.123456+00:00", "chat_id": CHAT, "message_id": 5, "sent_at": sent_at}
-             for i in ("a", "b", "drawing", "hard", "bare")]
-    sents.append({**sents[0], "post_id": "fresh", "sent_at": "2026-11-07T09:00:00+00:00"})     # reminded 3 hours ago
-    st = store(**{db.POSTS: posts, tb.SENT: sents, db.MEDIA: [PIC, {"id": "m1", "status": "working"}]})
-    bot = Bot()
-    n = tb.remind_pending_drafts(st, bot, LINK, NOW, limit=10)
-    got = [m["text"] for m in bot.sent()]
-    assert n == 2 and all(t.startswith(tb.REMIND_INTRO) for t in got), got       # a and b only
-    assert tb.remind_pending_drafts(st, bot, LINK, NOW, limit=10) == 0, "reminded once inside the window"
-    assert all(p["status"] == "draft" for p in st.tables[db.POSTS]), "a reminder writes no status: the tap is the gate"
-    # the limit, the quiet hours and the switch
-    st2 = store(**{db.POSTS: posts[:2], tb.SENT: sents[:2]})
-    assert tb.remind_pending_drafts(st2, Bot(), LINK, NOW, limit=1) == 1
-    night = datetime(2026, 11, 7, 17, 0, tzinfo=UTC)                          # 01:00 Malaysia
-    assert tb.remind_pending_drafts(store(**{db.POSTS: posts[:1], tb.SENT: sents[:1]}), Bot(), LINK, night) == 0
-    off = store(**{db.POSTS: posts[:1], tb.SENT: sents[:1],
-                   db.SETTINGS: [{"key": "telegram_chat", "value": {"remind_hours": 0}}]})
-    assert tb.remind_pending_drafts(off, Bot(), LINK, NOW) == 0
+    assert len(st.tables[tb.SENT]) == 1
 
 
 def test_the_fix_button_on_a_blocked_draft_sends_the_blockers_to_the_worker():
@@ -326,24 +300,6 @@ def test_the_fix_button_on_a_blocked_draft_sends_the_blockers_to_the_worker():
     row = [p for p in st.tables[db.POSTS] if p["id"] == "b1"][0]
     assert row["revise_state"] == "new" and "1) " in row["revise_note"] and row["status"] == "draft"
     assert "already fixing" in tb.queue_fix(st, "b1", NOW), "once, not twice"
-
-
-def test_a_picture_blocker_is_not_a_fix_for_the_worker_and_a_reminder_is_claimed_once():
-    # Codex review on #339: (1) a still-drawing or deleted picture cannot be cleared by a caption rewrite; (2) two runs that both
-    # find a reminder due must not both send it
-    drawing = post("d1", media_ids=["m1"])
-    st = store(**{db.POSTS: [drawing], db.MEDIA: [PIC, {"id": "m1", "status": "working", "generated_media_url": None}]})
-    bot = Bot()
-    tb.send_draft(st, bot, CHAT, drawing, NOW)
-    flat = [b.get("callback_data", "") for row in bot.sent()[0]["reply_markup"]["inline_keyboard"] for b in row]
-    assert not any(c.startswith("c:fx:") for c in flat), "no Fix button when only a picture blocks"
-    assert "Nothing here that a rewrite can fix" in tb.queue_fix(st, "d1", NOW)
-    assert st.tables[db.POSTS][0].get("revise_state") in (None, ""), "nothing queued for the worker"
-    sent_at = "2026-11-07T00:00:00+00:00"
-    row = {"post_id": "a", "version": "2026-11-07T10:00:00.123456+00:00", "chat_id": CHAT, "message_id": 5, "sent_at": sent_at}
-    st2 = store(**{db.POSTS: [post("a", date="2026-11-08")], tb.SENT: [dict(row)]})
-    assert tb._claim_remind(st2, post("a"), CHAT, NOW, row) is True
-    assert tb._claim_remind(st2, post("a"), CHAT, NOW, row) is False, "the second run read the same old sent_at and loses"
 
 
 def test_redraw_button_asks_the_worker_once_and_the_command_counts_what_needs_it():
@@ -516,78 +472,3 @@ def test_draf_lists_every_draft_and_a_past_one_says_approve_moves_it():
     assert "Lulus akan memindahkannya" in undated["text"]
     assert [p["id"] for p in tb.drafts(st, 50, NOW)] == ["old", "p1", "nodate"]
 
-
-def _waiting(posts):
-    sents = [{"post_id": p["id"], "version": "2026-11-07T10:00:00.123456+00:00", "chat_id": CHAT, "message_id": 5,
-              "sent_at": "2026-11-07T00:00:00+00:00"} for p in posts]          # 12 hours before NOW
-    return sents
-
-
-def test_reminders_go_in_one_batch_every_four_hours_not_one_per_draft():
-    """Wan, 8 Dec 2026: "kenapa dekat telegram banyak post sama perlu approval": 89 reminders in a day."""
-    posts = [post(f"p{i}", date="2026-11-20") for i in range(8)]
-    st = store(**{db.POSTS: posts, tb.SENT: _waiting(posts)})
-    bot = Bot()
-    t0 = NOW - timedelta(hours=6)                                 # 14:00 Malaysia: +4 hours is still before the quiet hours
-    assert tb.remind_pending_drafts(st, bot, LINK, t0) == tb.REMIND_PER_RUN == 3
-    assert tb.remind_pending_drafts(st, bot, LINK, t0 + timedelta(minutes=15)) == 0, "the media run 15 minutes later: nothing"
-    assert tb.remind_pending_drafts(st, bot, LINK, t0 + timedelta(hours=3)) == 0, "not before four hours"
-    assert tb.remind_pending_drafts(st, bot, LINK, t0 + timedelta(hours=4, minutes=1)) == 3, "the next batch: other drafts"
-    asked = [r["post_id"] for r in st.tables[tb.SENT] if str(r["sent_at"]) > "2026-11-07T05"]
-    assert len(set(asked)) == 6, "every draft gets its turn before any is asked about twice"
-
-
-def test_a_slot_within_two_days_goes_first_and_two_drafts_of_one_source_never_share_a_batch():
-    near = post("near", date="2026-11-08", idea_id="i1")
-    twin = post("twin", date="2026-11-08", idea_id="i2")
-    far = post("far", date="2026-11-30", idea_id="i3")
-    other = post("other", date="2026-11-30", idea_id="i4")
-    ideas = [{"id": "i1", "source_title": "Pelabelan makanan KKM 2023: Prosedur semakan"},
-             {"id": "i2", "source_title": "Pelabelan makanan KKM 2023: Prosedur  semakan"},
-             {"id": "i3", "source_title": "WTO"}, {"id": "i4", "source_title": "Halal"}]
-    posts = [far, twin, other, near]
-    sents = _waiting(posts)
-    sents[0]["sent_at"] = "2026-11-06T00:00:00+00:00"            # far was asked about longest ago, but near is urgent
-    st = store(**{db.POSTS: posts, tb.SENT: sents, db.IDEAS: ideas})
-    tb.remind_pending_drafts(st, Bot(), LINK, NOW)
-    done = [e["ref_id"] for e in st.tables[db.LOG] if e["event"] == "post.reminded"]
-    assert done[0] in ("near", "twin") and not ("near" in done and "twin" in done), done
-
-
-def test_a_rejected_post_is_never_reminded_or_sent_again():
-    gone, kept = post("gone", date="2026-11-08"), post("kept", date="2026-11-09")
-    st = store(**{db.POSTS: [gone, kept], tb.SENT: _waiting([gone, kept])})
-    st.tables[db.POSTS][0]["status"] = "rejected"
-    bot = Bot()
-    assert tb.remind_pending_drafts(st, bot, LINK, NOW) == 1
-    assert [e["ref_id"] for e in st.tables[db.LOG] if e["event"] == "post.reminded"] == ["kept"]
-
-
-def _log_reminders(st, post_id, n):
-    st.tables.setdefault(db.LOG, [])
-    for _ in range(n):
-        st.tables[db.LOG].append({"event": "post.reminded", "ref_id": post_id, "at": "2026-11-06T00:00:00+00:00"})
-
-
-def test_a_draft_is_reminded_twice_at_most_and_then_waits_in_draf():
-    """Wan, 8 Dec 2026: "draft post berulang": one draft had five reminders in 21 hours."""
-    a, b = post("a", date="2026-11-08"), post("b", date="2026-11-09")
-    st = store(**{db.POSTS: [a, b], tb.SENT: _waiting([a, b])})
-    _log_reminders(st, "a", tb.MAX_REMINDERS)
-    _log_reminders(st, "b", tb.MAX_REMINDERS - 1)
-    t0 = NOW - timedelta(hours=6)
-    tb.remind_pending_drafts(st, Bot(), LINK, t0)
-    done = [e["ref_id"] for e in st.tables[db.LOG] if e["event"] == "post.reminded"][2 * tb.MAX_REMINDERS - 1:]
-    assert done == ["b"], "a had its two; b has one left"
-    assert tb.remind_pending_drafts(st, Bot(), LINK, t0 + timedelta(hours=5)) == 0, "nothing left to remind about"
-
-
-def test_a_draft_whose_source_is_already_an_approved_post_is_not_reminded():
-    """The Telegram Carousel button makes a second draft on a post's source: two of them were reminded on 8 Dec."""
-    twin, own = post("twin", date="2026-11-08", idea_id="i2"), post("own", date="2026-11-08", idea_id="i3")
-    have = post("have", status="approved", date="2026-11-20", idea_id="i1")
-    ideas = [{"id": "i1", "source_url": "guide://fsq#p188"}, {"id": "i2", "source_url": "guide://fsq#p188"},
-             {"id": "i3", "source_url": "guide://fsq#p200"}]
-    st = store(**{db.POSTS: [twin, own, have], tb.SENT: _waiting([twin, own]), db.IDEAS: ideas})
-    tb.remind_pending_drafts(st, Bot(), LINK, NOW - timedelta(hours=6))
-    assert [e["ref_id"] for e in st.tables[db.LOG] if e["event"] == "post.reminded"] == ["own"]

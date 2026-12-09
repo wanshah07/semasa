@@ -1099,6 +1099,15 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         raise IdeaError(f"this news already has a {earlier['status']} post for this stream "
                         f"({earlier.get('hook') or earlier.get('date') or earlier['id']}), so it is not written again. "
                         "For a follow-up, add a note saying what the new post should say, then Cuba lagi.")
+    brief_in = idea.get("brief") if isinstance(idea.get("brief"), dict) else {}
+    if brief_in.get("auto") and not str(idea.get("note") or "").strip():
+        # a draft is never written again for something Wan rejected (9 Dec 2026), whoever asked for it: auto-fill, a queued idea
+        # that was made before the rejection, a Telegram button. His own click with a note is a decision and passes.
+        from . import autofill, idea_failures
+        gone = autofill.rejected_source_match(store, idea)
+        if gone:
+            raise IdeaError(f"{idea_failures.TWIN_MARK} ({gone}), so it is not written again. For a follow-up, add a note saying "
+                            "what the new post should say, then Cuba lagi.")
     twin = same_event_written(store, llm, idea)
     if twin:
         raise IdeaError(f"the same event is already written up for this stream ({twin[:90]}), so it is not written again. "

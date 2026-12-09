@@ -3,7 +3,7 @@ every LinkedIn idea, picture, Telegram message and hand-over, touches no status,
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -53,13 +53,9 @@ def test_an_approved_linkedin_post_is_not_handed_over_while_on_hold_and_goes_whe
     assert li.sent == [(CAP, ["https://cdn/m1.png"])]
 
 
-def test_telegram_announces_and_reminds_no_linkedin_draft_while_on_hold():
+def test_telegram_announces_no_linkedin_draft_while_on_hold():
     li = post("l1", stream="linkedin", lang="en", text={"en": {"linkedin": "A LinkedIn draft for peers."}})
     st = store(**{db.POSTS: [li, post("p1")], db.SETTINGS: [HOLD]})
     bot = Bot()
     assert tb.push_new_drafts(st, bot, LINK, NOW) == 1
     assert all("LinkedIn" not in m["text"] for m in bot.sent())
-    sent = [{"post_id": "l1", "version": "x", "chat_id": LINK["chat_id"], "message_id": 5,
-             "sent_at": (NOW - timedelta(hours=9)).isoformat()}]
-    st = store(**{db.POSTS: [li], tb.SENT: sent, db.SETTINGS: [HOLD]})
-    assert tb.remind_pending_drafts(st, Bot(), LINK, NOW) == 0

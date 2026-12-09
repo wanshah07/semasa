@@ -1,6 +1,6 @@
 """The Telegram artwork guard (Wan, 7 Dec 2026: "why the draft issue to telegram do not have carousel or single card, make it
-guard"): a draft is never announced or reminded without its carousel or card, a failed picture job is put back to draw (a few
-a run, twice each), the drafts that stay without are said once, and a draft announced bare is sent again when it has one."""
+guard"): a draft is never announced without its carousel or card, a failed picture job is put back to draw (a few a run, twice
+each), the drafts that stay without are said once. A draft is announced ONCE and never repeated (Wan, 9 Dec 2026)."""
 from __future__ import annotations
 
 import sys
@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_telegram_bot import CHAT, LINK, NOW, Bot, post, store  # noqa: E402
+from test_telegram_bot import LINK, NOW, Bot, post, store  # noqa: E402
 
 from semasa import art_guard, db  # noqa: E402
 from semasa import telegram_bot as tb  # noqa: E402
@@ -56,44 +56,18 @@ def test_the_guard_puts_back_only_a_few_jobs_a_run_and_never_for_a_slot_already_
     assert len(pending) == art_guard.REQUEUE_PER_RUN and "jo" not in pending
 
 
-def test_a_draft_with_its_carousel_is_announced_and_a_bare_one_is_sent_again_once_it_has_one():
-    p = fresh()
-    st = store(**{db.POSTS: [p], db.MEDIA: [job(status="done", meta={"slide_urls": SLIDES})]})
+def test_a_draft_with_its_carousel_is_announced_once_and_never_sent_again_even_when_it_waits_for_days():
+    """Wan, 9 Dec 2026: "remove feature that need to repeat message in telegram if not yet approved"."""
+    st = store(**{db.POSTS: [fresh()], db.MEDIA: [job(status="done", meta={"slide_urls": SLIDES})]})
     bot = Bot()
     assert tb.push_new_drafts(st, bot, LINK, NOW) == 1
     assert len([c for c in bot.calls if c[0] == "sendPhoto"]) == 3
     assert st.tables[tb.SENT][0]["artwork"] == 3
-
-    bare = fresh()
-    st = store(**{db.POSTS: [bare], db.MEDIA: [job()],
-                  tb.SENT: [{"post_id": "p1", "version": "x", "chat_id": CHAT, "message_id": 5, "artwork": 0,
-                             "sent_at": (NOW - timedelta(hours=9)).isoformat()}]})
-    bot = Bot()
-    assert art_guard.resend_with_artwork(st, bot, LINK, NOW) == 0, "still no artwork: not sent again"
-    st.tables[db.MEDIA][0].update(status="done", meta={"slide_urls": SLIDES})
-    assert art_guard.resend_with_artwork(st, bot, LINK, NOW) == 1
-    assert "sebelum ini dihantar tanpa gambar" in bot.sent()[-1]["text"]
-    assert st.tables[tb.SENT][0]["artwork"] == 3
-    assert art_guard.resend_with_artwork(st, bot, LINK, NOW) == 0, "once"
-
-
-def test_a_resend_is_quiet_at_night_and_a_linkedin_draft_of_words_alone_is_never_held():
-    st = store(**{db.POSTS: [fresh()], db.MEDIA: [job(status="done", meta={"slide_urls": SLIDES})],
-                  tb.SENT: [{"post_id": "p1", "version": "x", "chat_id": CHAT, "message_id": 5, "artwork": 0,
-                             "sent_at": NOW.isoformat()}]})
-    night = NOW.replace(hour=17)                 # 01:00 Malaysia
-    assert art_guard.resend_with_artwork(st, Bot(), LINK, night) == 0
-    li = post("l1", stream="linkedin", media_ids=[], lang="en", created_at=(NOW - timedelta(hours=5)).isoformat())
-    assert art_guard.art_state(store(**{db.POSTS: [li], db.MEDIA: []}), li, NOW)["state"] == "none"
-    li_dead = art_guard.art_state(store(**{db.POSTS: [li], db.MEDIA: [job(post_id="l1")]}), li, NOW)
-    assert li_dead["state"] == "missing", "a LinkedIn draft that asked for a card and has none is held back"
-
-
-def test_a_reminder_never_asks_about_a_draft_with_no_artwork():
-    st = store(**{db.POSTS: [fresh(slides=[{"title": "words only"}])], db.MEDIA: [job()],
-                  tb.SENT: [{"post_id": "p1", "version": "x", "chat_id": CHAT, "message_id": 5,
-                             "sent_at": (NOW - timedelta(hours=20)).isoformat()}]})
-    assert tb.remind_pending_drafts(st, Bot(), LINK, NOW) == 0, "it used to remind about a draft that had slides in words only"
+    sent = len(bot.calls)
+    for hours in (1, 5, 13, 29, 53, 77):          # a run every few hours for three days: the draft is still unanswered
+        assert tb.push_new_drafts(st, bot, LINK, NOW + timedelta(hours=hours)) == 0
+    assert len(bot.calls) == sent, "nothing is sent again"
+    assert not hasattr(tb, "remind_pending_drafts") and not hasattr(art_guard, "resend_with_artwork")
 
 
 def test_single_card_never_rewrites_a_multi_slide_carousel_job():

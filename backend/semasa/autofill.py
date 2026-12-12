@@ -413,14 +413,33 @@ def same_story_profile(a: tuple[frozenset[str], ...], b: tuple[frozenset[str], .
     return bool(a[2] & b[2]) and len(a[1] & b[1]) >= 4
 
 
+# AN OFFICIAL ITEM IS IDENTIFIED BY ITS ADDRESS AND ITS TITLE, NOT BY THE NAMES IT SHARES (12 Dec 2026). The name-weighted
+# comparison was made for the NEWS, where one event arrives under several headlines. Applied to a regulator's feed it read every
+# FSA recall as the Pladis recall ("FSA" plus "recalls because of undeclared ... allergy"), every Bayan Linnas as one fatwa
+# ("Linnas" plus four words) and most of Wan's own OneDrive questions as already written: 105 of the 106 unused items in the
+# four ws.regulab domains were dropped, and autofill wrote nothing for 58 empty slots. These sections keep the title rule
+# (same_event) and the used-link check; a headline seen twice is still one story. MYRA's rows are log fragments, not headlines,
+# and keep the full comparison.
+BY_ADDRESS = ("regulatory", "publication", "website", "folder")
+_UPDATE_TAIL = re.compile(r"[-_/]?update[-_]?\d+/?$", re.I)
+
+
+def alert_of(url: Any) -> str:
+    """One alert under all its updates: a regulator republishes a recall as ".../fsa-aa-54-2026-update-1" and "-update-2", each
+    with its own headline ("Update 2 - Healthy Fit recalls ..."), and the three are one story."""
+    return _UPDATE_TAIL.sub("", str(url or "").strip())
+
+
 def one_per_story(rows: list[dict[str, Any]], spent_stories: set[str] | None = None,
-                  spent_profiles: list[tuple[frozenset[str], ...]] | None = None) -> list[dict[str, Any]]:
+                  spent_profiles: list[tuple[frozenset[str], ...]] | None = None,
+                  spent_urls: set[str] | None = None) -> list[dict[str, Any]]:
     """Each story once: the first of its rows wins, a row with the paper's own link is preferred to a Google News redirect (the
     writer can read the article behind it), and a story an idea already used is dropped whatever its link or its wording.
     `spent_profiles` (used_profiles) adds the name-weighted comparison, with the summary, to the title one."""
     spent = set(spent_stories or ())
     spent_tokens = [story_tokens(k) for k in spent]
     spent_profiles = list(spent_profiles or [])
+    spent_alerts = {alert_of(u) for u in (spent_urls or ()) if u}
     best: dict[str, dict[str, Any]] = {}
     profiles: dict[str, tuple[frozenset[str], ...]] = {}
     order: list[str] = []
@@ -438,10 +457,17 @@ def one_per_story(rows: list[dict[str, Any]], spent_stories: set[str] | None = N
                 order.append(key)
             continue
         prof = story_profile(r.get("title"), r.get("summary"))
+        official = r.get("section") in BY_ADDRESS
+        if official:
+            alert = alert_of(r.get("url"))
+            if alert in spent_alerts:
+                continue                                   # an update of an alert already written, or already in this batch
+            spent_alerts.add(alert)
         if key not in best and (any(same_event(prof[0], t) for t in spent_tokens)
-                                or any(same_story_profile(prof, q) for q in spent_profiles)):
+                                or (not official and any(same_story_profile(prof, q) for q in spent_profiles))):
             continue                                       # the same event under another headline, already written up
-        twin = key if key in best else next((k for k in order if same_story_profile(prof, profiles[k])), None)
+        same = (lambda a, b: same_event(a[0], b[0])) if official else same_story_profile
+        twin = key if key in best else next((k for k in order if same(prof, profiles[k])), None)
         if twin is None:
             best[key], profiles[key] = r, prof
             order.append(key)
@@ -769,13 +795,15 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
         return []
     urls = [r["url"] for r in rows]
     spent: set[str] = set()
-    for chunk in db._in_filter_chunks(urls):
+    alerts = sorted({alert_of(u) for u in urls if alert_of(u) != u} | {u for u in urls})
+    for chunk in db._in_filter_chunks(alerts):
         spent |= {r.get("source_url") for r in (store.table(db.IDEAS).select("source_url").in_("source_url", chunk)
                                                 .execute().data or [])}
     gone = rejected_stories(store)         # a story behind a rejected post is spent for good, not for 14 days
     return one_per_story([r for r in rows if r["url"] not in spent],
                          used_stories(store, now=now) | {k for k in (story_key(t) for t, _ in gone) if k},
-                         used_profiles(store, now=now) + [p for p in (story_profile(t, sm) for t, sm in gone) if p[0]])
+                         used_profiles(store, now=now) + [p for p in (story_profile(t, sm) for t, sm in gone) if p[0]],
+                         spent)
 
 
 # What an official announcement looks like in a title or a summary: a recall, a ban, a warning, a circular or a notice. Whole

@@ -361,7 +361,10 @@ class _BufferView:
         if channel_id not in self.cache:
             self.cache[channel_id] = self.client.posts(
                 [channel_id], (self.now - timedelta(days=3)).isoformat(), (self.now + LOOKAHEAD + timedelta(days=2)).isoformat())
-        key = senders.text_key(text)
+        # A THREADS CHAIN COMES BACK WITHOUT ITS `---` LINES (12 Dec 2026): Zernio's reading joins the chain's posts with a
+        # blank line, so a caption that marks its posts with `---` never matched its own chain, and a create that landed
+        # but timed out was sent a second time. The caption is matched whole, or as the chain it is sent as.
+        keys = {senders.text_key(text), senders.text_key("\n\n".join(senders.thread_levels(text)))}
         lo = due - ADOPT_WITHIN
         hi = (max(due, self.now) if due <= self.now + SHARE_NOW_WITHIN else due) + ADOPT_WITHIN
         for p in self.cache[channel_id]:
@@ -369,7 +372,7 @@ class _BufferView:
             if owner is not None and owner != str(post_id):
                 continue
             at = _parse(p.get("dueAt") or p.get("sentAt"))
-            if (p.get("status") not in ("error", "draft") and senders.text_key(p.get("text", "")) == key
+            if (p.get("status") not in ("error", "draft") and senders.text_key(p.get("text", "")) in keys
                     and at and lo <= at <= hi):
                 return p
         return None
@@ -1083,7 +1086,9 @@ def tally(store: Any, client: Any, now: datetime, counts: dict[str, int], settin
         # `all([])` is True: a post whose every channel was since switched off in settings must not read as posted
         if channels and all((published.get(c) or {}).get("status") == "sent" for c in channels):
             patch["status"] = "posted"
-        store.table(db.POSTS).update(patch).eq("id", post["id"]).execute()
+        # only a post still approved or scheduled is written: one pulled back to draft between this run's read and this
+        # write must not get its channel records (or "posted") put back on it
+        store.table(db.POSTS).update(patch).eq("id", post["id"]).in_("status", ["approved", "scheduled"]).execute()
 
 
 def main() -> int:

@@ -23,7 +23,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from . import compliance
+from . import compliance, db
 
 KEY_LEN = 120                 # letters of a caption that must match (web/src/lib/slots.js DUP_KEY_LEN)
 MIN_LEN = 20                  # a shorter caption carries too little to call a copy
@@ -88,5 +88,8 @@ def blockers(post: dict[str, Any], live: list[dict[str, Any]], resend: frozenset
 def load_live(store: Any, table: str, today: date) -> list[dict[str, Any]]:
     """Every approved, scheduled or posted post within the duplicate window of today (and the future)."""
     since = (today - timedelta(days=WINDOW_DAYS + 1)).isoformat()
-    return (store.table(table).select("id,stream,status,date,slot,hook,lang,text,published,approved_at,created_at")
-            .in_("status", list(LIVE)).gte("date", since).execute().data or [])
+    # read page by page: one plain read stops at 1000 rows, and past that the slot and duplicate checks went blind to
+    # whichever rows were left out
+    return db.fetch_all(lambda: store.table(table)
+                        .select("id,stream,status,date,slot,hook,lang,text,published,approved_at,created_at")
+                        .in_("status", list(LIVE)).gte("date", since).order("id"))

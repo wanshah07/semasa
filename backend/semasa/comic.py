@@ -432,6 +432,40 @@ def bubbles(script: dict[str, Any], side: int = SIDE, heads: Heads | None = None
     raise ComicError("the words do not fit above the people at a readable size: shorten the longest bubble")
 
 
+ROOM_STEPS = (0.34, 0.44, 0.52)   # the empty top a crowded panel is given, as a share of its side: tried in order
+ROOM_MOST = 0.42                  # a panel's drawing is never moved down by more than this share (its bottom is cut by as much)
+
+
+def make_room(art: Image.Image | bytes, heads: Heads, share: float, side: int = SIDE) -> Image.Image:
+    """The LAST resort before a comic is refused (12 Dec 2026: four of ten carousel comics failed with "a head touches the top
+    edge", each after two paid drawings). A panel whose highest head leaves less than `share` of the panel free has its
+    drawing moved DOWN inside the panel until it does (never more than ROOM_MOST): the bottom of the scene (a table, legs)
+    is cut by as much and the band opened at the top is the panel's own wall colour. A panel with room already is left as
+    drawn. Nothing is drawn again and no word is changed."""
+    img = Image.open(io.BytesIO(art)) if isinstance(art, bytes) else art
+    img = img.convert("RGB").resize((side, side), Image.LANCZOS)
+    half = side // 2
+    cut = round(half * HEAD_EDGE)
+    for k in range(PANELS):
+        top = min(heads.tops[k])
+        want = share * half
+        if top >= want:
+            continue
+        down = min(round(want - top), round(ROOM_MOST * half))
+        if down < 2:
+            continue
+        box = ((k % 2) * half + cut, (k // 2) * half + cut, (k % 2) * half + half - cut, (k // 2) * half + half - cut)
+        inner = img.crop(box)
+        w, h = inner.size
+        small = inner.resize((HEAD_BINS * 2, HEAD_BINS * 2), Image.BOX)
+        px = list(small.get_flattened_data() if hasattr(small, "get_flattened_data") else small.getdata())
+        wall = _wall(px, HEAD_BINS * 2, max(2, round(HEAD_BINS * 2 * WALL_ROWS)))
+        moved = Image.new("RGB", (w, h), wall)
+        moved.paste(inner.crop((0, 0, w, h - down)), (0, down))
+        img.paste(moved, box[:2])
+    return img
+
+
 def letter(art: Image.Image | bytes, script: dict[str, Any], side: int = SIDE, heads: Heads | None = None) -> Image.Image:
     """The wordless comic with Semasa's own bubbles and words on it, as a square picture. The bubbles go where the picture is
     empty (`heads`, measured from the picture itself unless given); NoRoom when the words cannot be placed without covering

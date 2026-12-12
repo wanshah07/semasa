@@ -26,7 +26,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import db, publisher, senders, telegram_bot
+from . import db, publisher, rollforward, senders, stream_pause, telegram_bot
 from .config import SupabaseSettings
 from .log import get_logger
 
@@ -50,6 +50,7 @@ def _seen(store: Any, post_id: str, title: str, due: str = "") -> bool:
 def problems(store: Any, zernio: Any, now: datetime, settings: dict[str, Any]) -> list[dict[str, str]]:
     """[{post_id, channel, kind, title, message}] for everything that is wrong right now (not yet de-duplicated)."""
     out: list[dict[str, str]] = []
+    paused = stream_pause.linkedin_paused(settings=settings)
     posts = db.fetch_all(lambda: store.table(db.POSTS).select("*").in_("status", ["approved", "scheduled", "posted"])
                          .not_.is_("date", "null"))
     for post in posts:
@@ -79,11 +80,17 @@ def problems(store: Any, zernio: Any, now: datetime, settings: dict[str, Any]) -
                             "message": f"{ch} still not sent {int((now - due).total_seconds() // 60)} minutes after its slot"
                                        + (f" (Zernio: {raw})" if raw else ""),
                             "title": f"Belum keluar di {ch}: {_hook(post)}", "due": due.isoformat()})
-        if post.get("status") == "approved" and due < now - publisher.LATE_GRACE:
+        # a LinkedIn post on hold is not "missed": the publisher leaves it where it is until Wan lifts the pause, so saying
+        # "the publisher moves it" every day was untrue and was noise (12 Dec 2026)
+        if post.get("status") == "approved" and due < now - publisher.LATE_GRACE and not (paused and stream_pause.held(post)):
             for ch in publisher.post_channels(settings, post):
                 if not published.get(ch):
+                    rec = (post.get("errors") or {}).get(ch) if isinstance(post.get("errors"), dict) else None
+                    stays = rollforward.blocked_for_good(post, settings) and isinstance(rec, dict)
                     out.append({"post_id": pid, "channel": ch, "kind": "missed",
-                                "message": f"{ch} was never handed over and its slot has passed; it is never sent late: the "
+                                "message": (f"{ch} refused this post and its slot has passed: {str(rec.get('message'))[:200]}. "
+                                            "It stays where it is: fix it in Semasa and approve it again") if stays else
+                                           f"{ch} was never handed over and its slot has passed; it is never sent late: the "
                                            "publisher moves it to the next free slot at its next run",
                                 "title": f"Terlepas slot di {ch}: {_hook(post)}", "due": due.isoformat()})
         if again and due < now - publisher.LATE_GRACE:

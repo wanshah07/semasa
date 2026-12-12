@@ -129,6 +129,22 @@ def describe(post: dict[str, Any], old: dict[str, Any], why: str) -> str:
     return f"• {who}: {name}\n  {was} → {post['date']} {post['slot']} MYT ({WHY_WORDS.get(why, why)})"
 
 
+def blocked_for_good(post: dict[str, Any], settings: dict[str, Any]) -> bool:
+    """A missed post that a new slot would not help (12 Dec 2026). Two cases, both found live:
+    an UNCONFIRMED send (LinkedIn timed out and may have the post already): moving it changed the send's fingerprint, the
+    "never send again" record stopped matching and the post went out a second time; and a post EVERY channel has refused
+    itself (no pictures: "this post is words only"): it took a real slot, was refused again, and moved again at every slot for
+    ever, with a Telegram each time. Both stay where they are until Wan edits or re-approves the post."""
+    from . import publisher
+    errors = post.get("errors") if isinstance(post.get("errors"), dict) else {}
+    recs = {c: r for c, r in errors.items() if c != "scan" and isinstance(r, dict)}
+    if any(r.get("unconfirmed") for r in recs.values()):
+        return True
+    channels = publisher.post_channels(settings, post)
+    # a transient failure that gave up (an outage) is worth a new slot; a refusal of the post itself is not
+    return bool(channels) and all(isinstance(recs.get(c), dict) and recs[c].get("kind") != "transient" for c in channels)
+
+
 def roll_missed(store: Any, posts: list[dict[str, Any]], settings: dict[str, Any], now: datetime,
                 linkedin_queued: bool = False, notify: Any = None) -> list[dict[str, Any]]:
     """The publisher's roll-forward. Every APPROVED post in `posts` with nothing handed over yet (no `published` record) whose
@@ -142,6 +158,8 @@ def roll_missed(store: Any, posts: list[dict[str, Any]], settings: dict[str, Any
     for i, post in enumerate(posts):
         stream = post.get("stream") or "regulab"
         if post.get("status") != "approved" or post.get("published"):
+            continue
+        if blocked_for_good(post, settings):
             continue
         if not slot_gone(stream, post.get("date"), post.get("slot"), now, linkedin_queued and stream == "linkedin"):
             continue

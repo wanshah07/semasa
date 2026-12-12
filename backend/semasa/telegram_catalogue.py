@@ -440,6 +440,15 @@ def requeue_single(store: Any, post_id: str, look: str, picture: str, link: dict
     `design: card`, and the card check then refused its many slides ("a card is one picture", 14 jobs on 7 Dec 2026), leaving
     the draft with no picture at all. It gets a new card draft from the writer instead, the way Carousel does, and the draft
     in hand is untouched."""
+    # ONLY A DRAFT IS REDRAWN (12 Dec 2026). The option message keeps its buttons after the post is approved, and this ran
+    # for any status: the worker is the service role, so the page's media gate never saw it, and an approved or scheduled
+    # post's card was redrawn in a look Wan had not seen (a posted one spent image credit on an archived picture).
+    state = store.table(db.POSTS).select("id,status").eq("id", post_id).limit(1).execute().data or []
+    if not state:
+        return "That draft was not found."
+    if state[0].get("status") != "draft":
+        return ("This post is no longer a draft, so its picture stays as approved. "
+                "Send it back to draft in Semasa first if it needs a new card.")
     rows = (store.table(db.MEDIA).select("id,meta,status").eq("post_id", post_id).eq("mode", "slides")
             .order("created_at", desc=True).limit(1).execute().data or [])
     meta = dict(rows[0].get("meta") or {}) if rows else {}

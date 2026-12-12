@@ -35,12 +35,13 @@ import html as htmllib
 import os
 import re
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import requests
 
-from . import billing, caption_fit, compliance, db, motion_review, motion_skins, rollforward
+from . import art_guard, billing, caption_fit, compliance, db, motion_review, motion_skins, rollforward
 from . import telegram_catalogue as cat
 from . import telegram_menu as menu
 from . import telegram_tools as tt
@@ -60,6 +61,8 @@ URL_RE = re.compile(r"https?://[^\s<>\"']+")
 PER_RUN = 30                     # inbox rows a run
 PUSH_PER_RUN = 5                 # new drafts pushed a run
 MSG_MAX = 3900                   # Telegram's limit is 4096
+RETRY_AFTER_MAX = 20.0            # the longest a throttled call waits before its one retry (seconds)
+STALE_WORKING = timedelta(minutes=15)   # a tap still `working` after this belonged to a run that died
 MYT = timedelta(hours=8)
 LATE_GRACE = timedelta(minutes=45)   # publisher.LATE_GRACE and the page's PostEditor: a slot more than 45 min gone never sends
 COMMANDS = [
@@ -121,6 +124,7 @@ def function_url() -> str:
 class Bot:
     def __init__(self, token: str, session: Any = None):
         self.token, self.http = token, session or requests.Session()
+        self.sleep = time.sleep
 
     def _post(self, method: str, timeout: int, **kw: Any) -> Any:
         try:
@@ -129,11 +133,19 @@ class Bot:
             raise TelegramError(f"{method}: {type(exc).__name__}: {scrub(exc, self.token)}") from None
 
     def call(self, method: str, **params: Any) -> Any:
-        r = self._post(method, 30, json=params)
-        try:
-            body = r.json()
-        except ValueError:
-            body = {}
+        body: dict[str, Any] = {}
+        for attempt in (1, 2):
+            r = self._post(method, 30, json=params)
+            try:
+                body = r.json()
+            except ValueError:
+                body = {}
+            # Telegram says how long to wait when it throttles (429): wait that once, capped, instead of dropping the message
+            wait = ((body.get("parameters") or {}).get("retry_after") if isinstance(body, dict) else None)
+            if attempt == 1 and not body.get("ok") and body.get("error_code") == 429 and wait:
+                self.sleep(min(float(wait), RETRY_AFTER_MAX))
+                continue
+            break
         if not body.get("ok"):
             why = str(body.get("description") or f"HTTP {getattr(r, 'status_code', '?')}").replace(self.token, "***")
             raise TelegramError(f"{method}: {why}")
@@ -310,6 +322,15 @@ def scan(store: Any, post: dict[str, Any], now: datetime | None = None) -> tuple
         hard.append("gambar belum siap dijana")
     if len(media) < len(post.get("media_ids") or []):
         hard.append("gambar yang dilampirkan sudah dipadam")
+    # ARTWORK THAT IS NOT ON THE POST YET STOPS THE APPROVAL (12 Dec 2026). This check only read media_ids, so a draft whose
+    # carousel job was still drawing had nothing to flag; approved, it could never get its pictures (the worker attaches to
+    # a draft only) and the publisher refused it as "words only".
+    if post.get("status") == "draft":
+        art = art_guard.art_state(store, post, now)["state"]
+        if art == "drawing" and "gambar belum siap dijana" not in hard:
+            hard.append("gambar belum siap dijana")
+        elif art == "missing":
+            hard.append("gambar tiada: lukis semula dahulu")
     return flags, hard
 
 
@@ -1267,12 +1288,26 @@ def handle_message(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, An
     return "answered: " + reply[:800]
 
 
+def release_stale(store: Any, now: datetime | None = None) -> int:
+    """A run that died (the job's timeout, a crash) left the taps it had claimed as `working` for good, an Approve among them.
+    Rows still `working` after STALE_WORKING go back to `new`. Never raises: a failed sweep must not stop the run."""
+    try:
+        cut = ((now or datetime.now(UTC)) - STALE_WORKING).isoformat()
+        got = store.table(INBOX).update({"status": "new"}).eq("status", "working").lt("claimed_at", cut).execute().data
+        return len(got or [])
+    except Exception as exc:  # noqa: BLE001
+        log.info("stale telegram rows not released: %s", str(exc)[:120])
+        return 0
+
+
 def claim(store: Any) -> list[dict[str, Any]]:
+    release_stale(store)
     rows = store.table(INBOX).select("*").in_("kind", ["private", "callback"]).eq("status", "new").order("id") \
         .limit(PER_RUN).execute().data or []
     out = []
     for r in rows:
-        got = store.table(INBOX).update({"status": "working"}).eq("id", r["id"]).eq("status", "new").execute().data
+        got = store.table(INBOX).update({"status": "working", "claimed_at": datetime.now(UTC).isoformat()}) \
+            .eq("id", r["id"]).eq("status", "new").execute().data
         if got:
             out.append(r)
     return out

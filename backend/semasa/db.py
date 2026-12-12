@@ -328,6 +328,23 @@ def recover_stale_media(db: Client, stale_minutes: int, max_attempts: int = 3) -
     return n
 
 
+def _art_left_off(db: Client, post: dict[str, Any] | None, post_id: str, media_id: str) -> None:
+    """Say so when finished artwork could not go on its post because the post is no longer a draft (12 Dec 2026). This was
+    silent, and two approved posts sat with no pictures until the publisher refused them. Only a post that is approved or
+    scheduled with NO picture of its own is worth a warning: a redraw queued for a post that already has its art is the
+    ordinary case this guard exists for. Never raises."""
+    try:
+        if not post or post.get("status") not in ("approved", "scheduled") or media_id in (post.get("media_ids") or []):
+            return
+        if post.get("media_ids"):
+            return
+        log_event(db, "warn", "media", "media.art_left_off",
+                  f"Gambar siap tetapi post sudah {post['status']} tanpa gambar: pulangkan ke draf untuk lampirkannya",
+                  ref_table=POSTS, ref_id=post_id, detail={"media_id": media_id, "status": post["status"]})
+    except Exception as exc:  # noqa: BLE001
+        log.info("could not report artwork left off post %s: %s", post_id, str(exc)[:120])
+
+
 def attach_media_to_draft(db: Client, post_id: str, media_id: str) -> None:
     """Add a finished picture to its post, but only while the post is a DRAFT: adding a
     picture to an approved post would publish something Wan never saw (the page-side gate
@@ -335,6 +352,7 @@ def attach_media_to_draft(db: Client, post_id: str, media_id: str) -> None:
     try:
         rows = db.table(POSTS).select("id,status,media_ids").eq("id", post_id).limit(1).execute().data or []
         if not rows or rows[0]["status"] != "draft":
+            _art_left_off(db, rows[0] if rows else None, post_id, media_id)
             return
         ids = list(rows[0].get("media_ids") or [])
         if media_id in ids:
@@ -350,6 +368,7 @@ def attach_slides_to_draft(db: Client, post_id: str, media_id: str) -> None:
     try:
         rows = db.table(POSTS).select("id,status,media_ids").eq("id", post_id).limit(1).execute().data or []
         if not rows or rows[0]["status"] != "draft":
+            _art_left_off(db, rows[0] if rows else None, post_id, media_id)
             return
         ids = list(rows[0].get("media_ids") or [])
         if media_id in ids:

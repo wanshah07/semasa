@@ -169,12 +169,33 @@ def _art(script: dict[str, Any], style: dict[str, Any] | None, draw: Any, read: 
         if keep is not None:
             keep.update(art=art, wordless=True)
         return lettered, {**words, "path": "art", "exact": True, "by": "semasa", "retried": attempt > 0}
+    made = _make_room(art, script, heads, words, keep)
+    if made:
+        return made
     words["why"] = f"{reason} (drawn twice)"
     if read is not None:
         got = _full(script, style, draw, read, words, keep)
         if got:
             return got[0], {**got[1], "why": f"{words['why']}: the picture maker's own words are used instead"}
     raise comic.NoRoom(f"{words['why']}. Shorten the longest bubble or ask for fewer words, then draw again")
+
+
+def _make_room(art: Image.Image, script: dict[str, Any], heads: Any, words: dict[str, Any],
+               keep: dict[str, Any] | None) -> tuple[Image.Image, dict[str, Any]] | None:
+    """The last drawing with its crowded panels moved down to open room for the bubbles (comic.make_room), before the comic
+    is refused. No picture is paid for and no word changes; what was done is recorded in words["framing"]."""
+    for share in comic.ROOM_STEPS:
+        roomy = comic.make_room(art, heads, share)
+        try:
+            lettered = comic.letter(roomy, script)
+        except comic.NoRoom:
+            continue
+        if keep is not None:
+            keep.update(art=roomy, wordless=True)
+        words.setdefault("framing", []).append(
+            f"the drawing was moved down inside its crowded panels to leave {round(share * 100)}% of each free for the words")
+        return lettered, {**words, "path": "art", "exact": True, "by": "semasa", "retried": True, "made_room": share}
+    return None
 
 
 def _fit_shorter(art: Image.Image, script: dict[str, Any], heads: Any, fit: Any, words: dict[str, Any],

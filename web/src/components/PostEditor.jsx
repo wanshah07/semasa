@@ -203,7 +203,13 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
   if (unready.length) shownFlags.push({ hard: false, where: t("Gambar", "Pictures"), msg: failedPics.length
     ? t("{n} gambar gagal: post dihantar dengan gambar yang siap. Simpan atau buang di bawah.", "{n} picture(s) failed: the post goes with the pictures that are ready. Keep or remove them below.", { n: failedPics.length })
     : t("{n} gambar masih dilukis: post menunggunya", "{n} picture(s) still being drawn: the post waits for them", { n: unready.length }) });
-  const blocking = hard + (dups.length ? 1 : 0);      // a passed or held slot moves at Approve; pictures are notes
+  // ARTWORK STILL BEING DRAWN STOPS THE APPROVAL (12 Dec 2026). A carousel job is never on media_ids until it is done, so
+  // nothing above saw it, and a post approved meanwhile never got its pictures (the worker attaches to a draft only).
+  const drawing = post.status === "draft" ? mediaRows.filter((m) => m.post_id === post.id && !isUnsplash(m)
+    && (m.status === "pending" || m.status === "processing")) : [];
+  if (drawing.length) shownFlags.push({ hard: true, where: t("Gambar", "Pictures"), msg: t("{n} gambar masih dilukis: luluskan selepas ia siap",
+    "{n} picture(s) still being drawn: approve once they are ready", { n: drawing.length }) });
+  const blocking = hard + (dups.length ? 1 : 0) + (drawing.length ? 1 : 0);   // a passed or held slot moves at Approve
 
   function setCaption(lg, plat, v) {
     setText((prev) => ({ ...prev, [lg]: { ...(prev[lg] || {}), [plat]: v } }));

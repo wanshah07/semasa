@@ -75,7 +75,8 @@ def normalise(metrics: list[dict[str, Any]] | None) -> dict[str, Any]:
 def post_index(store: Any, channels: tuple[str, ...] = CHANNELS) -> dict[str, str]:
     """Buffer (or Zernio) post id → Semasa post id, from every post's `published` record (the publisher writes `id` per
     channel)."""
-    rows = store.table(db.POSTS).select("id,published").in_("status", ["scheduled", "posted"]).execute().data or []
+    rows = db.fetch_all(lambda: store.table(db.POSTS).select("id,published").in_("status", ["scheduled", "posted"])
+                        .order("id"))               # paged: past 1000 posts the rest read as "outside Semasa"
     out: dict[str, str] = {}
     for r in rows:
         pub = r.get("published") if isinstance(r.get("published"), dict) else {}
@@ -206,6 +207,39 @@ def zernio_rows(post: dict[str, Any], index: dict[str, str], now: datetime) -> l
     return out
 
 
+def own_replies(store: Any, rows: list[dict[str, Any]]) -> int:
+    """Take ws.regulab's OWN replies out of a Threads post's comment count (12 Dec 2026). A caption of several paragraphs goes
+    to Threads as a chain: the first post, then up to four replies by the same account (senders.thread_levels), and Threads
+    counts each as a comment. Every post read 1 to 4 comments at about twenty views, which was the chain, not an audience.
+    The chain's replies (levels - 1) are subtracted when the count holds at least that many; the platform's own figure stays
+    in the row's raw `metrics` list, with what was taken off beside it. Returns the rows changed. Never raises."""
+    mine = [r for r in rows if r.get("channel") == "threads" and r.get("post_id") and r.get("comments")]
+    if not mine:
+        return 0
+    try:
+        from . import caption_fit, compliance
+        ids = sorted({str(r["post_id"]) for r in mine})
+        posts: dict[str, dict[str, Any]] = {}
+        for i in range(0, len(ids), 100):
+            got = store.table(db.POSTS).select("id,stream,lang,text").in_("id", ids[i:i + 100]).execute().data or []
+            posts.update({str(p["id"]): p for p in got})
+        changed = 0
+        for r in mine:
+            post = posts.get(str(r["post_id"]))
+            if not post:
+                continue
+            text = caption_fit.fit(compliance.text_of(post, "threads", post.get("lang")), "threads", post.get("stream"))
+            own = len(senders.thread_levels(text)) - 1
+            if own > 0 and int(r["comments"]) >= own:
+                r["comments"] = int(r["comments"]) - own
+                r["metrics"] = [*(r.get("metrics") or []), {"type": "ownReplies", "value": own}]
+                changed += 1
+        return changed
+    except Exception as exc:  # noqa: BLE001 - the figures are still written as the platform gave them
+        log.info("own Threads replies not subtracted: %s", str(exc)[:160])
+        return 0
+
+
 def process_zernio(store: Any, settings: dict[str, Any], hub: Any, now: datetime) -> dict[str, int]:
     """Read every post the Zernio logins can see in the window and upsert its figures, one row per platform. That is the posts
     Zernio published and the ones published outside it, on the accounts Semasa holds (`hub.by_account`): a post on any other
@@ -231,6 +265,7 @@ def process_zernio(store: Any, settings: dict[str, Any], hub: Any, now: datetime
             counts["linked"] += 1 if row["post_id"] else 0
             counts["no_figures"] += 0 if row["metrics"] else 1
             rows.append(row)
+    counts["own_replies"] = own_replies(store, rows)
     for i in range(0, len(rows), 100):
         store.table(db.POST_METRICS).upsert(rows[i:i + 100], on_conflict="source,external_id").execute()
         counts["written"] += len(rows[i:i + 100])

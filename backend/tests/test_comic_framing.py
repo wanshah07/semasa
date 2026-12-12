@@ -186,20 +186,38 @@ def test_a_head_on_the_top_edge_is_drawn_once_more_and_a_good_second_drawing_is_
     assert "top edge of panel 1" in words["framing"][0] and words["retried"] is True
 
 
-def test_a_head_that_stays_on_the_top_edge_is_refused_with_that_reason_because_no_bubble_can_go_above_it():
+def test_a_head_that_stays_on_the_top_edge_gets_room_made_instead_of_a_refusal():
+    """12 Dec 2026: four of ten carousel comics were refused this way, each after two paid drawings. The second drawing is
+    kept and its crowded panel is moved down inside the panel, so the words fit above the people; nothing is drawn again."""
     draw = Maker(TOUCHING, TOUCHING)
-    with pytest.raises(comic.NoRoom, match="top edge of panel 1"):
-        comic_job.make(SCRIPT, None, draw, None, mode="art")
+    keep: dict = {}
+    pic, words = comic_job.make(SCRIPT, None, draw, None, mode="art", keep=keep)
+    assert len(draw.prompts) == 2, "no third picture is paid for"
+    assert words["path"] == "art" and words["made_room"] in comic.ROOM_STEPS and "moved down" in words["framing"][-1]
+    assert pic.size[0] == pic.size[1] and keep["wordless"] is True
+    after = comic.measure_heads(keep["art"])
+    assert min(after.tops[0]) >= words["made_room"] * 540 - 12, "the crowded panel's people now start below the freed band"
+    assert not after.edges[0]["top"], "no head against the top edge any more"
+    before = comic.measure_heads(TOUCHING)
+    assert after.tops[1] == before.tops[1], "a panel that already had room is left exactly as drawn"
 
 
-def test_no_room_twice_with_no_reader_is_refused_with_the_reason_and_never_covers_a_head():
+def test_make_room_never_moves_a_panel_by_more_than_its_cap():
+    heads = comic.measure_heads(TOUCHING)
+    out = comic.make_room(TOUCHING, heads, 0.95)
+    assert min(comic.measure_heads(out).tops[0]) <= min(heads.tops[0]) + comic.ROOM_MOST * 540 + 12
+
+
+def test_no_room_twice_with_no_reader_is_refused_with_the_reason_and_never_covers_a_head(monkeypatch):
+    monkeypatch.setattr(comic_job, "_make_room", lambda *a, **k: None)      # when even making room cannot place the words
     draw = Maker(TOO_HIGH, TOO_HIGH)
     with pytest.raises(comic.NoRoom, match="drawn twice.*Shorten"):
         comic_job.make(SCRIPT, None, draw, None, mode="art")
     assert len(draw.prompts) == 2
 
 
-def test_no_room_twice_falls_back_to_the_picture_makers_own_words_when_a_reader_can_check_them():
+def test_no_room_twice_falls_back_to_the_picture_makers_own_words_when_a_reader_can_check_them(monkeypatch):
+    monkeypatch.setattr(comic_job, "_make_room", lambda *a, **k: None)      # room could not be made: the reader's path is next
     script = comic_writer.assemble(
         {"title": SCRIPT["title"], "setting": "", "panels": SCRIPT["panels"]},
         comic_job.comic_library.series_of(comic_job.comic_library.library(None), "kak-lin-tanya"),
@@ -348,8 +366,9 @@ def test_no_room_tries_shorter_words_on_the_same_picture_before_paying_for_anoth
         asked.append(limit)
         return _short(SCRIPT)
     draw = Maker(TIGHT)
-    with pytest.raises(comic.NoRoom):
-        comic_job.make(SCRIPT, None, Maker(TIGHT), None, mode="art")      # without it: refused
+    plain = Maker(TIGHT)
+    _p, w = comic_job.make(SCRIPT, None, plain, None, mode="art")         # without it: a second drawing, then room is made
+    assert len(plain.prompts) == 2 and w.get("made_room")
     pic, words = comic_job.make(SCRIPT, None, draw, None, mode="art", fit=fit)
     assert len(draw.prompts) == 1, "no second picture was paid for"
     assert words["shortened"] == comic_writer.FIT_LIMITS[0] and asked == [comic_writer.FIT_LIMITS[0]]

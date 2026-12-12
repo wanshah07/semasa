@@ -54,10 +54,13 @@ def art_state(store: Any, post: dict[str, Any], now: datetime | None = None) -> 
         state = "none"
     elif not pics and any((j.get("provider") or "") == "unsplash" and j.get("status") == "pending" for j in jobs):
         state = "none"                     # an Unsplash search waits for Wan's pick in Semasa: that is not artwork gone missing
+    elif live:
+        # A FIRST PICTURE IS NOT THE WHOLE ARTWORK (12 Dec 2026). A draft with one finished picture and its carousel still
+        # drawing read "ready", was shown with Approve, and the carousel could then never be attached: the worker only
+        # adds art to a DRAFT. Two approved posts sat with no pictures that way. A live job means still drawing.
+        state = "drawing"
     elif pics:
         state = "ready"
-    elif live:
-        state = "drawing"
     elif not media and not jobs and str(post.get("created_at") or "") > (now - JUST_WRITTEN).isoformat():
         state = "drawing"                  # written this minute: its picture jobs may not be queued yet
     else:

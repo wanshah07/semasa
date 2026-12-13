@@ -1126,8 +1126,10 @@ class DayExtras:
     A kind a date already holds (any status) is not made twice, so a run, or the next run, never doubles a date. LinkedIn takes
     none of it (it cites no encyclopaedia, and the FAQ bank and the ayat are ws.regulab's, rule 7)."""
 
-    def __init__(self, store: Any, history_on: bool = True, evergreen_on: bool = True):
+    def __init__(self, store: Any, history_on: bool = True, evergreen_on: bool = True,
+                 blocked: tuple[str, ...] | list[str] = ()):
         self.store, self.history_on, self.evergreen_on = store, history_on, evergreen_on
+        self.blocked = tuple(blocked)                       # the blocked topics hold for a day's extra too (13 Dec 2026)
         self.todo: dict[str, list[str]] = {}
         self.skip = idea_failures.skipped(store)            # what a writer already refused: never offered again
         self._faqs: list[dict[str, Any]] | None = None
@@ -1242,7 +1244,14 @@ class DayExtras:
             self.todo[date] = [t for t in plan_for(date) if t not in have]
         while self.todo[date]:
             token = self.todo[date].pop(0)
-            return None if token == "regulator" else self._resolve(token, date)
+            if token == "regulator":
+                return None
+            got = self._resolve(token, date)
+            if got and self.blocked and blocked_by(got, self.blocked):
+                # A BLOCKED TOPIC IS BLOCKED IN "ON THIS DAY" TOO (13 Dec 2026, Wan: "block all recalls"). The extras never read
+                # the list, so a 1999 toy recall reached a video slot as a history film after recalls were blocked.
+                continue
+            return got
         return None
 
 
@@ -1328,7 +1337,7 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
             if not streams:
                 return "Autofill: LinkedIn is on hold and no other stream is switched on"
         pool = rank_candidates(candidates(store, now, cfg["news"], "faq" in cfg["focus"], cfg["unofficial"], cfg["blocked"]), now)
-        hist = DayExtras(store, cfg["history"], cfg["evergreen"])
+        hist = DayExtras(store, cfg["history"], cfg["evergreen"], cfg["blocked"])
         seen = {"pool": len(pool), "faq": sum(1 for x in pool if x.get("section") == "faq")}
         focus = Focus.load(store, cfg)
         papers = PaperQuota.read(store, cfg["linkedin_papers"], now) if "linkedin" in streams else None

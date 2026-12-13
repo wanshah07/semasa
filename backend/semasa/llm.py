@@ -535,6 +535,23 @@ class LLM:
         if not content.strip() and (choice.get("finish_reason") == "length" or msg.get("reasoning_content")):
             log.warning("LLM %s: no answer text; the model spent its %d tokens thinking (finish_reason=%s). Raise max_tokens "
                         "or pick a non-thinking model", model, max_tokens, choice.get("finish_reason"))
+            if choice.get("finish_reason") == "length" and max_tokens < OPENAI_THINK_MAX:
+                # ASKED ONCE MORE WITH ROOM TO THINK (13 Dec 2026). rootsys's model spent all 5000 tokens of every idea
+                # thinking and answered nothing; with every other writer out of credit, 43 ideas in a row failed "the writer
+                # did not answer" while rootsys still held 780M tokens. The same call again, with the thinking given room of
+                # its own on top of the answer and a low effort, the way the Claude path already does it.
+                body["max_tokens"] = min(OPENAI_THINK_MAX, max_tokens + OPENAI_THINK_ROOM)
+                if "reasoning_effort" in body or effort:
+                    body["reasoning_effort"] = "low"
+                r = requests.post(f"{base}/chat/completions", headers=headers, json=body,
+                                  timeout=max(self.s.timeout, OPENAI_THINK_TIMEOUT))
+                r.raise_for_status()
+                j = r.json()
+                _LAST_USAGE.update(_usage_from(j))
+                choice = (j.get("choices") or [{}])[0]
+                content = (choice.get("message") or {}).get("content") or ""
+                log.info("LLM %s: asked again with %d tokens: %s", model, body["max_tokens"],
+                         "answered" if content.strip() else f"still no answer (finish_reason={choice.get('finish_reason')})")
         return content
 
     def _anthropic(self, system: str, user: str | list[dict[str, Any]], max_tokens: int, model: str, base: str,
@@ -625,6 +642,9 @@ def takes_temperature(model: str) -> bool:
 ANTHROPIC_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 ANTHROPIC_DEFAULT_EFFORT = "medium"                 # Wan's choice on the API tab (settings.ai_team.efforts) replaces it
 # tokens added for the thinking, by effort; the answer keeps what the caller asked for
+OPENAI_THINK_ROOM = 8000                            # extra room a thinking model gets on its one retry (OpenAI dialect)
+OPENAI_THINK_MAX = 16000                            # the most that retry may ask for
+OPENAI_THINK_TIMEOUT = 180                          # seconds for that retry: thinking at length is slow
 ANTHROPIC_THINK_ROOM = {"low": 3000, "medium": 6000, "high": 9000, "xhigh": 11000, "max": 11000}
 ANTHROPIC_MAX_TOKENS = 16000                        # a call that is not streamed stays under this (Anthropic's own guidance)
 ANTHROPIC_THINK_TIMEOUT = 180                       # seconds: 16000 tokens at the 140 a second measured on 24 Nov, with slack

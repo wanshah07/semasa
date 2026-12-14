@@ -146,9 +146,11 @@ def config(settings: dict[str, Any], now: datetime | None = None) -> dict[str, A
         papers = PAPERS_PER_WEEK
     topics = raw.get("blocked_topics")
     blocked = tuple(str(t).strip().lower() for t in topics if str(t).strip()) if isinstance(topics, list) else BLOCKED_TOPICS
+    pd = raw.get("paper_domains")
+    papers_in = tuple(str(d).strip() for d in pd if str(d).strip()) if isinstance(pd, list) else PAPER_DOMAINS
     hosts = raw.get("blocked_exempt_hosts")
     exempt = tuple(str(h).strip().lower() for h in hosts if str(h).strip()) if isinstance(hosts, list) else BLOCK_EXEMPT_HOSTS
-    return {"enabled": on, "days_ahead": days, "blocked": blocked, "blocked_exempt": exempt,
+    return {"enabled": on, "days_ahead": days, "blocked": blocked, "blocked_exempt": exempt, "paper_domains": papers_in,
             "history": raw.get("history") is not False, "evergreen": raw.get("evergreen") is not False, "per_run": per,
             "streams": streams, "focus": focus, "focus_every": every,
             "regulab_only": only, "linkedin_papers": papers,
@@ -527,6 +529,17 @@ def is_open(item: dict[str, Any]) -> bool:
 # the blocked-topic check; `settings.autofill.blocked_exempt_hosts` replaces the list ([] = no exemption).
 BLOCK_EXEMPT_HOSTS = ("npra.gov.my", "moh.gov.my")
 
+# A PAPER IS WRITTEN FROM ONLY FOR COSMETICS, AND IN PLAIN WORDS (Wan, 14 Dec 2026: "buang idea farmaseutikal paper, masukkan
+# paper in layman untuk kosmetik saja"). With farmaseutikal switched on, eleven of eighteen new ideas were clinical papers on
+# psoriasis and lupus biologics: nothing a small business acts on. A paper in any other domain is no candidate;
+# `settings.autofill.paper_domains` replaces the list ([] = no papers at all).
+PAPER_DOMAINS = ("kosmetik", "sains_kosmetik")
+
+
+def is_paper(item: dict[str, Any]) -> bool:
+    url = str(item.get("url") or item.get("source_url") or "")
+    return item.get("section") == "publication" or "pubmed.ncbi" in url or "doi.org/" in url
+
 
 def exempt_host(url: Any, hosts: tuple[str, ...] | list[str]) -> bool:
     host = urlparse(str(url or "")).netloc.lower().split(":")[0]
@@ -769,7 +782,8 @@ def expert_candidates(store: Any, since: str) -> list[dict[str, Any]]:
 
 def candidates(store: Any, now: datetime | None = None, news: bool = False, faq: bool = False,
                unofficial: bool = False, blocked: tuple[str, ...] = BLOCKED_TOPICS,
-               exempt: tuple[str, ...] = BLOCK_EXEMPT_HOSTS) -> list[dict[str, Any]]:
+               exempt: tuple[str, ...] = BLOCK_EXEMPT_HOSTS,
+               paper_domains: tuple[str, ...] = PAPER_DOMAINS) -> list[dict[str, Any]]:
     """Feed items an idea has not used yet. A regulator's notice is fresh for FRESH_DAYS; the OneDrive angle bank is not news and
     has no age limit (its rows are written once, when a file is first read, and wait until they are used). Only OFFICIAL sections
     are read, and the newspaper headlines with them only when `news` is on (settings.autofill.news): facts first."""
@@ -808,7 +822,8 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
     # a row with no words to write from is no candidate: the OneDrive angle bank carried spreadsheet cells titled "40" and "0"
     # (25 Nov 2026), and the floor spent two of its first three ideas on them, each one failing "no fit" at the writer
     rows = [r for r in rows if usable_title(r.get("title"))
-            and (exempt_host(r.get("url"), exempt) or not blocked_by(r, blocked))]
+            and (exempt_host(r.get("url"), exempt) or not blocked_by(r, blocked))
+            and (not is_paper(r) or r.get("domain") in paper_domains)]
     docs = rejected_docs(store)
     if docs:
         rows = [r for r in rows if doc_of(r.get("url")) not in docs]       # a document Wan rejects more than he approves
@@ -1045,6 +1060,8 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         brief["faq_id"] = (item.get("raw") or {}).get("faq_id")
     if is_announcement(item):
         brief["announcement"] = True
+    if stream == "regulab" and is_paper(item):
+        brief["paper_layman"] = True           # a paper is told in plain words for a shop owner (14 Dec 2026)
     if item.get("section") in UNOFFICIAL_SECTIONS or item.get("section") == EXPERT:
         brief["unofficial"] = True             # what people are saying: Wan reviews it at approval (26 Nov 2026)
         brief["relate_regulatory"] = True
@@ -1364,7 +1381,7 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
             if not streams:
                 return "Autofill: LinkedIn is on hold and no other stream is switched on"
         pool = rank_candidates(candidates(store, now, cfg["news"], "faq" in cfg["focus"], cfg["unofficial"], cfg["blocked"],
-                                          cfg["blocked_exempt"]), now)
+                                          cfg["blocked_exempt"], cfg["paper_domains"]), now)
         from . import topic_learning
         # what has earned views is preferred inside its tier, two turns to one, never moved out of it (14 Dec 2026)
         pool = topic_learning.favour(pool, topic_learning.good_groups(store),

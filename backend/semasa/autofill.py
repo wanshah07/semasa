@@ -302,7 +302,7 @@ def asked_for(store: Any, stream: str) -> set[tuple[str, str]]:
     return out
 
 
-SELECT = "id,section,source,kind,title,url,summary,why,domain,raw,published_at,created_at"
+SELECT = "id,section,source,kind,title,url,summary,why,domain,raw,published_at,created_at,country"
 
 # Newspaper issues (isu semasa): used to come FIRST (Wan, 9 Nov 2026: "masukkan isu semasa sebagai prioriti idea dari surat khabar
 # dan relatekan dengan regulatori kalau boleh"). Reversed on 22 Nov 2026 (facts first): they are OFF for auto-fill unless
@@ -453,9 +453,11 @@ def one_per_story(rows: list[dict[str, Any]], spent_stories: set[str] | None = N
     order: list[str] = []
     for r in rows:
         key = story_key(r.get("title"))
+        if r.get("section") == "deadline":
+            key = str(r.get("url"))                        # each lead of a countdown is its own item, by its address
         if not key or key in spent:
             continue
-        if guidelines.by_scheme(r.get("url")):
+        if guidelines.by_scheme(r.get("url")) or r.get("section") == "deadline":
             # A SECTION OF A GUIDELINE IS NOT A NEWS STORY (5 Dec 2026). Every DRGD section names NPRA, QUEST and the PRH and
             # shares hundreds of words with the next one, so the name-weighted comparison read all of them as ONE story: one
             # guideline post, then the rest of the bank "already written" for 14 days. Its address is its identity (the used
@@ -534,6 +536,47 @@ BLOCK_EXEMPT_HOSTS = ("npra.gov.my", "moh.gov.my")
 # psoriasis and lupus biologics: nothing a small business acts on. A paper in any other domain is no candidate;
 # `settings.autofill.paper_domains` replaces the list ([] = no papers at all).
 PAPER_DOMAINS = ("kosmetik", "sains_kosmetik")
+
+
+# KIRAAN DETIK (Wan, 14 Dec 2026: the P2 groups). A deadline Wan has verified at its source (settings.deadlines: id, title, date,
+# domain, instrument, reference, source_url, quote, what, verified) is written as a countdown idea once in each lead window: the
+# first run inside 180 days of it, again inside 90, 30 and 7. An entry that is not `verified` is never written: a date with no
+# primary source is the one thing a post may not carry.
+DEADLINES_KEY = "deadlines"
+DEADLINE_LEADS = (365, 180, 90, 30, 7)
+
+
+def deadline_candidates(store: Any, now: datetime | None = None) -> list[dict[str, Any]]:
+    """The countdown items due now, one per deadline (its current lead window). Never raises."""
+    try:
+        rows = store.table(db.SETTINGS).select("value").eq("key", DEADLINES_KEY).execute().data or []
+        entries = (rows[0].get("value") or {}).get("items") or [] if rows else []
+    except Exception as exc:  # noqa: BLE001
+        log.info("deadlines not read: %s", str(exc)[:100])
+        return []
+    today = ((now or datetime.now(UTC)) + MYT).date()
+    out = []
+    for e in entries:
+        if not isinstance(e, dict) or e.get("verified") is not True or not e.get("source_url") or not e.get("id"):
+            continue
+        try:
+            due = datetime.fromisoformat(str(e.get("date"))[:10]).date()
+        except ValueError:
+            continue
+        left = (due - today).days
+        lead = next((n for n in sorted(DEADLINE_LEADS) if left <= n), None)
+        if left <= 0 or lead is None:
+            continue
+        summary = (f"{e.get('what') or ''}\n\nTarikh akhir: {due.isoformat()}. Instrumen: {e.get('instrument') or ''}"
+                   f"{' (' + str(e['reference']) + ')' if e.get('reference') else ''}. Sumber: {e['source_url']}"
+                   + (f"\nPetikan: \"{e['quote']}\"" if e.get("quote") else ""))
+        out.append({"id": f"deadline:{e['id']}:{lead}", "section": "deadline", "source": e.get("instrument") or "Deadline",
+                    "kind": "deadline", "title": str(e.get("title") or ""), "url": f"deadline://{e['id']}/{lead}",
+                    "summary": summary, "why": None, "domain": e.get("domain"), "published_at": None,
+                    "created_at": (now or datetime.now(UTC)).isoformat(), "country": e.get("country") or "MY",
+                    "raw": {"deadline": {"date": due.isoformat(), "instrument": e.get("instrument"),
+                                         "reference": e.get("reference"), "source_url": e["source_url"]}}})
+    return out
 
 
 def is_paper(item: dict[str, Any]) -> bool:
@@ -831,6 +874,7 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
     skip = idea_failures.skipped(store)
     if skip:
         rows = [r for r in rows if r.get("url") not in skip]
+    rows = deadline_candidates(store, now) + rows      # a verified deadline in its window comes first
     if not rows:
         return []
     urls = [r["url"] for r in rows]
@@ -865,6 +909,8 @@ def tier(item: dict[str, Any]) -> int:
     """0 an announcement that says what it is (recall, ban, warning, circular, notice); 1 any other regulator notice; 2 to 5 the
     other official sections in OFFICIAL_SECTIONS order; 6 a newspaper headline (only when Wan switched them on); 7 the rest."""
     section = item.get("section")
+    if section == "deadline":
+        return 0                                           # a verified countdown leads its day
     if section == "regulatory":
         return 0 if ANNOUNCEMENT.search(f"{item.get('title') or ''} {item.get('summary') or ''}") else 1
     if section in OFFICIAL_SECTIONS:
@@ -1062,6 +1108,18 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         brief["announcement"] = True
     if stream == "regulab" and is_paper(item):
         brief["paper_layman"] = True           # a paper is told in plain words for a shop owner (14 Dec 2026)
+    country = str(item.get("country") or "").upper()
+    if stream == "regulab" and item.get("section") in ("regulatory", "deadline") and country and country != "MY":
+        brief["export_angle"] = country        # a foreign regulator's rule, told for a Malaysian exporter (14 Dec 2026)
+    dl = (item.get("raw") or {}).get("deadline")
+    if item.get("section") == "deadline" and isinstance(dl, dict):
+        brief.pop("watch_id", None)
+        try:
+            left = (datetime.fromisoformat(dl["date"]).date() - datetime.fromisoformat(date).date()).days
+        except (KeyError, ValueError):
+            left = None
+        brief["deadline"] = {**dl, "days_left": left}
+        brief["source_priority"] = "official"
     if item.get("section") in UNOFFICIAL_SECTIONS or item.get("section") == EXPERT:
         brief["unofficial"] = True             # what people are saying: Wan reviews it at approval (26 Nov 2026)
         brief["relate_regulatory"] = True

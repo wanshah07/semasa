@@ -194,6 +194,37 @@ def parse_hsa(html: str, base: str, today: date) -> list[dict[str, Any]]:
     return out
 
 
+REL_AGO = re.compile(r"(\d+)\s+(menit|jam|hari|minggu|bulan)\s+yang\s+lalu", re.I)
+REL_DAYS = {"menit": 0, "jam": 0, "hari": 1, "minggu": 7, "bulan": 30}
+
+
+def parse_bpjph(html: str, base: str, today: date) -> list[dict[str, Any]]:
+    """BPJPH Indonesia's news (Wan, 14 Dec 2026: the P2 "Eksport halal & ASEAN" group): each card is a link to /read/<slug>
+    whose text reads '<Nasional|Internasional|Daerah> <N hari yang lalu> <title>'. The date is only relative, so it is counted
+    back from `today` (a month as 30 days). A card with no relative date is a menu link, not news."""
+    soup = BeautifulSoup(html, "lxml")
+    out, seen = [], set()
+    for a in soup.find_all("a", href=True):
+        if not a["href"].startswith("/read/"):
+            continue
+        text = a.get_text(" ", strip=True)
+        m = REL_AGO.search(text)
+        if not m:
+            continue
+        title = text[m.end():].strip()
+        img = a.find("img", alt=True)
+        if img and len(str(img["alt"]).strip()) > len(title) / 2:
+            title = str(img["alt"]).strip()          # the card's text is cut short; the picture carries the whole headline
+        url = urljoin(base, a["href"])
+        if len(title) < 15 or url in seen:
+            continue
+        seen.add(url)
+        when = today - timedelta(days=int(m.group(1)) * REL_DAYS[m.group(2).lower()])
+        cat = text[:m.start()].strip().split(" ")[0] if m.start() else ""
+        out.append(_item(title, url, when, kind=f"BPJPH {cat}".strip()))
+    return out
+
+
 def parse_sccs(html: str, base: str, today: date) -> list[dict[str, Any]]:
     """The EU Scientific Committee on Consumer Safety's opinions: '<title> SCCS/1689/26 - 30 April 2026'."""
     soup = BeautifulSoup(html, "lxml")
@@ -417,6 +448,7 @@ SOURCES: tuple[WatchSource, ...] = (
     WatchSource("Mufti Melaka", "regulatory", "https://muftimelaka.gov.my/fatwa", parse_mufti_melaka, "ms", "MY"),
     WatchSource("Mufti Selangor", "regulatory", "https://www.muftiselangor.gov.my/kenyataan-media/", parse_mufti_selangor, "ms",
                 "MY"),
+    WatchSource("BPJPH Indonesia", "regulatory", "https://bpjph.halal.go.id/berita", parse_bpjph, "id", "ID"),
 )
 
 

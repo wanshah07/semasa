@@ -677,6 +677,14 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
                      "voice above, with the fact inside it. The fact is never dropped for the story.")
     if flags.get("hook_required") and not story:
         lines.append("HOOK REQUIRED: the first line must be the hook; a caption that opens flat is not acceptable.")
+    if flags.get("paper_layman"):
+        lines.append(
+            "A PAPER IN PLAIN WORDS (Wan, 14 Dec 2026: \"paper in layman untuk kosmetik\"). Write for a cosmetic shop owner or a "
+            "buyer, not a scientist: what the researchers wanted to know, what they did and what they found, in everyday Malay. "
+            "Say a technical term once with its plain meaning in brackets, then use the plain word. Say how sure the finding is "
+            "in plain words (a lab test, a small group of people, a review of studies) and never more than the paper claims: no "
+            "\"terbukti\", no cure, no promise about a product. End on what it means for a product or an ingredient on the "
+            "shelf. Cite the paper itself (authors, journal, year, DOI) as the SOURCE gives it.")
     if flags.get("announcement"):
         lines.append(
             "ANNOUNCEMENT BY A REGULATOR OR THE GOVERNMENT (FACTS FIRST rule 2). The SOURCE below is the issuer's own notice: "

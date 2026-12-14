@@ -322,14 +322,18 @@ def test_topic_of_names_drgd_fsqd_and_faq():
     assert t({"section": "regulatory", "title": "Notis kosmetik", "domain": "kosmetik"}) is None
 
 
-def test_the_faq_bank_gives_only_given_answers_with_an_instrument_that_no_idea_used():
+def test_the_faq_bank_gives_given_answers_that_no_idea_used_and_marks_one_with_no_instrument():
+    # 14 Dec 2026 (Wan: the halal FAQ bank is the halal source): an answer with no instrument is used too, marked
+    # instrument_missing so the writer cites only the body the answer names; it used to be dropped (683 of 684 halal rows)
     used = {"id": "i1", "source_name": "FAQ Semasa", "source_title": "Soalan lazim nombor 5?", "brief": {"faq_id": "q4"}}
     faqs = [_faq(1), _faq(2, needs_check=True), _faq(3, answer_source="ai"), _faq(4), _faq(5), _faq(6, instrument=""),
             _faq(7, answer_bm="pendek"), _faq(8, category="lain"), _faq(9, category="halal")]
     got = autofill.faq_candidates(_focus_store([], faqs, [used]))
-    assert [c["id"] for c in got] == ["faq:q1", "faq:q9"]            # q4 by id, q5 by its question; the rest fail a rule
-    assert got[0]["domain"] == "farmaseutikal" and got[1]["domain"] == "halal_my"
+    assert [c["id"] for c in got] == ["faq:q1", "faq:q6", "faq:q9"]   # q4 by id, q5 by its question; the rest fail a rule
+    assert got[0]["domain"] == "farmaseutikal" and got[2]["domain"] == "halal_my"
     assert got[0]["summary"].endswith("Sumber: DRGD 2026, Bahagian 2") and got[0]["raw"] == {"faq_id": "q1"}
+    assert got[0]["instrument_missing"] is False and got[1]["instrument_missing"] is True
+    assert "Sumber" not in got[1]["summary"] and got[1]["evergreen"]
 
 
 def test_one_draft_in_three_is_a_focus_topic_when_one_fits():

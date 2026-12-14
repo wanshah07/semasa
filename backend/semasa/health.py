@@ -117,12 +117,45 @@ def fix_known_publisher_errors(store: Any) -> list[str]:
     return done
 
 
+def drop_spent_ideas(store: Any, now: datetime) -> list[str]:
+    """An AUTO-FILL idea that failed only because the writer did not answer, and will not be tried again (three tries used, or
+    older than IDEA_RETRY_DAYS), is deleted, so its source goes back to auto-fill (14 Dec 2026). Kept, it held the source for
+    good: auto-fill counts any idea with that address as "used", and 43 of them emptied the pool on 12 Dec. Wan's own ideas are
+    never deleted here. Never raises."""
+    old = (now - timedelta(days=IDEA_RETRY_DAYS)).isoformat()
+    rows = _rows(store, db.IDEAS, lambda q: q.select("id,source_title,error,attempts,updated_at,brief").eq("status", "error")
+                 .order("updated_at").limit(500))
+    out = []
+    for r in rows:
+        brief = r.get("brief") if isinstance(r.get("brief"), dict) else {}
+        if brief.get("auto") is not True or not TRANSIENT_IDEA.search(str(r.get("error") or "")):
+            continue
+        if int(r.get("attempts") or 0) < 3 and str(r.get("updated_at") or "") >= old:
+            continue
+        try:
+            hit = store.table(db.IDEAS).delete().eq("id", r["id"]).eq("status", "error").execute().data
+        except Exception as exc:  # noqa: BLE001
+            log.warning("idea %s not cleared (%s)", r["id"], str(exc)[:120])
+            continue
+        if hit:
+            out.append(f"Idea \"{str(r.get('source_title') or '')[:70]}\" was cleared after its tries: its source is free for "
+                       "auto-fill again")
+    return out
+
+
 def retry_transient_ideas(store: Any, now: datetime) -> list[str]:
     """Ideas that failed only because the writer did not answer go back to the queue (at most MAX_IDEA_RETRIES a run)."""
+    from . import credit_alert
+    done = drop_spent_ideas(store, now)
+    alive = credit_alert.alive_writers(store)
+    if alive == []:
+        # NO WRITER ANSWERS (14 Dec 2026): a retry now fails again and spends one of the idea's three tries. On 12 Dec every
+        # writer was out and the retries burnt them; the ideas sat in error and kept their sources out of auto-fill for good.
+        log.info("no idea put back to write: no AI writer answers at the moment")
+        return done
     since = (now - timedelta(days=IDEA_RETRY_DAYS)).isoformat()
     rows = _rows(store, db.IDEAS, lambda q: q.select("id,source_title,error,attempts,updated_at").eq("status", "error")
                  .gte("updated_at", since).order("updated_at", desc=True).limit(200))
-    done = []
     for r in rows:
         if len(done) >= MAX_IDEA_RETRIES:
             break

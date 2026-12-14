@@ -926,8 +926,11 @@ def next_free_position(stream: str, domain: str | None, brand: dict[str, Any], t
             if days and dow not in days:
                 continue
         for slot in slots:
-            if (d.isoformat(), slot) not in taken:
-                return d.isoformat(), slot
+            if (d.isoformat(), slot) in taken:
+                continue
+            if stream == "regulab" and (cfg.get("slot_formats") or {}).get(slot) == "video":
+                continue          # a video slot carries a film (14 Dec 2026: two carousels had landed on 08:00, a film slot)
+            return d.isoformat(), slot
     return None, None
 
 

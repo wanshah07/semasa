@@ -151,7 +151,10 @@ def config(settings: dict[str, Any], now: datetime | None = None) -> dict[str, A
             "regulab_only": only, "linkedin_papers": papers,
             "unofficial": raw.get("unofficial") is not False,      # on unless Wan switches it off (26 Nov 2026)
             "news": raw.get("news") is True,              # the newspaper headline (isu semasa) is OFF unless Wan turns it on
-            "min_drafts": floor, "floor_days": reach}
+            "min_drafts": floor, "floor_days": reach,
+            # a video slot is Hermes's (Wan, 14 Dec 2026: "video akan lalui hermes nous terus ke zernio"): `films` false and
+            # auto-fill writes no waiting Motion film for 08:00 and 21:00, and no draft goes there either
+            "films": raw.get("films") is not False}
 
 
 class PaperQuota:
@@ -1337,6 +1340,10 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
             if not streams:
                 return "Autofill: LinkedIn is on hold and no other stream is switched on"
         pool = rank_candidates(candidates(store, now, cfg["news"], "faq" in cfg["focus"], cfg["unofficial"], cfg["blocked"]), now)
+        from . import topic_learning
+        # what has earned views is preferred inside its tier, two turns to one, never moved out of it (14 Dec 2026)
+        pool = topic_learning.favour(pool, topic_learning.good_groups(store),
+                                     lambda x: (tier(x), x.get("section") in UNOFFICIAL_SECTIONS))
         hist = DayExtras(store, cfg["history"], cfg["evergreen"], cfg["blocked"])
         seen = {"pool": len(pool), "faq": sum(1 for x in pool if x.get("section") == "faq")}
         focus = Focus.load(store, cfg)
@@ -1351,6 +1358,8 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
             for date, slot, allow in gaps(stream, brand, busy, cfg["days_ahead"], now):
                 if made >= cfg["per_run"]:
                     break
+                if not cfg["films"] and slot_format(brand, stream, slot) == "video":
+                    continue                                   # Hermes fills it straight into Zernio
                 comic = slot_format(brand, stream, slot) in ("comic", "comic_carousel")
                 item = (comic_item(pool, stream, allow, date, cfg["regulab_only"]) if comic else None) \
                     or (None if comic else hist.item(stream, date)) \

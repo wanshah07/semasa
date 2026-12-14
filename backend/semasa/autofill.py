@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlparse
 
 from . import buffer_queue, db, evergreen, guidelines, history, idea_failures, irsyad
 from .ideas import ANY_DAY_DOMAINS, FAQ_SOURCE, MYT
@@ -145,7 +146,9 @@ def config(settings: dict[str, Any], now: datetime | None = None) -> dict[str, A
         papers = PAPERS_PER_WEEK
     topics = raw.get("blocked_topics")
     blocked = tuple(str(t).strip().lower() for t in topics if str(t).strip()) if isinstance(topics, list) else BLOCKED_TOPICS
-    return {"enabled": on, "days_ahead": days, "blocked": blocked,
+    hosts = raw.get("blocked_exempt_hosts")
+    exempt = tuple(str(h).strip().lower() for h in hosts if str(h).strip()) if isinstance(hosts, list) else BLOCK_EXEMPT_HOSTS
+    return {"enabled": on, "days_ahead": days, "blocked": blocked, "blocked_exempt": exempt,
             "history": raw.get("history") is not False, "evergreen": raw.get("evergreen") is not False, "per_run": per,
             "streams": streams, "focus": focus, "focus_every": every,
             "regulab_only": only, "linkedin_papers": papers,
@@ -518,6 +521,18 @@ def is_open(item: dict[str, Any]) -> bool:
     return bool(item.get("open"))
 
 
+# AN OFFICIAL MALAYSIAN STATEMENT IS NOT BLOCKED BY A TOPIC (Wan, 14 Dec 2026: "switch on P1 groups", with "exempt official
+# KKM/NPRA statements from the recall block"). Recalls were blocked to stop foreign food recalls (UK FSA) filling the feed; a
+# KKM or NPRA statement that a product is withdrawn or cancelled is the "Kes sebenar" group itself. Items from these hosts skip
+# the blocked-topic check; `settings.autofill.blocked_exempt_hosts` replaces the list ([] = no exemption).
+BLOCK_EXEMPT_HOSTS = ("npra.gov.my", "moh.gov.my")
+
+
+def exempt_host(url: Any, hosts: tuple[str, ...] | list[str]) -> bool:
+    host = urlparse(str(url or "")).netloc.lower().split(":")[0]
+    return bool(host) and any(host == h or host.endswith("." + h) for h in hosts)
+
+
 def blocked_by(item: dict[str, Any], terms: tuple[str, ...] | list[str]) -> str | None:
     """The blocked topic an item's title or summary names (whole words, any case), else None."""
     text = f"{item.get('title') or ''} {item.get('summary') or ''}".lower()
@@ -694,11 +709,16 @@ def faq_candidates(store: Any) -> list[dict[str, Any]]:
         answer = str(r.get("answer_bm") or r.get("answer_en") or "").strip()
         instrument = str(r.get("instrument") or "").strip()
         if (not domain or r.get("answer_source") == "ai" or not usable_title(question) or len(answer) < 40
-                or len(instrument) < 4 or str(r["id"]) in spent_ids or question.lower() in spent_titles):
+                or str(r["id"]) in spent_ids or question.lower() in spent_titles):
             continue
+        # AN ANSWER WITH NO INSTRUMENT IS USED TOO (Wan, 14 Dec 2026: the halal FAQ bank is the halal source). 683 of the 684
+        # ready halal answers name no instrument, so this read gave autofill nothing ("FAQ 0" on every run). It is written the
+        # way the evergreen FAQ post already is: from the answer alone, citing only the body the answer names (ideas.py).
+        has = len(instrument) >= 4
         out.append({"id": f"faq:{r['id']}", "section": "faq", "source": FAQ_SOURCE, "kind": "faq", "title": question,
-                    "url": f"faq://{r['id']}", "summary": f"{answer}\n\nSumber: {instrument}", "why": None, "domain": domain,
-                    "raw": {"faq_id": str(r["id"])}, "published_at": None, "created_at": r.get("created_at")})
+                    "url": f"faq://{r['id']}", "summary": answer + (f"\n\nSumber: {instrument}" if has else ""), "why": None,
+                    "domain": domain, "raw": {"faq_id": str(r["id"])}, "published_at": None, "created_at": r.get("created_at"),
+                    "evergreen": evergreen.kind_of(question, answer) or "myth", "instrument_missing": not has})
     return out
 
 
@@ -748,7 +768,8 @@ def expert_candidates(store: Any, since: str) -> list[dict[str, Any]]:
 
 
 def candidates(store: Any, now: datetime | None = None, news: bool = False, faq: bool = False,
-               unofficial: bool = False, blocked: tuple[str, ...] = BLOCKED_TOPICS) -> list[dict[str, Any]]:
+               unofficial: bool = False, blocked: tuple[str, ...] = BLOCKED_TOPICS,
+               exempt: tuple[str, ...] = BLOCK_EXEMPT_HOSTS) -> list[dict[str, Any]]:
     """Feed items an idea has not used yet. A regulator's notice is fresh for FRESH_DAYS; the OneDrive angle bank is not news and
     has no age limit (its rows are written once, when a file is first read, and wait until they are used). Only OFFICIAL sections
     are read, and the newspaper headlines with them only when `news` is on (settings.autofill.news): facts first."""
@@ -786,7 +807,8 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
             + social)
     # a row with no words to write from is no candidate: the OneDrive angle bank carried spreadsheet cells titled "40" and "0"
     # (25 Nov 2026), and the floor spent two of its first three ideas on them, each one failing "no fit" at the writer
-    rows = [r for r in rows if usable_title(r.get("title")) and not blocked_by(r, blocked)]
+    rows = [r for r in rows if usable_title(r.get("title"))
+            and (exempt_host(r.get("url"), exempt) or not blocked_by(r, blocked))]
     docs = rejected_docs(store)
     if docs:
         rows = [r for r in rows if doc_of(r.get("url")) not in docs]       # a document Wan rejects more than he approves
@@ -832,6 +854,8 @@ def tier(item: dict[str, Any]) -> int:
         return 0 if ANNOUNCEMENT.search(f"{item.get('title') or ''} {item.get('summary') or ''}") else 1
     if section in OFFICIAL_SECTIONS:
         return 1 + OFFICIAL_SECTIONS.index(str(section))
+    if section == "faq":
+        return 1 + OFFICIAL_SECTIONS.index("folder")       # Wan's own answers rank with his own OneDrive questions
     return 6 if section == "news" else 7
 
 
@@ -1339,7 +1363,8 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
             streams = [s for s in streams if s != "linkedin"]      # LinkedIn on hold: no idea is written for its slots
             if not streams:
                 return "Autofill: LinkedIn is on hold and no other stream is switched on"
-        pool = rank_candidates(candidates(store, now, cfg["news"], "faq" in cfg["focus"], cfg["unofficial"], cfg["blocked"]), now)
+        pool = rank_candidates(candidates(store, now, cfg["news"], "faq" in cfg["focus"], cfg["unofficial"], cfg["blocked"],
+                                          cfg["blocked_exempt"]), now)
         from . import topic_learning
         # what has earned views is preferred inside its tier, two turns to one, never moved out of it (14 Dec 2026)
         pool = topic_learning.favour(pool, topic_learning.good_groups(store),

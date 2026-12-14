@@ -698,6 +698,9 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
                 "docs": ("DOCUMENTS NEEDED (dokumen yang diperlukan)",
                          "write it as a checklist of the documents the ANSWER names, one short line each, with who issues it or "
                          "when it is needed only if the ANSWER says so."),
+                "myth": ("MITOS vs FAKTA (soalan lazim)",
+                         "open on the belief the QUESTION carries, correct it with what the ANSWER says, then one line on what "
+                         "the business should do."),
                 "trivia": ("TRIVIA (Tahukah anda)",
                            "tell the ONE fact the ANSWER holds as a surprising, easy-to-repeat line, then one sentence on why it "
                            "matters to a small business.")}.get(str(flags.get("evergreen")), ("", ""))

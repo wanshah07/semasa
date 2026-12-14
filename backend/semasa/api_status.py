@@ -485,6 +485,9 @@ def credit_main() -> int:
               f"source={c['source'] or 'none'}")
     if not done:
         print("no gateway of mireld / rootsys / kiosapi has a key in this run")
+    from . import credit_alert
+    for line in credit_alert.run(store):                # Telegram, once per change (Wan, 14 Dec 2026: "buat alert kredit")
+        print(f"told on Telegram: {line}")
     return 0
 
 

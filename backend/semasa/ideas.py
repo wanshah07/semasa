@@ -631,6 +631,10 @@ LINKEDIN_STORY = (
     "it means, the citation, the hashtags. The story never replaces a fact and never repeats the hook.")
 
 
+EXPORT_COUNTRIES = {"ID": "Indonesia", "SG": "Singapura", "CN": "China", "EU": "Kesatuan Eropah", "UK": "United Kingdom",
+                    "AU": "Australia", "TH": "Thailand", "PH": "Filipina", "BN": "Brunei", "VN": "Vietnam", "SA": "Arab Saudi"}
+
+
 def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str, Any],
                   avoid: str = "", writer: dict[str, Any] | None = None,
                   bank: hook_bank.Bank | None = None, hint: str = "", style_block: str = "",
@@ -677,6 +681,25 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
                      "voice above, with the fact inside it. The fact is never dropped for the story.")
     if flags.get("hook_required") and not story:
         lines.append("HOOK REQUIRED: the first line must be the hook; a caption that opens flat is not acceptable.")
+    if flags.get("export_angle"):
+        where = EXPORT_COUNTRIES.get(str(flags["export_angle"]), str(flags["export_angle"]))
+        lines.append(
+            f"EKSPORT & ASEAN (Wan, 14 Dec 2026). The SOURCE is a rule or notice in {where}, not in Malaysia. Tell it for a "
+            f"Malaysian business that sells to or competes with {where}: what changes for them there and what to check before "
+            "they ship. Never present it as a Malaysian rule, and say plainly that Malaysia's own rule is not changed by it. "
+            "Write Malaysian Malay only: if the SOURCE is in Indonesian, put its terms into Malaysian words (\"sijil\", not the "
+            "Indonesian word; \"pengimport\", not the Indonesian form) and never copy an Indonesian sentence.")
+    deadline = flags.get("deadline") if isinstance(flags.get("deadline"), dict) else None
+    if deadline:
+        left = deadline.get("days_left")
+        lines.append(
+            "KIRAAN DETIK (Wan, 14 Dec 2026). A verified deadline: " + str(deadline.get("date")) + " under "
+            + str(deadline.get("instrument") or "") + (f" ({deadline['reference']})" if deadline.get("reference") else "")
+            + (f". On the post's date it is {left} days away: say \"{left} hari lagi\" once, near the top." if left else ".")
+            + " Say what must be done before that date and who it applies to, from the SOURCE only. A sell-through date means "
+            "stock already on the market may stay until then, never that the product is still allowed or that a new "
+            "notification may use it: say so when the SOURCE is a sell-through. Cite the instrument and its reference exactly "
+            "as the SOURCE gives them, and add no date, fee or figure it does not print.")
     if flags.get("paper_layman"):
         lines.append(
             "A PAPER IN PLAIN WORDS (Wan, 14 Dec 2026: \"paper in layman untuk kosmetik\"). Write for a cosmetic shop owner or a "

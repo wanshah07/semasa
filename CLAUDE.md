@@ -354,5 +354,12 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   on a good sign-in. A missing state now falls back to the newest sign-in under way (15 minutes); PKCE is what makes that safe,
   since a code from anyone else's sign-in cannot be redeemed with our verifier. Supabase also serves a function's HTML as
   `text/plain` on `*.supabase.co`, so the function's pages are plain text.
+- **One refresh at a time, the access token shared** (16 Dec 2026). Canva rotates the refresh token on every use and refuses an
+  old one, and the media worker and a redraw run in different queues, so two of them refreshing at once would leave one with a
+  dead token and could end the sign-in. `Canva.token()` keeps the access token (hours long) in `semasa_canva_auth` for every
+  worker, and a refresh first claims the row with a 90-second lease (`access_token = "lock:<id>"`, an update that only matches
+  a row with no live token, which Postgres lets through once); the others wait for the new token. A 401 drops the kept token
+  and refreshes once. **The "Canva check" workflow** (`python -m semasa.canva_check teal|green|black`) renders the sample set
+  in one template and checks every page comes back 1080 x 1080; run it after connecting and before switching the render on.
 - Every render leaves a design in Wan's Canva (the Connect API cannot delete one). Nothing here posts: the pages go to the post
   like any carousel and Wan's Approve click is still the gate.

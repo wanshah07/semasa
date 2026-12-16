@@ -154,8 +154,8 @@ def test_the_look_is_known_to_every_list_and_only_a_carousel_draws_pictures():
         assert illustrated.wants(look, "") and illustrated.wants(look, "carousel"), look
     assert illustrated.wants("classic", "") and not illustrated.wants("threads", "")
     from semasa import rotation
-    assert "journal" not in rotation.LOOK_TURN, "the turn is for posters; every carousel takes Diari (Wan, 23 Nov 2026)"
-    assert ideas.DEFAULT_LOOK == "journal"
+    assert "journal" not in rotation.LOOK_TURN and "teal" not in rotation.LOOK_TURN, "the turn is for posters"
+    assert ideas.DEFAULT_LOOK == "teal", "the house style is every carousel's default (Wan, 16 Dec 2026)"
     assert "JOURNAL LOOK" in ideas.JOURNAL_RULES and carousel.has_logo_card("regulab", 3)
 
 
@@ -256,11 +256,12 @@ def test_a_slide_with_too_many_words_for_its_picture_says_so():
 def test_a_lone_poster_or_card_never_takes_diari_but_a_carousel_always_does():
     from semasa import rotation
     store = FakeStore(semasa_ideas=[{"stream": "regulab", "brief": {"look": "image"}, "updated_at": "2026-11-23"}])
-    assert rotation.next_look(store, "regulab", None, carousel=True) == "journal"
+    assert rotation.next_look(store, "regulab", None, carousel=True) == "teal"
     assert rotation.next_look(store, "regulab", None, carousel=False) == "classic", "a poster has the turn, which starts again"
     every = list(rotation.LOOK_TURN)
     assert rotation.next_look(store, "regulab", every, carousel=False) != "journal"
-    assert rotation.next_look(store, "regulab", ["journal"], carousel=True) != "journal", "Wan can hide it in the picker"
+    assert rotation.next_look(store, "regulab", ["teal"], carousel=True) == "journal", "Teal hidden: Diari"
+    assert rotation.next_look(store, "regulab", ["teal", "journal"], carousel=True) not in ("teal", "journal"), "both hidden"
 
 
 def test_a_look_from_the_rotation_is_marked_so_it_can_give_way(monkeypatch):

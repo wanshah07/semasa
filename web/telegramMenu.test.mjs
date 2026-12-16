@@ -147,11 +147,13 @@ t("the looks a poster or a carousel button offers are looks the page has, under 
     const page = LOOKS.find((l) => l.k === k);
     assert.deepEqual({ bm: name.bm, en: name.en }, { bm: page.bm, en: page.en }, `${k}: the page calls it something else`);
   }
-  assert.deepEqual(RULES.looks.post_carousel.slice(0, 2), ["journal", "threads"], "Diari and Threads lead the buttons under a draft");
-  assert.deepEqual(RULES.looks.carousel.slice(0, 2), ["journal", "threads"], "and the carousel-from-a-topic menu");
+  assert.deepEqual(RULES.looks.post_carousel.slice(0, 5), ["teal", "green", "black", "journal", "threads"], "the three house styles, then Diari and Threads lead the buttons under a draft");
+  assert.deepEqual(RULES.looks.carousel.slice(0, 5), ["teal", "green", "black", "journal", "threads"], "and the carousel-from-a-topic menu");
   assert.ok(!RULES.looks.post_card.includes("journal") && !RULES.looks.post_card.includes("threads"), "a single card never offers Diari or Threads");
   assert.equal(RULES.looks.carousel[0], DEFAULT_LOOK);
-  assert.equal(RULES.looks.poster.length, 9, "the hand-drawn default and the eight poster looks");
+  // the three house styles first (Wan, 16 Dec 2026), then the hand-drawn look and the eight poster looks
+  assert.deepEqual(RULES.looks.poster.slice(0, 4), ["teal", "green", "black", "hand"]);
+  assert.equal(RULES.looks.poster.length, 12, "the house styles, the hand-drawn look and the eight poster looks");
 });
 
 t("a link can name a choice inside a page, and the old addresses still mean what they meant", () => {

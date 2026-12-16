@@ -429,7 +429,8 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
         line = comic_library.episode_line(series["name"], episode, script["lang"])
         if pages > 1:       # the pages of one story carry no episode number of their own, only their place in it
             line = f"{comic_library.episode_line(series['name'], None, script['lang'])} · Bahagian {page}/{pages}"
-        poster = comic.frame(picture, script, episode=line, stream=stream, website=website)
+        poster = comic.frame(picture, script, episode=line, stream=stream, website=website,
+                             theme=str(c.get("frame") or ""))      # a Kak Lin episode in the house cycle wears its block's colour
 
         day, stamp = datetime.now(UTC).strftime("%Y/%m"), datetime.now(UTC).strftime("%d%H%M%S")
         before = [x for x in (meta.get("slide_paths") or []) if x]

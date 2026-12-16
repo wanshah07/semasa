@@ -73,6 +73,16 @@ jobs:
           if [ -z "$PULSE_SECRET" ]; then echo "::notice::PULSE_SECRET not set: the 5-minute API pulse from the clock stays off"; exit 0; fi
           supabase secrets set "PULSE_SECRET=$PULSE_SECRET" --project-ref "$PROJECT_REF" --yes   # no terminal to confirm on
 
+      # Canva renders the house carousels (backend/semasa/canva_render.py): the one-time sign-in function needs the Canva
+      # client id and secret (the same GitHub secrets the media worker reads). Skipped (with a notice) while they are not set.
+      - name: Canva client
+        env:
+          CANVA_CLIENT_ID: ${{ secrets.CANVA_CLIENT_ID }}
+          CANVA_CLIENT_SECRET: ${{ secrets.CANVA_CLIENT_SECRET }}
+        run: |
+          if [ -z "$CANVA_CLIENT_ID" ] || [ -z "$CANVA_CLIENT_SECRET" ]; then echo "::notice::CANVA_CLIENT_ID/SECRET not set: Canva rendering stays off"; exit 0; fi
+          supabase secrets set "CANVA_CLIENT_ID=$CANVA_CLIENT_ID" "CANVA_CLIENT_SECRET=$CANVA_CLIENT_SECRET" --project-ref "$PROJECT_REF" --yes
+
       - name: Deploy each function
         run: |
           set -e
@@ -87,7 +97,7 @@ jobs:
             # Supabase login: a secret is each one's gate (semasa-telegram/index.ts, semasa-pulse/index.ts,
             # semasa-import-video/index.ts, remember/index.ts, recall/index.ts; the pulse still checks an uploader's
             # JWT itself when one is sent)
-            case "$name" in semasa-telegram|semasa-pulse|semasa-import-video|remember|recall) extra="--no-verify-jwt" ;; *) extra="" ;; esac
+            case "$name" in semasa-telegram|semasa-pulse|semasa-import-video|remember|recall|canva-oauth) extra="--no-verify-jwt" ;; *) extra="" ;; esac
             supabase functions deploy "$name" --project-ref "$PROJECT_REF" --use-api --yes $extra
             echo "::endgroup::"
           done

@@ -184,12 +184,15 @@ def _centred(d: ImageDraw.ImageDraw, text: str, font: Any, cx: int, y: int, fill
     d.text((cx - font.getlength(text) / 2, y), text, font=font, fill=fill)
 
 
-def closing_card(index: int, total: int, *, ground: bytes | None = None, size: tuple[int, int] | None = None) -> Image.Image:
+def closing_card(index: int, total: int, *, ground: bytes | None = None, size: tuple[int, int] | None = None,
+                 theme: str = "") -> Image.Image:
     """The last picture, one standard format (Wan, 22 Nov 2026): the logo large in the middle, a short rule, the tagline
     "Follow untuk tip regulatori yang senang faham." big and "Follow us for more" small under it, with the page count the other
     slides carry. No logo in the corner. On a photograph ground the logo is knocked out in white, as on the other slides'."""
     if not LOGO.exists():
         raise SlideError("the ws.regulab logo file is missing (rules/motion/official-logo-transparent.png)")
+    if theme in THEMES:
+        return house_closing(index, total, ground=ground, size=size, theme=theme)      # the Canva layout (16 Dec 2026)
     w, h = size or slides.SIZES["regulab"]
     canvas, on_ground = slides.background((w, h), ground)
     ink, muted, accent = ((slides.ON_GROUND_INK, slides.ON_GROUND_MUTED, slides.ON_GROUND_ACCENT) if on_ground
@@ -218,10 +221,134 @@ def closing_card(index: int, total: int, *, ground: bytes | None = None, size: t
 
 
 def closing_jpeg(index: int, total: int, *, ground: bytes | None = None, size: tuple[int, int] | None = None,
-                 quality: int = 90) -> bytes:
+                 quality: int = 90, theme: str = "") -> bytes:
     buf = io.BytesIO()
-    closing_card(index, total, ground=ground, size=size).save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
+    closing_card(index, total, ground=ground, size=size, theme=theme).save(buf, "JPEG", quality=quality, optimize=True,
+                                                                        progressive=True)
     return buf.getvalue()
+
+
+# --- the house styles (Wan, 16 Dec 2026: "Template 2 teal", then "9 posting teal next 9 posting green next 9 posting black") --
+# The three Canva carousels built that day, drawn as they are (Wan: "MAKE SURE TEMPLATE CANVA IMPLEMENT 100% DEKAT SEMASA"): the
+# cover and the closing card are the Canva FRONT page, the post's picture softened under a veil of the style's colour at 86%, the
+# logo at the top left and the page count at the top right in white, the small label and an italic serif headline flush left, a
+# short rule, and the teal footer band (house_frame.py). With no picture the veil is the flat colour. The inside pages are the
+# matching look (web/src/lib/cards/studio.js, HOUSE and HOUSE_F). Only a carousel drawn in one of these looks takes this cover and
+# card: every other look keeps the white cover and its own card.
+
+# the veil and, at the foot of the flat ground, a little deeper, so the cover is not one flat sheet
+THEMES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int]]] = {
+    "teal": ((0, 88, 92), (0, 62, 66)),            # #00585C, Template 2
+    "green": ((6, 67, 41), (3, 46, 28)),           # #064329, Template 1
+    "black": ((18, 33, 28), (10, 19, 16)),         # #12211C, Template 3 (charcoal)
+}
+TEAL_THEME = "teal"
+HOUSE_VEIL = 0.86
+
+
+def theme_of(look: str) -> str:
+    """The brand cover and logo card's theme for a carousel drawn in `look`: its house style, else "" (the white default)."""
+    return str(look or "") if str(look or "") in THEMES else ""
+
+
+def house_ground(size: tuple[int, int], ground: bytes | None = None, theme: str = TEAL_THEME) -> Image.Image:
+    """A house style's front page: the picture full-bleed and softened under the 86% veil of the style's colour; with no picture
+    (or one that will not open), the flat colour deepening a little toward the foot."""
+    w, h = size
+    top, deep = THEMES.get(theme, THEMES[TEAL_THEME])
+    mask = Image.linear_gradient("L").resize((w, h))
+    flat = Image.composite(Image.new("RGB", size, deep), Image.new("RGB", size, top), mask)
+    if not ground:
+        return flat
+    try:
+        from .images import open_upright
+        photo = slides.soften_ground(slides.cover_fit(open_upright(ground), size))
+    except Exception:  # noqa: BLE001 - a picture that will not open leaves the flat teal, never a broken cover
+        return flat
+    return Image.blend(photo, flat, HOUSE_VEIL)
+
+
+def _front_words(canvas: Image.Image, text: str, size: float, y: int, room: float, most: int = 4) -> int:
+    """An italic serif headline flush left on a front page, from `size` down until it fits `room` in at most `most` lines;
+    returns the y under it. A word is never split: the size comes down instead."""
+    from . import house_frame as hf
+    w = canvas.size[0]
+    k = w / 1080
+    col = w - 2 * hf.M * k
+    words = slides.strip_emphasis(_clean(text))
+    lines: list[Any] = []
+    lh = 0
+    while size >= 40 * k:
+        f = hf.serif(size)
+        lines = slides.wrap(words, f, col)
+        lh = round(f.size * 1.08)
+        whole = all(len(r.text) and f.getlength(r.text) <= col for ln in lines for r in ln.runs)
+        if len(lines) <= most and len(lines) * lh <= room and whole and sum(len(ln.runs) for ln in lines) == len(words.split()):
+            break
+        size -= 4 * k
+    d = ImageDraw.Draw(canvas)
+    f = hf.serif(size)
+    for ln in lines:
+        d.text((round(hf.M * k), y), " ".join(r.text for r in ln.runs), font=f, fill=hf.WHITE)
+        y += lh
+    return y
+
+
+def _front_top(canvas: Image.Image, pager: tuple[int, int] | None) -> None:
+    """The logo at the top left, white, and the page count at the top right."""
+    from . import house_frame as hf
+    w = canvas.size[0]
+    k = w / 1080
+    logo = _logo(round(280 * k), white=True)
+    canvas.paste(logo, (round(hf.M * k), round(52 * k)), logo)
+    if pager:
+        hf.pager(canvas, pager[0], pager[1])
+
+
+def house_cover(title: str, eyebrow: str = "", *, ground: bytes | None = None, size: tuple[int, int] | None = None,
+                art: bytes | None = None, theme: str = TEAL_THEME, pager: tuple[int, int] | None = None) -> Image.Image:
+    """The Canva cover of a house style: the label at 330 and the headline at 375 (1080 wide), white, flush left, a short rule
+    under it, the hook's illustration in a band above the footer when there is one, the footer band at the foot."""
+    from . import house_frame as hf
+    w, h = size or slides.SIZES["regulab"]
+    k = w / 1080
+    canvas = house_ground((w, h), ground, theme)
+    _front_top(canvas, pager)
+    hf.label(canvas, eyebrow, round(hf.LABEL_FRONT_Y * k), hf.PAPER)
+    art_h = round(h * ART_BAND) if art else 0
+    y = round(375 * k)
+    room = h - y - art_h - round((hf.FOOT_H + 120) * k)
+    y = _front_words(canvas, title, 100 * k, y, room)
+    y += round(30 * k)
+    ImageDraw.Draw(canvas).line([round(hf.M * k), y, round((hf.M + 80) * k), y], fill=hf.PAPER, width=max(1, round(2 * k)))
+    if art_h:
+        from .illustrated import rounded_card
+        margin, shadow = round(w * 0.11), round(w * 0.012)
+        card = rounded_card(art, (w - 2 * margin, art_h - round(w * 0.05)), round(w * 0.022), shadow)
+        pad = shadow * 2
+        pw, ph = card.size[0] - 2 * pad, card.size[1] - 2 * pad
+        canvas.paste(card, ((w - pw) // 2 - pad, h - round((hf.FOOT_H + 24) * k) - ph - pad), card)
+    hf.footer(canvas)
+    return canvas
+
+
+def house_closing(index: int, total: int, *, ground: bytes | None = None, size: tuple[int, int] | None = None,
+                  theme: str = TEAL_THEME) -> Image.Image:
+    """The Canva closing page of a house style, carrying the logo card's words (Wan, 22 Nov 2026): the label "ws.regulab", the
+    tagline as the headline, a short rule and "Follow us for more", the page count, the footer band."""
+    from . import house_frame as hf
+    w, h = size or slides.SIZES["regulab"]
+    k = w / 1080
+    canvas = house_ground((w, h), ground, theme)
+    _front_top(canvas, (index + 1, total))
+    hf.label(canvas, hf.HANDLE, round(hf.LABEL_FRONT_Y * k), hf.PAPER)
+    y = _front_words(canvas, TAGLINE, 76 * k, round(375 * k), h - round(375 * k) - round((hf.FOOT_H + 200) * k), most=3)
+    y += round(30 * k)
+    d = ImageDraw.Draw(canvas)
+    d.line([round(hf.M * k), y, round((hf.M + 80) * k), y], fill=hf.PAPER, width=max(1, round(2 * k)))
+    d.text((round(hf.M * k), y + round(24 * k)), FOLLOW_EN, font=hf.sans(28 * k, bold=False), fill=hf.PAPER)
+    hf.footer(canvas)
+    return canvas
 
 
 # --- the cover (Wan, 11 Nov 2026) -------------------------------------------------------------------------------------------
@@ -344,11 +471,13 @@ def _balanced(text: str, font: Any, width: float) -> list[Any]:
     lines = slides.wrap(text, font, width)
     if len(lines) < 2:
         return lines
+    pieces = sum(len(ln.runs) for ln in lines)
     w = width
     while w > width * 0.6:
         w -= width * 0.02
         trial = slides.wrap(text, font, w)
-        if len(trial) != len(lines):
+        # a narrower column that splits a word in two ("Miconazol / e", 16 Dec 2026) has more pieces: it is never taken
+        if len(trial) != len(lines) or sum(len(ln.runs) for ln in trial) != pieces:
             break
         best = trial
         lines = best
@@ -372,7 +501,8 @@ def _art_band(canvas: Image.Image, art: bytes, band: int) -> None:
 
 
 def cover_card(title: str, lead: str = "", eyebrow: str = "", *, ground: bytes | None = None,
-               size: tuple[int, int] | None = None, art: bytes | None = None) -> Image.Image:
+               size: tuple[int, int] | None = None, art: bytes | None = None, theme: str = "",
+               pager: tuple[int, int] | None = None) -> Image.Image:
     """The branded cover: logo, a rule, the hook title, a short supporting line (`eyebrow` is accepted, never drawn: the
     cover carries no tag). Since 22 Nov 2026 (Wan: "background white, green color logo, title black text and red hook word") it
     is a white card with light-blue wave circles: the logo in its own green, the title in black and its hook word (the *marked*
@@ -382,6 +512,9 @@ def cover_card(title: str, lead: str = "", eyebrow: str = "", *, ground: bytes |
     if not LOGO.exists():
         raise SlideError("the ws.regulab logo file is missing (rules/motion/official-logo-transparent.png)")
     w, h = size or slides.SIZES["regulab"]
+    if theme in THEMES and h / w <= 1.6:
+        # a house style's cover is the Canva front page (16 Dec 2026); a film's tall opening frame keeps the standard cover
+        return house_cover(title, eyebrow, ground=ground, size=(w, h), art=art, theme=theme, pager=pager)
     canvas = Image.new("RGB", (w, h), COVER_WHITE)        # white whatever the ground: the picture stays on the slides after it
     _blue_waves(canvas)
     d = ImageDraw.Draw(canvas)
@@ -549,7 +682,9 @@ def with_front_cover(items: list[dict], stream: str) -> list[dict]:
 
 
 def cover_jpeg(title: str, lead: str = "", eyebrow: str = "", *, ground: bytes | None = None,
-               size: tuple[int, int] | None = None, quality: int = 92, art: bytes | None = None) -> bytes:
+               size: tuple[int, int] | None = None, quality: int = 92, art: bytes | None = None, theme: str = "",
+               pager: tuple[int, int] | None = None) -> bytes:
     buf = io.BytesIO()
-    cover_card(title, lead, eyebrow, ground=ground, size=size, art=art).save(buf, "JPEG", quality=quality, optimize=True)
+    card = cover_card(title, lead, eyebrow, ground=ground, size=size, art=art, theme=theme, pager=pager)
+    card.save(buf, "JPEG", quality=quality, optimize=True)
     return buf.getvalue()

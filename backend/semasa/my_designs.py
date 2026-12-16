@@ -21,7 +21,8 @@ from .log import get_logger
 log = get_logger("semasa.my_designs")
 
 ID_RE = re.compile(r"^d:([a-z0-9_]{4,24})$")
-FAMILIES = ("grid", "era", "photo", "image", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip")
+FAMILIES = ("grid", "era", "photo", "image", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip",
+            "teal", "green", "black")      # the three house styles (16 Dec 2026)
 # the plain looks an idea may ask for besides a saved design: Semasa's own, the Studio families, and the Journal look (a saved
 # design cannot be made from it: it draws a picture per slide, which a saved layout has no place for)
 PLAIN_LOOKS = ("classic", *FAMILIES, "journal")

@@ -584,12 +584,76 @@ def layout(script: dict[str, Any], *, episode: str = "", stream: str | None = No
     return out
 
 
+# A Kak Lin episode between the house-style blocks (Wan, 16 Dec 2026: "teal > siri kak lin > green > siri kak lin > black >
+# siri kak lin ... make it aesthetic", then "KAK LIN TEMPLATE PUN SAMA MACAM ADA FOOTER YANG SAMA") is drawn in the Canva frame of
+# the block it follows: the page in that colour, the logo at the top left in white and the series and episode at the top
+# right, the title in the Canva italic serif flush left, the comic inset with a thin gold rule round it, the source line under
+# it, and the same teal footer band as every house-style page (house_frame.py). The comic itself is not touched.
+FRAME_THEMES: dict[str, tuple[int, int, int]] = {"teal": (0, 88, 92), "green": (6, 67, 41), "black": (18, 33, 28)}
+FRAME_GOLD = (246, 206, 160)
+FRAME_SOFT = (220, 239, 236)
+INSET = 20                       # the comic sits 20 in from each side: 1040 square
+
+
+def frame_house(comic: Image.Image, script: dict[str, Any], *, episode: str, stream: str | None, theme: str) -> bytes:
+    from . import house_frame as hf
+    w, h = POSTER
+    page = Image.new("RGB", POSTER, FRAME_THEMES[theme])
+    d = ImageDraw.Draw(page)
+    side = w - 2 * INSET
+    top = 186
+    page.paste(comic.resize((side, side), Image.LANCZOS), (INSET, top))
+    d.rectangle([INSET - 3, top - 3, INSET + side + 2, top + side + 2], outline=FRAME_GOLD, width=3)
+    brand = stream == "regulab"
+    if brand:
+        logo = brand_mark(LOGO_H, True)
+        page.paste(logo, (40, 24), logo)
+    episode = _flat(episode)
+    if episode:
+        right = w - 40
+        room = right - (40 + (brand_mark(LOGO_H, True).width + 28 if brand else 0))
+        got = fit_text(episode, str(hf.SANS_BOLD), range(22, 11, -1), room, 40, 1, 1.2)
+        if not got:
+            raise ComicError("the series name is too long for the poster: shorten it")
+        font, rows, _ = got
+        d.text((right, 24 + LOGO_H // 2), rows[0], font=font, fill=FRAME_GOLD, anchor="rm")
+    title = _flat(script.get("title"))
+    if title:
+        got = (fit_text(title, str(hf.SERIF_ITALIC), range(56, 33, -2), w - 80, 100, 2, 1.05)
+               or fit_text(title, str(hf.SERIF_ITALIC), range(34, 21, -1), w - 80, 100, 3, 1.05))
+        if not got:
+            raise ComicError("the title is too long for the poster: shorten it")
+        font, rows, lh = got
+        y = 82 + (100 - len(rows) * lh) // 2
+        for row in rows:
+            d.text((40, y), row, font=font, fill=(255, 255, 255))
+            y += lh
+    source = _flat(script.get("source"))
+    foot_top = h - hf.FOOT_H
+    if source:
+        area = foot_top - (top + side + 6)
+        got = fit_text(source, str(hf.SANS), range(20, 12, -1), w - 80, area - 10, 2, 1.2)
+        if not got:
+            raise ComicError("the source is too long for the poster: shorten it")
+        font, rows, lh = got
+        y = top + side + 6 + (area - len(rows) * lh) // 2
+        for row in rows:
+            d.text((40, y), row, font=font, fill=FRAME_SOFT)
+            y += lh
+    hf.footer(page, stream or "regulab")
+    buf = io.BytesIO()
+    page.save(buf, "JPEG", quality=90)
+    return buf.getvalue()
+
+
 def frame(comic: Image.Image | bytes, script: dict[str, Any], *, episode: str = "", stream: str | None = None,
-          website: str = "") -> bytes:
+          website: str = "", theme: str = "") -> bytes:
     """The 4:5 poster as JPEG bytes: the series and episode, the title, the square comic, the source. All of it is printed
     by Semasa in both modes, so two posters differ only in who wrote the bubbles. See `layout` for `stream`."""
     if isinstance(comic, bytes):
         comic = Image.open(io.BytesIO(comic)).convert("RGB")
+    if theme in FRAME_THEMES:
+        return frame_house(comic, script, episode=episode, stream=stream, theme=theme)
     plan = layout(script, episode=episode, stream=stream, website=website)
     page = Image.new("RGB", POSTER, PAPER)
     d = ImageDraw.Draw(page)

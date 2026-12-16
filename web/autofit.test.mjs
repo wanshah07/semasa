@@ -57,7 +57,7 @@ ok(/out\.push\(\{ url: r\.url, warn: fullWarnFixed\(spec, r\)/.test(src), "rende
 const picker = readFileSync(new URL("./src/components/LookPicker.jsx", import.meta.url), "utf8");
 ok(/all\.pics\.map\(\(p, i\) => \(\{ n: i \+ 1,\s*warn: \(p\.warn \|\| \[\]\)/.test(picker), "the page reads the warnings of every slide, whatever the look");
 ok(/isStudioLook\(chosen\.look\) && !sample && problems\.length \? "full"/.test(picker) && picker.includes("Terlalu penuh untuk reka bentuk ini"), "and blocks the render with a message naming the slide");
-ok(STUDIO_LOOKS.length === 14, "fourteen looks drawn by this renderer, all through the same path (the Journal look included)");
+ok(STUDIO_LOOKS.length === 17, "seventeen looks drawn by this renderer, all through the same path (the Journal look and the three house styles included)");
 
 // The picker's tiles show an illustration at the foot in every look (Wan, 23 Nov 2026): a stand-in drawing, and Diari's opaque page
 ok(/SAMPLE_ART = `\$\{BASE\}sample-art\.png`/.test(picker) && /withSampleArt\(useSlideArt/.test(picker), "the picker gives every preview slide a stand-in drawing");

@@ -31,7 +31,9 @@ import json
 import os
 import re
 import time
+import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -50,6 +52,7 @@ API = "https://api.canva.com/rest/v1"
 LOOKS = tuple(SPEC["templates"])                  # teal, green, black
 SETTINGS_KEY = "canva_render"
 POLL_S, POLL_MAX = 2.0, 90                        # a job is polled every 2 s for at most 3 minutes
+LOCK, LEASE_S, EARLY_S = "lock:", 90, 120         # a refresh holds the sign-in row for 90 s; a token is renewed 2 min early
 SAFETY = 1.04                                     # Montserrat stands in for Canva Sans in the fit check: 4% to spare
 
 DATE = re.compile(r"^\s*(\d{1,2}\s+[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|(19|20)\d{2})\s*$")
@@ -333,34 +336,82 @@ def ready(store: Any) -> bool:
         return False
 
 
+def _when(v: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")) if v else None
+    except ValueError:
+        return None
+
+
 class Canva:
-    """The few Connect API calls the render needs, with the refresh-token rotation kept in semasa_canva_auth."""
+    """The few Connect API calls the render needs, with the sign-in kept in semasa_canva_auth.
+
+    Canva rotates the refresh token on EVERY use and refuses an old one, so two workers refreshing at once (the media worker
+    and a redraw run in different queues) would leave one of them holding a dead token, and a refresh token used twice can
+    end the sign-in altogether. So the access token (valid for hours) is kept in the row and shared, and only one worker at a
+    time may refresh: it claims the row with a 90-second lease (access_token "lock:<id>") by an update that only matches a row
+    with no live token, and Postgres lets exactly one such update through. The others wait for the new token."""
 
     def __init__(self, store: Any, http: Any = requests) -> None:
         self.store, self.http, self._token = store, http, ""
 
-    def token(self) -> str:
-        if self._token:
-            return self._token
+    def _row(self) -> dict[str, Any]:
         row = self.store.table("semasa_canva_auth").select("*").eq("id", 1).limit(1).execute().data
         if not row:
             raise CanvaError("Canva is not connected (open the canva-oauth link once)")
+        return row[0]
+
+    def token(self) -> str:
+        if self._token:
+            return self._token
+        for _ in range(60):
+            r0 = self._row()
+            now = datetime.now(UTC)
+            at, exp = str(r0.get("access_token") or ""), _when(r0.get("expires_at"))
+            if at and not at.startswith(LOCK) and exp and exp > now + timedelta(seconds=EARLY_S):
+                self._token = at
+                return at
+            if at.startswith(LOCK) and exp and exp > now:
+                time.sleep(2)                                      # another worker is refreshing: its token is moments away
+                continue
+            lock = LOCK + uuid.uuid4().hex
+            q = (self.store.table("semasa_canva_auth")
+                 .update({"access_token": lock, "expires_at": (now + timedelta(seconds=LEASE_S)).isoformat()})
+                 .eq("id", 1).eq("refresh_token", r0["refresh_token"]))
+            q = q.is_("expires_at", "null") if exp is None else q.lt("expires_at", (now + timedelta(seconds=EARLY_S)).isoformat())
+            if not q.execute().data:
+                time.sleep(1)                                      # someone else claimed it first
+                continue
+            return self._refresh(r0["refresh_token"], lock)
+        raise CanvaError("Canva sign-in stayed busy for two minutes")
+
+    def _refresh(self, refresh_token: str, lock: str) -> str:
         basic = base64.b64encode(f"{os.environ['CANVA_CLIENT_ID']}:{os.environ['CANVA_CLIENT_SECRET']}".encode()).decode()
         r = self.http.post(f"{API}/oauth/token", headers={"Authorization": f"Basic {basic}"},
-                           data={"grant_type": "refresh_token", "refresh_token": row[0]["refresh_token"]}, timeout=30)
+                           data={"grant_type": "refresh_token", "refresh_token": refresh_token}, timeout=30)
         if r.status_code != 200:
+            self.store.table("semasa_canva_auth").update({"access_token": None, "expires_at": None}) \
+                .eq("id", 1).eq("access_token", lock).execute()
             raise CanvaError(f"Canva sign-in refused ({r.status_code}): connect Canva again")
         got = r.json()
-        # Canva rotates the refresh token on every use: the new one is written back before anything else happens
+        life = int(got.get("expires_in") or 3600)
+        # the new refresh token is written back before anything else happens, whatever became of the lease
         self.store.table("semasa_canva_auth").update({
-            "refresh_token": got.get("refresh_token") or row[0]["refresh_token"], "access_token": None,
+            "refresh_token": got.get("refresh_token") or refresh_token, "access_token": str(got["access_token"]),
+            "expires_at": (datetime.now(UTC) + timedelta(seconds=life)).isoformat(),
             "scope": got.get("scope"), "updated_at": "now()"}).eq("id", 1).execute()
         self._token = str(got["access_token"])
         return self._token
 
-    def _call(self, method: str, path: str, **kw: Any) -> dict[str, Any]:
-        headers = {"Authorization": f"Bearer {self.token()}", **kw.pop("headers", {})}
-        r = self.http.request(method, f"{API}{path}", headers=headers, timeout=60, **kw)
+    def _call(self, method: str, path: str, _again: bool = True, **kw: Any) -> dict[str, Any]:
+        headers = {"Authorization": f"Bearer {self.token()}", **kw.get("headers", {})}
+        r = self.http.request(method, f"{API}{path}", headers=headers, timeout=60,
+                              **{k: v for k, v in kw.items() if k != "headers"})
+        if r.status_code == 401 and _again:                        # the kept token died early: drop it and refresh once
+            self.store.table("semasa_canva_auth").update({"access_token": None, "expires_at": None}) \
+                .eq("id", 1).eq("access_token", self._token).execute()
+            self._token = ""
+            return self._call(method, path, False, **kw)
         if r.status_code >= 300:
             raise CanvaError(f"Canva {method} {path}: {r.status_code} {r.text[:200]}")
         return r.json() if r.content else {}

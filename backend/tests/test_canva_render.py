@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+from datetime import UTC
 
 import pytest
 from fakestore import FakeStore
@@ -12,27 +13,9 @@ from PIL import Image
 
 from semasa import canva_render as cr
 
-# Wan's own Canva set (DAHd5HnzEqE), as the writer is told to write it
-DECK = [
-    {"title": "3 perubahan bahan kosmetik.", "lead": "Mengguna pakai keputusan Mesyuarat ASEAN Cosmetic Committee ke-42.",
-     "points": []},
-    {"title": "Bila setiap perubahan berkuat kuasa", "note": "Tarikh ini ialah had akhir untuk produk di pasaran.",
-     "points": ["19 Jan 2026 | Miconazole: tidak lagi dibenarkan", "17 Nov 2027 | Genistein & daidzein: had akhir",
-                "17 Nov 2028 | 4-MBC: had akhir produk"]},
-    {"title": "Miconazole", "lead": "Kini dalam Annex II (bahan larangan). Tidak lagi dibenarkan di pasaran.", "points": []},
-    {"title": "Genistein & daidzein", "lead": "Had baharu dalam Annex III sehingga 17 November 2027.", "points": []},
-    {"title": "4-MBC", "lead": "Dipindah ke Annex II. Di pasaran sehingga 17 November 2028.", "points": []},
-    {"title": "Boleh dijual atau tidak?", "lead": "Produk bernotifikasi yang mengandungi bahan ini.",
-     "note": "Stok sedia ada masih boleh di pasaran | Tidak dibenarkan di pasaran",
-     "points": ["Perkara | 2026 | 2027 | 2028", "Miconazole | Tidak dibenarkan | Tidak dibenarkan | Tidak dibenarkan",
-                "Genistein | Boleh di pasaran | Tidak dibenarkan | Tidak dibenarkan",
-                "4-MBC | Boleh di pasaran | Boleh di pasaran | Tidak dibenarkan"]},
-    {"title": "Apa perlu buat sekarang?", "lead": "Semak senarai INCI setiap produk", "note": "Tiada satu pun? Tiada perubahan.",
-     "points": ["Ada miconazole? | Keluarkan dari pasaran.", "Ada genistein? | Patuhi had baharu Annex III.",
-                "Ada 4-MBC? | Rancang formula tanpa 4-MBC."]},
-    {"title": "Tarikh ini had akhir di pasaran.", "points": []},
-]
-CITE = "NPRA Pekeliling Bil 1/2026, bertarikh 19 Januari 2026."
+# Wan's own Canva set (DAHd5HnzEqE), as the writer is told to write it; the same set the live test render sends
+from semasa.canva_check import CITE  # noqa: E402
+from semasa.canva_check import SAMPLE as DECK  # noqa: E402
 
 
 def test_the_deck_lands_on_wans_pages_in_his_order():
@@ -103,7 +86,9 @@ class FakeHTTP:
 
     def post(self, url, **kw):
         self.calls.append(("POST", url, kw))
-        return self._r(body={"access_token": "AT", "refresh_token": "RT2", "scope": "design:content:write"})
+        self.refreshes = getattr(self, "refreshes", 0) + 1
+        return self._r(body={"access_token": "AT", "refresh_token": "RT2", "scope": "design:content:write",
+                             "expires_in": 14400})
 
     def request(self, method, url, **kw):
         self.calls.append((method, url, kw))
@@ -170,3 +155,81 @@ def test_a_canva_failure_leaves_the_carousel_to_semasa(monkeypatch):
                             [{"title": "Tiga perubahan bahan kosmetik yang anda mesti tahu sekarang", "points": []}] + DECK[1:],
                             "teal", "NPRA", None, [])
     assert got == [] and "cover_title" in meta["canva_fallback"] and "canva" not in meta
+
+
+# --- the sign-in: one refresh at a time, the access token shared ----------------------------------------------------------
+
+def _soon(sec):
+    from datetime import datetime, timedelta
+    return (datetime.now(UTC) + timedelta(seconds=sec)).isoformat()
+
+
+def _env(monkeypatch):
+    monkeypatch.setenv("CANVA_CLIENT_ID", "id")
+    monkeypatch.setenv("CANVA_CLIENT_SECRET", "secret")
+    monkeypatch.setattr(cr.time, "sleep", lambda *_: None)
+
+
+def test_a_live_access_token_is_shared_and_canva_is_not_asked_again(monkeypatch):
+    _env(monkeypatch)
+    store = FakeStore(semasa_canva_auth=[{"id": 1, "refresh_token": "RT1"}])
+    http = FakeHTTP()
+    assert cr.Canva(store, http).token() == "AT"
+    row = store.tables["semasa_canva_auth"][0]
+    assert row["refresh_token"] == "RT2" and row["access_token"] == "AT" and row["expires_at"] > _soon(3600)
+    assert cr.Canva(store, http).token() == "AT" and http.refreshes == 1          # a second worker reuses it, no refresh
+
+
+def test_a_worker_waits_while_another_holds_the_refresh(monkeypatch):
+    _env(monkeypatch)
+    store = FakeStore(semasa_canva_auth=[{"id": 1, "refresh_token": "RT1", "access_token": "lock:other",
+                                          "expires_at": _soon(60)}])
+    http = FakeHTTP()
+
+    def the_other_worker_finishes(*_):
+        store.tables["semasa_canva_auth"][0].update(refresh_token="RT9", access_token="AT9", expires_at=_soon(14000))
+    monkeypatch.setattr(cr.time, "sleep", the_other_worker_finishes)
+    assert cr.Canva(store, http).token() == "AT9" and getattr(http, "refreshes", 0) == 0   # it never spends RT1 itself
+
+
+def test_a_dead_lease_or_an_old_token_is_renewed_once(monkeypatch):
+    _env(monkeypatch)
+    for row in ({"access_token": "lock:crashed", "expires_at": _soon(-5)}, {"access_token": "OLD", "expires_at": _soon(30)}):
+        store = FakeStore(semasa_canva_auth=[{"id": 1, "refresh_token": "RT1", **row}])
+        http = FakeHTTP()
+        assert cr.Canva(store, http).token() == "AT" and http.refreshes == 1
+        assert store.tables["semasa_canva_auth"][0]["refresh_token"] == "RT2"
+
+
+def test_a_refused_refresh_frees_the_row_and_falls_back(monkeypatch):
+    _env(monkeypatch)
+    store = FakeStore(semasa_canva_auth=[{"id": 1, "refresh_token": "RT1"}])
+    http = FakeHTTP()
+    http.post = lambda url, **kw: http._r(400, {"error": "invalid_grant"})
+    with pytest.raises(cr.CanvaError, match="connect Canva again"):
+        cr.Canva(store, http).token()
+    row = store.tables["semasa_canva_auth"][0]
+    assert row["access_token"] is None and row["expires_at"] is None and row["refresh_token"] == "RT1"
+
+
+def test_a_token_canva_turns_down_is_dropped_and_the_call_made_once_more(monkeypatch):
+    _env(monkeypatch)
+    store = FakeStore(semasa_canva_auth=[{"id": 1, "refresh_token": "RT1", "access_token": "STALE",
+                                          "expires_at": _soon(9000)}])
+    http = FakeHTTP()
+    real = http.request
+
+    def first_401(method, url, **kw):
+        if kw["headers"]["Authorization"] == "Bearer STALE":
+            http.calls.append((method, url, kw))
+            return http._r(401, {"code": "invalid_access_token"})
+        return real(method, url, **kw)
+    http.request = first_401
+    assert cr.Canva(store, http).autofill("T", {}, "t") == "DES" and http.refreshes == 1
+
+
+def test_the_live_check_renders_every_page_of_the_sample(monkeypatch):
+    from semasa import canva_check
+    _env(monkeypatch)
+    got = canva_check.run("green", FakeStore(semasa_canva_auth=[{"id": 1, "refresh_token": "RT1"}]), FakeHTTP())
+    assert got["pages"] == ["cover", "time", "p1", "p2", "p3", "heat", "flow", "end"] and len(got["kb"]) == 8

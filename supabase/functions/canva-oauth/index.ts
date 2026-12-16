@@ -5,7 +5,7 @@
 //                       the browser is sent to Canva. <k> is a ONE-TIME start key: its SHA-256 sits in semasa_canva_start
 //                       (supabase/105), it is deleted the moment it is used and it is dead after 30 minutes. A session mints it
 //                       with SQL and hands Wan the link in a private chat.
-//   GET ?code=&state=   Canva's redirect back: the code is exchanged for tokens and the refresh token is stored in
+//   GET ?code=&state=   Canva's redirect back (state may be missing; see below): the code is exchanged for tokens and the refresh token is stored in
 //                       semasa_canva_auth (supabase/104_canva_render.sql). Nothing is ever shown or logged of a token.
 //
 // Why not a key derived from the client secret, as the first version had: this repo is PUBLIC, so a GitHub Actions run summary is
@@ -29,17 +29,17 @@ const b64url = (buf: ArrayBuffer | Uint8Array) =>
 
 const sha256 = async (text: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 
+// Supabase serves an edge function's HTML as text/plain on *.supabase.co (Wan saw the raw tags on 16 Dec 2026), so the page is
+// plain text: one line in BM, one in English.
 function page(text: string, status = 200): Response {
-  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>Semasa · Canva</title><body style="font:18px/1.5 system-ui;margin:40px auto;max-width:560px;padding:0 16px">` +
-    `<h1 style="font-size:22px">Semasa · Canva</h1><p>${text}</p></body>`;
-  return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+  return new Response(`Semasa · Canva\n\n${text.replace(" / ", "\n")}\n`, {
+    status, headers: { "content-type": "text/plain; charset=utf-8" } });
 }
 
 Deno.serve(async (req) => {
   const id = Deno.env.get("CANVA_CLIENT_ID") ?? "", secret = Deno.env.get("CANVA_CLIENT_SECRET") ?? "";
   const base = Deno.env.get("SUPABASE_URL") ?? "";
-  if (!id || !secret || !base) return page("CANVA_CLIENT_ID / CANVA_CLIENT_SECRET belum ditetapkan. / Not set yet.", 500);
+  if (!id || !secret || !base) return page("CANVA_CLIENT_ID dan CANVA_CLIENT_SECRET belum ditetapkan. / Not set yet.", 500);
   const self = `${base}/functions/v1/canva-oauth`;
   const db = createClient(base, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", { auth: { persistSession: false } });
   const url = new URL(req.url);
@@ -68,15 +68,23 @@ Deno.serve(async (req) => {
     return Response.redirect(go.toString(), 302);
   }
 
-  const { data } = await db.from("semasa_canva_oauth").select("verifier,created_at").eq("state", state).maybeSingle();
-  await db.from("semasa_canva_oauth").delete().eq("state", state);
+  // Canva came back with the code and NO state on 16 Dec 2026 (logged: "?code=..." alone), so a missing state falls back to the
+  // newest sign-in still under way. That is safe because of PKCE: a code from anyone else's sign-in was made against THEIR
+  // challenge, so our verifier cannot redeem it and Canva refuses the exchange. A sign-in only starts from a one-time key.
+  const since = new Date(Date.now() - STATE_MS).toISOString();
+  const { data } = state
+    ? await db.from("semasa_canva_oauth").select("state,verifier,created_at").eq("state", state).maybeSingle()
+    : await db.from("semasa_canva_oauth").select("state,verifier,created_at").gte("created_at", since)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (data) await db.from("semasa_canva_oauth").delete().eq("state", data.state);
   if (!data || Date.now() - Date.parse(data.created_at) > STATE_MS) return page("Pautan sudah tamat. Mula semula. / Expired, start again.", 400);
   const r = await fetch("https://api.canva.com/rest/v1/oauth/token", {
     method: "POST",
     headers: { Authorization: `Basic ${btoa(`${id}:${secret}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: data.verifier, redirect_uri: self }),
   });
-  if (!r.ok) return page(`Canva menolak (${r.status}). / Canva refused.`, 502);
+  // Canva's error body names the fault (invalid_grant, invalid_client …) and carries no token: show it, cut short
+  if (!r.ok) return page(`Canva menolak (${r.status}): ${(await r.text()).slice(0, 200)} / Canva refused, start again.`, 502);
   const tok = await r.json();
   const now = new Date().toISOString();
   const { error } = await db.from("semasa_canva_auth").upsert({

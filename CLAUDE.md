@@ -350,5 +350,9 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   so anyone reading the public run could connect THEIR Canva in place of Wan's; and GitHub masks `SUPABASE_URL` (a secret) in
   a summary, so the link Wan was meant to click read `***/functions/v1/…` and he could not find it. The workflow is gone and the
   function no longer accepts that key.
+- **Canva came back with the code and no `state`** (16 Dec 2026, logged as `?code=…` alone), so the function answered "expired"
+  on a good sign-in. A missing state now falls back to the newest sign-in under way (15 minutes); PKCE is what makes that safe,
+  since a code from anyone else's sign-in cannot be redeemed with our verifier. Supabase also serves a function's HTML as
+  `text/plain` on `*.supabase.co`, so the function's pages are plain text.
 - Every render leaves a design in Wan's Canva (the Connect API cannot delete one). Nothing here posts: the pages go to the post
   like any carousel and Wan's Approve click is still the gate.

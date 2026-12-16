@@ -50,6 +50,7 @@ SPEC = json.loads((ROOT / "rules" / "canva_templates.json").read_text())
 FONTS = ROOT / "web" / "public" / "cards" / "fonts"
 API = "https://api.canva.com/rest/v1"
 LOOKS = tuple(SPEC["templates"])                  # teal, green, black
+SINGLE = SPEC["single"]                           # the 4:5 single card and Kak Lin poster templates
 SETTINGS_KEY = "canva_render"
 POLL_S, POLL_MAX = 2.0, 90                        # a job is polled every 2 s for at most 3 minutes
 LOCK, LEASE_S, EARLY_S = "lock:", 90, 120         # a refresh holds the sign-in row for 90 s; a token is renewed 2 min early
@@ -113,11 +114,25 @@ class Plan:
     text: dict[str, str] = field(default_factory=dict)
     tiles: dict[str, str] = field(default_factory=dict)     # heat cell field -> tile key (ok/bad/neutral)
     pictures: dict[str, str] = field(default_factory=dict)  # image field -> what goes there (ground/sticker/comic)
+    kit: str = "carousel"                                   # "carousel" (1080 square) or "single" (4:5 card and Kak Lin)
+    shortened: list[str] = field(default_factory=list)      # the fields `fit` had the writer shorten
+
+
+EMPH = re.compile(r"\*([^*\n]+)\*")
+FIGURE = re.compile(r"\d[\d.,/:%-]*")
+BIG_FIGURE = re.compile(r"^[~≈<>+\-]?\s*(RM\s?)?\d[\d.,]*\s*(%|x|×|k)?$", re.I)     # studio.js RE_HOUSE_FIG
+
+
+def plain(text: Any) -> str:
+    """The words as Canva prints them: the writer's *emphasis* markers taken out (a text box cannot colour one word), spaces
+    tidied. A lone asterisk is text and stays."""
+    return " ".join(EMPH.sub(r"\1", str(text or "")).split())
 
 
 def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str, comic: dict[str, Any] | None = None,
-         has_ground: bool = False, has_sticker: bool = False) -> Plan:
-    """The Canva pages and every field's words for a written carousel. Raises Skip when the set does not fit Wan's pages."""
+         has_ground: bool = False, has_sticker: bool = False, strict: bool = True) -> Plan:
+    """The Canva pages and every field's words for a written carousel. Raises Skip when the set does not fit Wan's pages;
+    with strict=False a word too long for its box is left for `fit` to shorten instead."""
     if look not in LOOKS:
         raise Skip(f"{look} has no Canva template")
     if len(slides) < 3:
@@ -201,8 +216,52 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
     total = len(out.pages)
     for n, page in enumerate(out.pages, 1):
         t[f"{page}_pager"] = f"{n:02d} / {total:02d}"
-    check(out)
-    return out
+    return _done(out, strict)
+
+
+def _done(p: Plan, strict: bool) -> Plan:
+    for k, v in list(p.text.items()):
+        p.text[k] = plain(v)
+    if strict:
+        check(p)
+    return p
+
+
+def plan_card(slide: dict[str, Any], *, look: str, eyebrow: str, citation: str, has_ground: bool = False,
+              has_sticker: bool = False, strict: bool = True) -> Plan:
+    """The 4:5 single card (ideas.HOUSE_POSTER_RULES), page 1 of the single template. A title that is one striking figure
+    ("336", "RM 10,000", "40%") is drawn alone, the first point (at most 3 words) becomes the label over it and the rest
+    explain it, as studio.js houseFact draws it; any other title is the headline under the topic label."""
+    if look not in LOOKS:
+        raise Skip(f"{look} has no Canva template")
+    title = plain(slide.get("title"))
+    points = [plain(x) for x in (slide.get("points") or []) if plain(x)]
+    lead = plain(slide.get("lead"))
+    fig = title if BIG_FIGURE.match(title) else ""
+    label = points[0] if fig and points and len(points[0]) <= 24 else ""
+    rest = points[1:] if label else points
+    words = " ".join(x if re.search(r"[.!?]$", x) else x + "." for x in [lead, *rest] if x)
+    out = Plan(look=look, pages=["card"], kit="single")
+    out.text.update(card_label=(label or eyebrow or "").upper(), card_title=fig or title, card_lead=words,
+                    card_source=f"Sumber: {citation}".strip() if str(citation or "").strip() else "")
+    if not out.text["card_title"]:
+        raise Skip("the card has no title")
+    if has_ground:
+        out.pictures["card_bg"] = "ground"
+    out.pictures["card_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
+    return _done(out, strict)
+
+
+def plan_kaklin(*, look: str, series: str, episode: str, title: str, source: str, strict: bool = True) -> Plan:
+    """The 4:5 Kak Lin poster, page 2 of the single template: the series name, the episode, the title, the square comic and
+    its source, in the colour of the block the episode follows (house_cycle)."""
+    if look not in LOOKS:
+        raise Skip(f"{look} has no Canva template")
+    out = Plan(look=look, pages=["kaklin"], kit="single")
+    out.text.update(kl_label=str(series or "").upper(), kl_episode=str(episode or "").upper(), kl_title=str(title or ""),
+                    kl_source=f"Sumber: {source}".strip() if str(source or "").strip() else "")
+    out.pictures["kl_image"] = "kaklin"
+    return _done(out, strict)
 
 
 # --- 2. does every word fit -----------------------------------------------------------------------------------------------
@@ -262,8 +321,9 @@ def spec_of(name: str) -> list[Any] | None:
     return None
 
 
-def check(p: Plan) -> None:
-    too_long = []
+def over_long(p: Plan) -> dict[str, tuple[int, int]]:
+    """Each field whose words wrap to more lines than its box holds: name -> (lines it takes, lines the box holds)."""
+    out = {}
     for name, text in p.text.items():
         sp = spec_of(name)
         if not sp or not text:
@@ -271,9 +331,53 @@ def check(p: Plan) -> None:
         kind, size, width, most, spacing = sp
         n = lines_of(text, kind, size, width, spacing)
         if n > most:
-            too_long.append(f"{name} ({n} lines, the box holds {most})")
+            out[name] = (n, most)
+    return out
+
+
+def check(p: Plan) -> None:
+    too_long = [f"{name} ({n} lines, the box holds {most})" for name, (n, most) in over_long(p).items()]
     if too_long:
         raise Skip("too long for Wan's Canva boxes: " + "; ".join(too_long[:6]))
+
+
+FIT = """You shorten the words on a ws.regulab Canva artwork so each piece fits its text box. You get JSON {"fields": {name:
+{"text": "...", "max_chars": n}}}. Return JSON {"fields": {name: "the shorter text"}} with EVERY name you were given, each at most
+its max_chars characters. Same language as given: Bahasa Malaysia stays Malaysian Malay (boleh, ubat, syarikat), never Indonesian.
+Keep the meaning, and keep every figure, date, clause or entry number, product name and regulator exactly as written: drop words,
+never facts, and add nothing that is not in the text. A label stays a label, a title stays a title. No asterisks, emoji, hashtags,
+URL or call to action."""
+
+
+def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
+    """The plan with every over-long field shortened by the writer until it fits its box (Wan, 16 Dec 2026: Canva does not
+    shrink type, and the first three live carousels all fell back because a title or a body ran past its box). A shortening
+    may lose words, never gain a figure: a figure not in the field before is refused. Raises Skip when it still does not fit."""
+    for _ in range(rounds):
+        over = over_long(p)
+        if not over:
+            return p
+        if not llm or not getattr(llm, "configured", False):
+            break
+        ask = {"fields": {n: {"text": p.text[n], "max_chars": max(6, int(len(p.text[n]) * most / lines * 0.88))}
+                          for n, (lines, most) in over.items()}}
+        try:
+            out = llm.chat_json(FIT, json.dumps(ask, ensure_ascii=False), max_tokens=1600)
+        except Exception as exc:  # noqa: BLE001 - check() below says what is still too long
+            log.info("canva words not shortened: %s", str(exc)[:120])
+            break
+        got = (out or {}).get("fields") if isinstance(out, dict) else None
+        if not isinstance(got, dict):
+            break
+        for n in over:
+            new = plain(got.get(n))
+            was = set(FIGURE.findall(p.text[n]))
+            if new and len(new) < len(p.text[n]) and set(FIGURE.findall(new)) <= was:
+                p.text[n] = new
+                if n not in p.shortened:
+                    p.shortened.append(n)
+    check(p)
+    return p
 
 
 # --- 3. pictures ----------------------------------------------------------------------------------------------------------
@@ -439,8 +543,8 @@ class Canva:
         done = job if job.get("status") == "success" else self._wait(f"/autofills/{job['id']}", "autofill")
         return str(done["result"]["design"]["id"])
 
-    def export(self, design: str, pages: list[int]) -> list[bytes]:
-        body = {"design_id": design, "format": {"type": "png", "pages": pages, "width": 1080, "height": 1080}}
+    def export(self, design: str, pages: list[int], size: tuple[int, int] = (1080, 1080)) -> list[bytes]:
+        body = {"design_id": design, "format": {"type": "png", "pages": pages, "width": size[0], "height": size[1]}}
         job = self._call("POST", "/exports", json=body).get("job") or {}
         done = job if job.get("status") == "success" else self._wait(f"/exports/{job['id']}", "export")
         out = []
@@ -479,6 +583,8 @@ def render(canva: Canva, p: Plan, *, ground: bytes | None, sticker: bytes | None
                 made[key] = canva.upload(circle(None, False), "semasa-circle.png")
             elif key == "comic":
                 made[key] = canva.upload(letterbox(comic_art or b""), "semasa-comic.jpg")
+            elif key == "kaklin":
+                made[key] = canva.upload(to_jpeg(comic_art or b""), "semasa-kaklin.jpg")    # the square comic, as drawn
         return made[key]
 
     for fld, what in p.pictures.items():
@@ -487,8 +593,10 @@ def render(canva: Canva, p: Plan, *, ground: bytes | None, sticker: bytes | None
         data[fld] = {"type": "image", "asset_id": asset(what)}
     for fld, tn in p.tiles.items():
         data[fld] = {"type": "image", "asset_id": SPEC["tiles"][tn]}
-    design = canva.autofill(SPEC["templates"][p.look], data, title)
-    pngs = canva.export(design, [SPEC["pages"][k] for k in p.pages])
+    kit = SINGLE if p.kit == "single" else SPEC
+    size = tuple(SINGLE["size"]) if p.kit == "single" else (1080, 1080)
+    design = canva.autofill(kit["templates"][p.look], data, title)
+    pngs = canva.export(design, [kit["pages"][k] for k in p.pages], size=size)
     log.info("canva: %d pages exported from design %s (%s)", len(pngs), design, p.look)
     return [to_jpeg(x) for x in pngs]
 

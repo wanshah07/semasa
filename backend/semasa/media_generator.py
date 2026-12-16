@@ -668,7 +668,8 @@ def _canva_ready(store: Any) -> bool:
 
 
 def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict[str, Any], written: list[dict[str, Any]],
-                   look: str, eyebrow: str, ground: bytes | None, comic_pics: list[bytes]) -> list[bytes]:
+                   look: str, eyebrow: str, ground: bytes | None, comic_pics: list[bytes], llm: LLM | None = None,
+                   kind: str = "") -> list[bytes]:
     """The carousel as Canva draws it from Wan's template (canva_render.py), every page in order, or [] when Canva's pages cannot
     hold it or Canva fails: the reason is kept in meta.canva_fallback and Semasa's own house renderer draws it instead."""
     from . import canva_render, stickers
@@ -678,12 +679,20 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
         if comic_pics and not comic_art:
             raise canva_render.Skip("the comic's drawing could not be read for the Canva comic page")
         sticker = stickers.ensure(store, s, row_id, meta)
-        plan = canva_render.plan(written, look=look, eyebrow=eyebrow, citation=str(meta.get("citation") or ""),
-                                 comic=comic, has_ground=bool(ground), has_sticker=bool(sticker))
+        citation = str(meta.get("citation") or "")
+        if kind:        # a single card (ideas.poster_job): the 4:5 card page of the single template
+            plan = canva_render.plan_card(written[0], look=look, eyebrow=eyebrow, citation=citation,
+                                          has_ground=bool(ground), has_sticker=bool(sticker), strict=False)
+        else:
+            plan = canva_render.plan(written, look=look, eyebrow=eyebrow, citation=citation, comic=comic,
+                                     has_ground=bool(ground), has_sticker=bool(sticker), strict=False)
+        # Canva does not shrink type: a word too long for its box is shortened by the writer first, or Semasa draws it
+        canva_render.fit(plan, llm)
         pics = canva_render.render(canva_render.Canva(store), plan, ground=ground, sticker=sticker, comic_art=comic_art,
                                    title=f"Semasa {row_id} ({look})")
         meta.pop("canva_fallback", None)
-        meta["canva"] = {"pages": plan.pages, "look": look, "at": datetime.now(UTC).isoformat()}
+        meta["canva"] = {"pages": plan.pages, "look": look, "at": datetime.now(UTC).isoformat(),
+                         **({"shortened": {n: plan.text[n] for n in plan.shortened}} if plan.shortened else {})}
         return pics
     except Exception as exc:  # noqa: BLE001 - Canva is never worth a failed carousel: Semasa draws it
         meta["canva_fallback"] = f"{type(exc).__name__}: {str(exc)[:280]}"
@@ -848,8 +857,9 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
         # Wan's own Canva template, filled and exported by Canva (canva_render.py). Anything Canva's pages cannot hold, or a
         # Canva failure, leaves canva_pics empty and the carousel is drawn below by Semasa's own house renderer.
         canva_pics: list[bytes] = []
-        if not kind and stream == "regulab" and look in _canva_looks() and _canva_ready(store):
-            canva_pics = canva_carousel(store, s, row, meta, written, look, eyebrow, ground, comic_pics)
+        if kind in ("", "poster", "card") and stream == "regulab" and look in _canva_looks() and _canva_ready(store):
+            # (16 Dec 2026) a single card too: page 1 of the 4:5 single template ("buat template canva untuk ... single card")
+            canva_pics = canva_carousel(store, s, row, meta, written, look, eyebrow, ground, comic_pics, llm, kind)
         squeeze, joined = (carousel.compact(items, stream) if not kind and kind != "threads" else (items, 0))
         attempts = [(squeeze, joined)] + ([(items, 0)] if joined else [])
         spread = carousel.split_full(items) if not kind else items       # a crowded slide drawn as two, when nothing else fits

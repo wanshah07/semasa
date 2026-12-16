@@ -233,3 +233,115 @@ def test_the_live_check_renders_every_page_of_the_sample(monkeypatch):
     _env(monkeypatch)
     got = canva_check.run("green", FakeStore(semasa_canva_auth=[{"id": 1, "refresh_token": "RT1"}]), FakeHTTP())
     assert got["pages"] == ["cover", "time", "p1", "p2", "p3", "heat", "flow", "end"] and len(got["kb"]) == 8
+
+
+# --- the 4:5 single card and Kak Lin poster, the writer's emphasis, and shortening to fit (16 Dec 2026) --------------------
+
+SINGLE_FIELDS = {"card_label", "card_title", "card_lead", "card_source", "card_bg", "card_pic",
+                 "kl_label", "kl_episode", "kl_title", "kl_source", "kl_image"}     # as published in EAHd6bfUSNE
+
+
+class FakeLLM:
+    configured = True
+
+    def __init__(self, answer):
+        self.answer, self.asked = answer, []
+
+    def chat_json(self, system, user, **_k):
+        self.asked.append(json.loads(user))
+        return self.answer(json.loads(user)) if callable(self.answer) else self.answer
+
+
+def test_the_writers_emphasis_never_reaches_canva():
+    deck = [dict(DECK[0], title="3 perubahan *bahan* kosmetik.")] + DECK[1:]
+    p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE)
+    assert p.text["cover_title"] == "3 perubahan bahan kosmetik." and "*" not in "".join(p.text.values())
+    assert cr.plain("5 * 3 = 15") == "5 * 3 = 15"                                  # a lone asterisk is text
+
+
+def test_a_figure_card_puts_the_figure_alone_and_its_label_over_it():
+    slide = {"title": "RM *1,200*", "points": ["Contoh angka", "Ayat yang menerangkan angka itu."]}
+    p = cr.plan_card(slide, look="green", eyebrow="Topik", citation="Sumber contoh", has_ground=True)
+    assert (p.kit, p.pages) == ("single", ["card"])
+    assert p.text["card_title"] == "RM 1,200" and p.text["card_label"] == "CONTOH ANGKA"
+    assert p.text["card_lead"] == "Ayat yang menerangkan angka itu."
+    assert p.text["card_source"] == "Sumber: Sumber contoh"
+    assert p.pictures == {"card_bg": "ground", "card_pic": "ground"}
+    assert set(p.text) | set(p.pictures) <= SINGLE_FIELDS
+
+
+def test_a_headline_card_keeps_the_topic_label_and_every_point():
+    p = cr.plan_card({"title": "Notifikasi bukan kelulusan", "lead": "Ramai keliru.", "points": ["NPRA tidak menguji produk"]},
+                     look="teal", eyebrow="Kosmetik", citation="", has_sticker=True)
+    assert p.text["card_label"] == "KOSMETIK" and p.text["card_title"] == "Notifikasi bukan kelulusan"
+    assert p.text["card_lead"] == "Ramai keliru. NPRA tidak menguji produk." and p.text["card_source"] == ""
+    assert p.pictures == {"card_pic": "sticker"}
+
+
+def test_the_kaklin_poster_names_the_series_episode_and_source():
+    p = cr.plan_kaklin(look="black", series="Kak Lin Tanya", episode="EP 07", title="Krim pemutih *murah*",
+                       source="NPRA, Kenyataan Media 12 Dis 2026")
+    assert p.text == {"kl_label": "KAK LIN TANYA", "kl_episode": "EP 07", "kl_title": "Krim pemutih murah",
+                      "kl_source": "Sumber: NPRA, Kenyataan Media 12 Dis 2026"}
+    assert p.pictures == {"kl_image": "kaklin"} and set(p.text) | set(p.pictures) <= SINGLE_FIELDS
+
+
+def test_words_too_long_are_shortened_by_the_writer_keeping_every_figure():
+    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    with pytest.raises(cr.Skip):
+        cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE)                  # strict: as before
+    p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
+    llm = FakeLLM({"fields": {"cover_title": "Tiga *perubahan*, 17 Nov 2027"}})
+    cr.fit(p, llm)
+    assert p.text["cover_title"] == "Tiga perubahan, 17 Nov 2027" and p.shortened == ["cover_title"]
+    assert llm.asked[0]["fields"]["cover_title"]["max_chars"] < len(deck[0]["title"])
+
+
+def test_a_shortening_that_invents_a_figure_is_refused_and_semasa_draws_it():
+    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
+    with pytest.raises(cr.Skip, match="cover_title"):
+        cr.fit(p, FakeLLM({"fields": {"cover_title": "5 perubahan, had 30 hari"}}))
+    with pytest.raises(cr.Skip):
+        cr.fit(cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False), None)     # no writer: Semasa draws it
+
+
+def test_the_single_template_is_filled_and_exported_at_4_5(monkeypatch):
+    monkeypatch.setenv("CANVA_CLIENT_ID", "id")
+    monkeypatch.setenv("CANVA_CLIENT_SECRET", "secret")
+    store, http = FakeStore(semasa_canva_auth=[{"id": 1, "refresh_token": "RT1"}]), FakeHTTP()
+    p = cr.plan_kaklin(look="teal", series="Kak Lin Tanya", episode="EP 01", title="Satu hari", source="NPRA")
+    pics = cr.render(cr.Canva(store, http), p, ground=None, sticker=None, comic_art=_png(), title="t")
+    fill = next(kw["json"] for m, u, kw in http.calls if u.endswith("/autofills"))
+    fmt = next(kw["json"]["format"] for m, u, kw in http.calls if u.endswith("/exports"))
+    assert fill["brand_template_id"] == cr.SINGLE["templates"]["teal"] and fill["data"]["kl_image"]["type"] == "image"
+    assert fmt["pages"] == [2] and (fmt["width"], fmt["height"]) == (1080, 1350) and len(pics) == 1
+
+
+def test_a_house_single_card_goes_to_canva_and_a_failure_leaves_it_to_semasa(monkeypatch):
+    from semasa import media_generator as mg
+    monkeypatch.setenv("CANVA_CLIENT_ID", "id")
+    monkeypatch.setenv("CANVA_CLIENT_SECRET", "secret")
+    monkeypatch.setattr("semasa.stickers.ensure", lambda *a, **k: None)
+    monkeypatch.setattr(cr, "Canva", lambda store: object())
+    seen = {}
+
+    def fake_render(canva, plan, **kw):
+        seen["plan"] = plan
+        return [b"\xff\xd8card"]
+    monkeypatch.setattr(cr, "render", fake_render)
+    meta = {"citation": CITE}
+    got = mg.canva_carousel(FakeStore(), None, {"id": "r1", "meta": {}}, meta, [{"title": "40%", "points": ["Gagal ujian"]}],
+                            "black", "NPRA", None, [], None, "poster")
+    assert got == [b"\xff\xd8card"] and seen["plan"].pages == ["card"] and meta["canva"]["pages"] == ["card"]
+    meta = {"citation": CITE}
+    got = mg.canva_carousel(FakeStore(), None, {"id": "r1", "meta": {}}, meta, [{"title": "", "points": []}],
+                            "black", "NPRA", None, [], None, "poster")
+    assert got == [] and "no title" in meta["canva_fallback"]
+
+
+def test_a_kaklin_episode_stays_semasas_while_canva_is_off():
+    from semasa import comic_job
+    c = {"frame": "teal"}
+    assert comic_job.canva_kaklin(FakeStore(), "r1", c, b"x", {"title": "t"}, "Kak Lin Tanya", 3, 1, 1, "regulab", None) is None
+    assert "canva" not in c and "canva_fallback" not in c

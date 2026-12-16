@@ -431,6 +431,7 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
             line = f"{comic_library.episode_line(series['name'], None, script['lang'])} · Bahagian {page}/{pages}"
         poster = comic.frame(picture, script, episode=line, stream=stream, website=website,
                              theme=str(c.get("frame") or ""))      # a Kak Lin episode in the house cycle wears its block's colour
+        poster = canva_kaklin(store, row_id, c, picture, script, series["name"], episode, page, pages, stream, llm) or poster
 
         day, stamp = datetime.now(UTC).strftime("%Y/%m"), datetime.now(UTC).strftime("%d%H%M%S")
         before = [x for x in (meta.get("slide_paths") or []) if x]
@@ -471,3 +472,32 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
         log.error("%s: %s (attempt %d)", row_id, msg, attempts)
         db.finish_media(store, row_id, status="error" if final else "pending", error=msg, provider=row.get("provider"))
         return False
+
+
+def canva_kaklin(store: Any, row_id: str, c: dict[str, Any], picture: Any, script: dict[str, Any], series: str, episode: int,
+                 page: int, pages: int, stream: str, llm: Any) -> bytes | None:
+    """A Kak Lin episode of the house cycle drawn by Canva on page 2 of Wan's 4:5 single template (Wan, 16 Dec 2026: "buat
+    template canva untuk poster kak lin"), in the colour of the block it follows. None, with the reason kept in
+    c["canva_fallback"], whenever Canva is off or cannot hold it: the poster Semasa framed itself then stands."""
+    from . import canva_render
+    from . import media_generator as mg
+    look = str(c.get("frame") or "")
+    if stream != "regulab" or look not in mg._canva_looks() or not mg._canva_ready(store):
+        return None
+    try:
+        art = picture if isinstance(picture, bytes) else _jpeg(picture)
+        number = f"BAHAGIAN {page}/{pages}" if pages > 1 else (f"EP {episode:02d}" if episode else "")
+        plan = canva_render.plan_kaklin(look=look, series=series, episode=number, title=str(script.get("title") or ""),
+                                        source=str(script.get("source") or script.get("citation") or ""), strict=False)
+        canva_render.fit(plan, llm)
+        pics = canva_render.render(canva_render.Canva(store), plan, ground=None, sticker=None, comic_art=art,
+                                   title=f"Semasa {row_id} (Kak Lin, {look})")
+        c.pop("canva_fallback", None)
+        c["canva"] = {"look": look, "at": datetime.now(UTC).isoformat(),
+                      **({"shortened": {n: plan.text[n] for n in plan.shortened}} if plan.shortened else {})}
+        return pics[0]
+    except Exception as exc:  # noqa: BLE001 - Canva is never worth a lost episode: Semasa's own frame stands
+        c["canva_fallback"] = f"{type(exc).__name__}: {str(exc)[:280]}"
+        c.pop("canva", None)
+        log.info("%s: Kak Lin framed by Semasa, not Canva (%s)", row_id, c["canva_fallback"])
+        return None

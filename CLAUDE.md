@@ -361,5 +361,22 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   a row with no live token, which Postgres lets through once); the others wait for the new token. A 401 drops the kept token
   and refreshes once. **The "Canva check" workflow** (`python -m semasa.canva_check teal|green|black`) renders the sample set
   in one template and checks every page comes back 1080 x 1080; run it after connecting and before switching the render on.
+- **The single card and the Kak Lin episode are Canva too, at 4:5** (Wan, 16 Dec 2026: "buat template canva untuk poster kak
+  lin dan single card", then "New 4:5 templates"). Three more Brand Templates, 1080 x 1350, built from the cover and comic pages
+  of the carousel templates (`rules/canva_templates.json` "single": teal EAHd6bfUSNE, green EAHd6Z62Q0I, black EAHd6acNi_w).
+  Page 1 is the single card (the cover page with a source line: `card_label`, `card_title`, `card_lead`, `card_source`,
+  `card_bg`, `card_pic`); page 2 the Kak Lin poster (the comic page: `kl_label`, `kl_episode`, `kl_title`, the square comic
+  `kl_image` in a border of the block's colour, `kl_source`). A house-style poster job goes through `canva_carousel(kind=...)`
+  and `plan_card`, which draws a lone figure title alone with its label over it, as studio.js houseFact does; a Kak Lin
+  episode of the cycle goes through `comic_job.canva_kaklin` after Semasa has framed it, and Semasa's frame stands whenever
+  Canva cannot (`c["canva_fallback"]`).
+- **Canva does not shrink type, so the words are shortened before Canva, not after** (16 Dec 2026). The first three live
+  carousels after the switch-on all fell back: two had a title or body too long for its box (a 5-line cover title where the
+  box holds 2), one had four numbered pages. `canva_render.fit` asks the writer to shorten each over-long field to a
+  character budget, refuses a shortening that brings in a figure the field did not have, checks again, and leaves the post to
+  Semasa if it still does not fit. The shortened fields are kept in `meta.canva.shortened`, because the artwork's words then
+  differ from the job's slides. Four numbered pages still fall back (the template has three).
+- **The writer's `*emphasis*` never reaches Canva**: a text box cannot colour one word, so `canva_render.plain` takes the
+  markers out of every field (a lone asterisk stays text).
 - Every render leaves a design in Wan's Canva (the Connect API cannot delete one). Nothing here posts: the pages go to the post
   like any carousel and Wan's Approve click is still the gate.

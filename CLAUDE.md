@@ -341,8 +341,14 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
 - **Pages keep the template's order** (cover, comic, timeline, 01-03, heatmap, flow chart, SUMBER); unused pages are not exported
   and the page count is written for the ones that are. The writer is told the pages and their room (`ideas.HOUSE_RULES`).
 - **Sign-in**: Canva rotates the refresh token on every use, so it lives in `semasa_canva_auth` (supabase/104, service role only)
-  and is written back before anything else. Wan connects once: the "Canva connect" workflow prints the link to the `canva-oauth`
-  edge function (gated by an HMAC of the client secret). Secrets: `CANVA_CLIENT_ID`, `CANVA_CLIENT_SECRET` (GitHub; functions.yml
-  copies them to the edge). Off until `semasa_settings.canva_render.enabled` is true.
+  and is written back before anything else. Wan connects once through the `canva-oauth` edge function, started by a ONE-TIME
+  key: a session mints a random key, inserts its SHA-256 into `semasa_canva_start` (supabase/105) and gives Wan the link in the
+  private chat; the function deletes the row as it uses it, and the key is dead after 30 minutes. Secrets: `CANVA_CLIENT_ID`,
+  `CANVA_CLIENT_SECRET` (GitHub; functions.yml copies them to the edge). Off until `semasa_settings.canva_render.enabled` is true.
+- **Never print a sign-in link from a workflow: this repo is PUBLIC, and so is every run summary.** The first version had a
+  "Canva connect" workflow print a key derived from the client secret into its summary (16 Dec 2026). That key never changed,
+  so anyone reading the public run could connect THEIR Canva in place of Wan's; and GitHub masks `SUPABASE_URL` (a secret) in
+  a summary, so the link Wan was meant to click read `***/functions/v1/…` and he could not find it. The workflow is gone and the
+  function no longer accepts that key.
 - Every render leaves a design in Wan's Canva (the Connect API cannot delete one). Nothing here posts: the pages go to the post
   like any carousel and Wan's Approve click is still the gate.

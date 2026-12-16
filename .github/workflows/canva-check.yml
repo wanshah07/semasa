@@ -1,0 +1,45 @@
+name: Canva check
+
+# One test render through Canva (backend/semasa/canva_check.py): fills Wan's Brand Template of one look with a sample set and
+# exports the pages. Posts nothing. Run it by hand after connecting Canva, and before switching settings.canva_render on.
+on:
+  workflow_dispatch:
+    inputs:
+      look:
+        description: "Template"
+        type: choice
+        options: [teal, green, black]
+        default: teal
+
+concurrency:
+  group: media            # never alongside the media worker: it uses the same Canva sign-in
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository != 'wanshah07/argus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Render one test set in Canva
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CANVA_CLIENT_ID: ${{ secrets.CANVA_CLIENT_ID }}
+          CANVA_CLIENT_SECRET: ${{ secrets.CANVA_CLIENT_SECRET }}
+          LOOK: ${{ inputs.look }}
+        run: python -m semasa.canva_check "$LOOK"

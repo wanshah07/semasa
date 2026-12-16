@@ -68,20 +68,20 @@ def _labels(rows):
     return [b["text"] for row in rows for b in row]
 
 
-def test_a_drafts_carousel_buttons_offer_every_look_the_page_offers_with_diari_first():
+def test_a_drafts_carousel_buttons_offer_every_look_the_page_offers_with_the_house_style_first():
     from semasa import ideas
     from semasa import telegram_menu as menu
     text, rows = cat.carousel_options("p1", "en")
     first = rows[0][0]
-    assert first == {"text": "✨ Journal", "callback_data": "c:pcpick:p1:journal"} and len(rows[0]) == 1, "Diari leads, alone"
+    assert first == {"text": "✨ Teal house style", "callback_data": "c:pcpick:p1:teal"} and len(rows[0]) == 1, "Teal alone"
     looks = [d.rsplit(":", 1)[1] for d in _datas(rows) if d.startswith("c:pcpick:")]
-    assert looks[:2] == ["journal", "threads"], "Diari and Threads on top (Wan, 23 Nov 2026)"
-    assert menu.LOOKS["carousel"][:2] == ["journal", "threads"], "and in the carousel-from-a-topic menu"
+    assert looks[:5] == ["teal", "green", "black", "journal", "threads"], "the house styles, then Diari and Threads"
+    assert menu.LOOKS["carousel"][:5] == ["teal", "green", "black", "journal", "threads"], "and in the carousel-from-a-topic menu"
     assert looks == menu.LOOKS["post_carousel"]
     assert set(looks) <= set(ideas.LOOKS) and len(looks) == len(set(looks))
     assert {"classic", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "grid", "photo", "image",
             "threads", "journal"} <= set(looks)
-    assert "Diari" in cat.carousel_options("p1", "bm")[1][0][0]["text"] and "gambar AI" in cat.carousel_options("p1", "bm")[0]
+    assert "Teal" in cat.carousel_options("p1", "bm")[1][0][0]["text"] and "gambar AI" in cat.carousel_options("p1", "bm")[0]
     assert "one AI picture per slide" in text
     assert all(len(d.encode()) <= menu.CALLBACK_MAX for d in _datas(rows)), "Telegram's 64-byte limit"
     long_id = "0123456789abcdef0123456789abcdef0123"

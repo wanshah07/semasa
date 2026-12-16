@@ -42,6 +42,7 @@ LOOK_TURN = ("classic", "hand", "marker", "torn", "block", "neon", "deck", "chal
 # meta.look_auto).
 # A stream that keeps one look. None does any more: LinkedIn and ws.regulab both take their turn through the poster looks,
 # each on its own turn (Wan, 21 Nov 2026: "check if linkedn and ws regulab post will auto use these posters, ikut turn").
+CAROUSEL_LOOKS = ("teal", "journal")      # a carousel's look, in order: the first one Wan has not hidden
 STREAM_LOOK: dict[str, str] = {}   # none now: LinkedIn takes its turn through the same poster looks (Wan, 21 Nov 2026)
 LOOK_WINDOW = 4          # a look is not used again until this many others have been
 SHAPE_WINDOW = 8         # nor a hook shape until this many others have been (fewer when the bank is small)
@@ -177,8 +178,12 @@ def next_look(store: Any, stream: str, hidden: list[str] | None = None, carousel
     if stream in STREAM_LOOK:
         return STREAM_LOOK[stream]
     gone = {str(h) for h in (hidden or [])}
-    if carousel and "journal" not in gone:
-        return "journal"          # Wan, 23 Nov 2026: Diari is the primary and main carousel look; the turn is for the posters
+    if carousel:
+        # Wan, 16 Dec 2026: Teal is the house carousel style (Diari was, from 23 Nov 2026, and is the one after it when Teal is
+        # hidden in the picker); the turn is for the posters
+        for look in CAROUSEL_LOOKS:
+            if look not in gone:
+                return look
     order = [k for k in LOOK_TURN if k not in gone] or list(LOOK_TURN)
     used = [str(b.get("look") or "") for b in _briefs(store, stream) if b.get("look")]
     start = (order.index(used[0]) + 1) % len(order) if used and used[0] in order else 0

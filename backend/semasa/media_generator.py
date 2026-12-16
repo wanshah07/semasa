@@ -657,6 +657,41 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
     return "ready", pics, ""
 
 
+def _canva_looks() -> tuple[str, ...]:
+    from . import canva_render
+    return canva_render.LOOKS
+
+
+def _canva_ready(store: Any) -> bool:
+    from . import canva_render
+    return canva_render.ready(store)
+
+
+def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict[str, Any], written: list[dict[str, Any]],
+                   look: str, eyebrow: str, ground: bytes | None, comic_pics: list[bytes]) -> list[bytes]:
+    """The carousel as Canva draws it from Wan's template (canva_render.py), every page in order, or [] when Canva's pages cannot
+    hold it or Canva fails: the reason is kept in meta.canva_fallback and Semasa's own house renderer draws it instead."""
+    from . import canva_render, stickers
+    row_id = row["id"]
+    try:
+        comic, comic_art = canva_render.comic_source(store, row) if comic_pics else (None, None)
+        if comic_pics and not comic_art:
+            raise canva_render.Skip("the comic's drawing could not be read for the Canva comic page")
+        sticker = stickers.ensure(store, s, row_id, meta)
+        plan = canva_render.plan(written, look=look, eyebrow=eyebrow, citation=str(meta.get("citation") or ""),
+                                 comic=comic, has_ground=bool(ground), has_sticker=bool(sticker))
+        pics = canva_render.render(canva_render.Canva(store), plan, ground=ground, sticker=sticker, comic_art=comic_art,
+                                   title=f"Semasa {row_id} ({look})")
+        meta.pop("canva_fallback", None)
+        meta["canva"] = {"pages": plan.pages, "look": look, "at": datetime.now(UTC).isoformat()}
+        return pics
+    except Exception as exc:  # noqa: BLE001 - Canva is never worth a failed carousel: Semasa draws it
+        meta["canva_fallback"] = f"{type(exc).__name__}: {str(exc)[:280]}"
+        meta.pop("canva", None)
+        log.info("%s: drawn by Semasa, not Canva (%s)", row_id, meta["canva_fallback"])
+        return []
+
+
 def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM | None = None) -> bool:
     """Mode `slides`: draw the snapshot of words in meta.slides with semasa.slides. No provider,
     no key, no cost. Too long to fit is a final error that names the slide, never a cut.
@@ -809,6 +844,12 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
         hook_item = items[0] if cover_words and len(items) >= 2 else None
         if hook_item is not None:
             items = items[1:]
+        # CANVA RENDERS THE HOUSE CAROUSELS (Wan, 16 Dec 2026: "Canva renders it"): a teal, green or black ws.regulab carousel is
+        # Wan's own Canva template, filled and exported by Canva (canva_render.py). Anything Canva's pages cannot hold, or a
+        # Canva failure, leaves canva_pics empty and the carousel is drawn below by Semasa's own house renderer.
+        canva_pics: list[bytes] = []
+        if not kind and stream == "regulab" and look in _canva_looks() and _canva_ready(store):
+            canva_pics = canva_carousel(store, s, row, meta, written, look, eyebrow, ground, comic_pics)
         squeeze, joined = (carousel.compact(items, stream) if not kind and kind != "threads" else (items, 0))
         attempts = [(squeeze, joined)] + ([(items, 0)] if joined else [])
         spread = carousel.split_full(items) if not kind else items       # a crowded slide drawn as two, when nothing else fits
@@ -816,7 +857,8 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
             attempts.append((spread, 0))
         art_used = False
         drawn: list[dict[str, Any]] = []
-        for n, (words_in, joined_here) in enumerate(attempts):
+        pics = list(canva_pics)
+        for n, (words_in, joined_here) in enumerate(attempts if not canva_pics else []):
             joined = joined_here
             try:
                 if kind == "threads":
@@ -891,12 +933,12 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
                     look = "classic"
                     break
                 log.info("%s: the squeezed carousel did not fit; drawn as written", row_id)
-        if kind not in ("comic", "threads") and look != "threads":
+        if kind not in ("comic", "threads") and look != "threads" and not canva_pics:
             # a small picture with a transparent background on the poster and the slides (Wan, 22 Nov 2026), where it fits
             from . import stickers
             pics = stickers.on_slides(pics, stickers.ensure(store, s, row_id, meta))
         cover = False
-        if cover_words and (len(pics) >= 2 or hook_item is not None):
+        if cover_words and not canva_pics and (len(pics) >= 2 or hook_item is not None):
             # picture 1 is the branded cover: logo, a SHORT title and the hook's illustration as a transparent cut-out. It is
             # what Instagram's profile grid shows for the post, and the first slide (the long hook) follows it as page one.
             title = str(meta.get("cover_title") or "").strip()
@@ -911,16 +953,20 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
                 # pictures are kept on the job, so the retry pays only for the cover)
                 cover_png = illustrated.cover_art(store, s, row, meta, hook_item or items[0], stream, llm)
             try:
-                pics = [carousel.cover_jpeg(title, "", eyebrow, ground=ground, size=size, art=cover_png), *pics]
+                # the page count the house styles print, "01 / 09": the cover, the pages, any comic page, the logo card
+                count = len(pics) + 1 + len(comic_pics) + int(carousel.has_logo_card(stream, len(pics) + 1))
+                pics = [carousel.cover_jpeg(title, "", eyebrow, ground=ground, size=size, art=cover_png,
+                                             theme=carousel.theme_of(look), pager=(1, count)), *pics]
                 cover = True
             except Exception as exc:  # noqa: BLE001 - the pages as drawn stand: a cover is never worth a failed render
                 log.info("%s: no cover (%s); the first slide stands", row_id, str(exc)[:120])
-        if comic_pics and not kind:
+        if comic_pics and not kind and not canva_pics:
             pics = [*pics[:1], *comic_pics, *pics[1:]] if cover else [*comic_pics, *pics]     # the comic right after the cover
             meta["comic_pages"] = len(comic_pics)
-        closing = not kind and carousel.has_logo_card(stream, len(pics))
+        closing = not kind and not canva_pics and carousel.has_logo_card(stream, len(pics))
         if closing:
-            pics = [*pics, carousel.closing_jpeg(len(pics), len(pics) + 1, ground=ground, size=size)]
+            pics = [*pics, carousel.closing_jpeg(len(pics), len(pics) + 1, ground=ground, size=size,
+                                                 theme=carousel.theme_of(look))]
         day = datetime.now(UTC).strftime("%Y/%m")
         stamp = datetime.now(UTC).strftime("%d%H%M%S")      # a redraw is a new file, never an hour-old cached one
         before = [x for x in (meta.get("slide_paths") or []) if x]
@@ -941,7 +987,8 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
         if style.get("url"):
             meta["awaiting_confirm"] = not meta.get("saved")     # waits for Wan's Simpan; never attached before it
         db.finish_media(store, row_id, status="done", generated_media_url=urls[0], provider="semasa",
-                        model={"classic": "slides-v1", "threads": "threads-v1"}.get(look, f"studio-{look}"),
+                        model=(f"canva-{look}" if canva_pics else
+                               {"classic": "slides-v1", "threads": "threads-v1"}.get(look, f"studio-{look}")),
                         error=None, meta=meta)
         _drop_files(store, row_id, [x for x in before if x not in paths])     # the last version's slides, all of them
         if illustrated.wants(look, kind):

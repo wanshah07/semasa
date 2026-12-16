@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
-from . import buffer_queue, db, evergreen, guidelines, history, idea_failures, irsyad
+from . import buffer_queue, db, evergreen, guidelines, history, house_cycle, idea_failures, irsyad
 from .ideas import ANY_DAY_DOMAINS, FAQ_SOURCE, MYT
 from .log import get_logger
 
@@ -1073,8 +1073,9 @@ def spend(pool: list[dict[str, Any]], item: dict[str, Any]) -> list[dict[str, An
 
 
 def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, Any], date: str, slot: str,
-               allow: list[str] | None) -> bool:
-    """Write the idea (or, for a video slot, the waiting Motion film) FOR one position. True when it was a film."""
+               allow: list[str] | None, turn: house_cycle.Turn | None = None) -> bool:
+    """Write the idea (or, for a video slot, the waiting Motion film) FOR one position. True when it was a film. `turn` is the
+    house cycle's answer for this position (house_cycle.py): it sets the post's shape and design, never its words."""
     domain = None
     urgent = (item.get("raw") or {}).get("urgent_for") == date
     if stream == "regulab":
@@ -1082,6 +1083,8 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         if allow and domain not in allow and domain not in ANY_DAY_DOMAINS and not urgent and not is_open(item):
             domain = allow[0]
     fmt = slot_format(brand, stream, slot)
+    if turn is not None and fmt != "video":
+        fmt = house_cycle.shape(turn, fmt)        # a Kak Lin episode is a comic, a house-style post a carousel (16 Dec 2026)
     if fmt == "video":
         store.table(MOTIONS).insert(film_row(item, stream, date, slot)).execute()
         return True
@@ -1154,6 +1157,10 @@ def write_idea(store: Any, brand: dict[str, Any], stream: str, item: dict[str, A
         brief["comic_first"] = True
         if drgd_item:          # a guideline is told as a made-up case study over COMIC_STORY_PAGES pages (Wan, 8 Dec 2026)
             brief.update({"comic_pages": COMIC_STORY_PAGES, "case_study": True})
+    if turn is not None:
+        # the house cycle's design for this place in the round, last so it stands over a guideline's own look (Wan, 16 Dec 2026:
+        # every post in the house styles, Kak Lin between the blocks)
+        brief.update(house_cycle.brief_for(turn))
     store.table(db.IDEAS).insert({
         **({"trend_id": item["trend_id"]} if news else {}),
         "source_title": str(item.get("title") or "")[:500], "source_url": None if faq else item["url"],
@@ -1360,7 +1367,7 @@ class DayExtras:
 def fill_floor(store: Any, brand: dict[str, Any], streams: list[str], taken: dict[str, set[tuple[str, str]]],
                pool: list[dict[str, Any]], cfg: dict[str, Any], now: datetime | None = None,
                focus: Focus | None = None, papers: PaperQuota | None = None,
-               hist: DayExtras | None = None) -> tuple[int, int]:
+               hist: DayExtras | None = None, ledger: house_cycle.Ledger | None = None) -> tuple[int, int]:
     """Top the drafts waiting for Wan up to `min_drafts`, looking as far ahead as `floor_days` (the 25 Nov 2026 floor). Returns
     (ideas written, still short). Streams take turns, nearest free position first, the rota and each stream's own pick order kept;
     a guideline or a new circular from a regulator is drawn first. A video slot is skipped (a film waits for Start, it is no
@@ -1378,14 +1385,17 @@ def fill_floor(store: Any, brand: dict[str, Any], streams: list[str], taken: dic
                 break
             while reach[stream]:
                 date, slot, allow = reach[stream].pop(0)
-                comic = slot_format(brand, stream, slot) in ("comic", "comic_carousel")
+                turn = ledger.next_for(date, slot) if ledger is not None and stream == "regulab" else None
+                comic = turn.kaklin if turn else slot_format(brand, stream, slot) in ("comic", "comic_carousel")
                 item = (comic_item(pool, stream, allow, date, cfg.get("regulab_only")) if comic else None) \
                     or (None if comic else (hist.item(stream, date) if hist else None)) or pick(
                         pool, stream, allow, date, focus.prefer() if focus else None, cfg.get("regulab_only"), papers)
                 if not item:
                     continue
                 pool = spend(pool, item)
-                write_idea(store, brand, stream, item, date, slot, allow)
+                write_idea(store, brand, stream, item, date, slot, allow, turn)
+                if turn:
+                    ledger.add(date, slot, turn.house)
                 if papers and stream == "linkedin" and item.get("section") == "publication":
                     papers.take(date)
                 if focus:
@@ -1451,6 +1461,8 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
         brand = settings.get("brand") or {}
         made, empty, films = 0, 0, 0
         taken: dict[str, set[tuple[str, str]]] = {}
+        # the house cycle (16 Dec 2026): 9 teal, 3 Kak Lin, 9 green, 3 Kak Lin, 9 black, 3 Kak Lin, on ws.regulab's slots
+        ledger = house_cycle.Ledger.read(store) if house_cycle.enabled(settings) and "regulab" in streams else None
         for stream in streams:
             busy = taken[stream] = held(store, stream, now) | asked_for(store, stream) | film_positions(store, stream)
             if stream == "regulab" and queue:
@@ -1460,7 +1472,9 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
                     break
                 if not cfg["films"] and slot_format(brand, stream, slot) == "video":
                     continue                                   # Hermes fills it straight into Zernio
-                comic = slot_format(brand, stream, slot) in ("comic", "comic_carousel")
+                video = slot_format(brand, stream, slot) == "video"
+                turn = ledger.next_for(date, slot) if ledger is not None and stream == "regulab" and not video else None
+                comic = turn.kaklin if turn else slot_format(brand, stream, slot) in ("comic", "comic_carousel")
                 item = (comic_item(pool, stream, allow, date, cfg["regulab_only"]) if comic else None) \
                     or (None if comic else hist.item(stream, date)) \
                     or pick(pool, stream, allow, date, focus.prefer(), cfg["regulab_only"], papers)
@@ -1468,8 +1482,10 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
                     empty += 1
                     continue
                 pool = spend(pool, item)
-                if write_idea(store, brand, stream, item, date, slot, allow):
+                if write_idea(store, brand, stream, item, date, slot, allow, turn):
                     films += 1
+                if turn:
+                    ledger.add(date, slot, turn.house)
                 if papers and stream == "linkedin" and item.get("section") == "publication":
                     papers.take(date)
                 focus.wrote(item)
@@ -1477,7 +1493,7 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
                 made += 1
         floored, short = 0, 0
         if cfg["min_drafts"]:
-            floored, short = fill_floor(store, brand, streams, taken, pool, cfg, now, focus, papers, hist)
+            floored, short = fill_floor(store, brand, streams, taken, pool, cfg, now, focus, papers, hist, ledger)
         if not (made or floored) and (empty or short):
             note_once(store, "warn", "idea.autofill_idle",
                       f"Auto-isi: tiada idea ditulis (kolam {seen['pool']}, FAQ {seen['faq']}, slot tiada padanan {empty}, "

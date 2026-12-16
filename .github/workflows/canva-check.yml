@@ -12,7 +12,9 @@ on:
         default: teal
 
 concurrency:
-  group: media            # never alongside the media worker: it uses the same Canva sign-in
+  # its own queue: in the shared `media` group a waiting check is replaced by every newer media run, and it never started
+  # (16 Dec 2026, twice). Running beside the worker is safe: canva_render.Canva lets one worker refresh the sign-in at a time.
+  group: canva-check
   cancel-in-progress: false
 
 permissions:

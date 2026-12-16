@@ -2,12 +2,17 @@
 // (backend/semasa/canva_render.py; Wan, 16 Dec 2026: "Canva renders it").
 //
 //   GET ?key=<k>        starts the Canva sign-in (PKCE): a fresh verifier is kept in semasa_canva_oauth under a random state and
-//                       the browser is sent to Canva. <k> is HMAC-SHA256(CANVA_CLIENT_SECRET, "semasa-canva-connect") in hex, so
-//                       only someone who holds the client secret can start it; the "Canva connect" workflow prints the link.
+//                       the browser is sent to Canva. <k> is a ONE-TIME start key: its SHA-256 sits in semasa_canva_start
+//                       (supabase/105), it is deleted the moment it is used and it is dead after 30 minutes. A session mints it
+//                       with SQL and hands Wan the link in a private chat.
 //   GET ?code=&state=   Canva's redirect back: the code is exchanged for tokens and the refresh token is stored in
 //                       semasa_canva_auth (supabase/104_canva_render.sql). Nothing is ever shown or logged of a token.
 //
-// Deployed --no-verify-jwt (Wan opens it in a browser with no Supabase login; the key and the one-time state are the gate).
+// Why not a key derived from the client secret, as the first version had: this repo is PUBLIC, so a GitHub Actions run summary is
+// public too, and a key that never changes, printed there once, lets anyone connect THEIR Canva in place of Wan's for ever (and
+// GitHub masked SUPABASE_URL in that summary, so the link was not even clickable). A one-time key never goes near a public page.
+//
+// Deployed --no-verify-jwt (Wan opens it in a browser with no Supabase login; the one-time key and the one-time state are the gate).
 // Secrets: CANVA_CLIENT_ID and CANVA_CLIENT_SECRET (functions.yml sets them from the GitHub secrets of the same names).
 // The redirect URL to register in Canva's developer portal is this function's own address:
 //   https://<project>.supabase.co/functions/v1/canva-oauth
@@ -15,16 +20,14 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SCOPES = "design:content:read design:content:write design:meta:read asset:read asset:write brandtemplate:meta:read brandtemplate:content:read";
 const STATE_MS = 15 * 60 * 1000;
+const START_MS = 30 * 60 * 1000;
 
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const b64url = (buf: ArrayBuffer | Uint8Array) =>
   btoa(String.fromCharCode(...new Uint8Array(buf instanceof Uint8Array ? buf : new Uint8Array(buf))))
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-async function hmac(secret: string, msg: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg)));
-}
+const sha256 = async (text: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 
 function page(text: string, status = 200): Response {
   const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
@@ -44,8 +47,14 @@ Deno.serve(async (req) => {
 
   if (!code) {
     if (url.searchParams.get("error")) return page(`Canva: ${url.searchParams.get("error")}`, 400);
-    if ((url.searchParams.get("key") ?? "") !== await hmac(secret, "semasa-canva-connect")) {
-      return page("Pautan tidak sah. Guna pautan daripada workflow “Canva connect”. / Invalid link.", 403);
+    const key = url.searchParams.get("key") ?? "";
+    // one use only: the row is deleted by the same statement that finds it, so two clicks cannot both start a sign-in
+    const { data: start } = key.length >= 32
+      ? await db.from("semasa_canva_start").delete().eq("key_hash", await sha256(key)).select("created_at").maybeSingle()
+      : { data: null };
+    await db.from("semasa_canva_start").delete().lt("created_at", new Date(Date.now() - START_MS).toISOString());
+    if (!start || Date.now() - Date.parse(start.created_at) > START_MS) {
+      return page("Pautan tidak sah, sudah digunakan atau tamat tempoh. Minta pautan baharu. / Invalid, used or expired link: ask for a new one.", 403);
     }
     const verifier = b64url(crypto.getRandomValues(new Uint8Array(64)));
     const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));

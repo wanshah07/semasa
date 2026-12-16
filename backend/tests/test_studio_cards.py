@@ -343,7 +343,8 @@ SHAPES.update({f"{p}_{part}": shape for p in SKIN_LOOKS for part, shape in SKIN_
 # the house styles' Canva pages (Wan, 16 Dec 2026): Semasa's own drawing of them, used when Canva cannot draw a post
 HOUSE_SHAPES = {
     "time": {"points": ["19 Jan 2026 | Miconazole dilarang", "17 Nov 2027 | Had baharu genistein", "17 Nov 2028 | 4-MBC keluar"]},
-    "heat": {"points": ["Perkara | 2026 | 2027", "Miconazole | Tidak dibenarkan | Tidak dibenarkan", "4-MBC | Boleh | Tidak dibenarkan"]},
+    "heat": {"points": ["Perkara | 2026 | 2027", "Miconazole | Tidak dibenarkan | Tidak dibenarkan",
+                        "4-MBC | Boleh | Tidak dibenarkan"]},
     "flow": {"lead": "Semak senarai INCI", "points": ["Ada miconazole? | Keluarkan", "Ada 4-MBC? | Rancang semula"]},
     "fact": {"points": ["Hari lagi", "Sebelum larangan berkuat kuasa penuh."]},
 }

@@ -1,0 +1,32 @@
+name: Canva connect
+
+# Prints the ONE link Wan opens to connect his Canva to Semasa (supabase/functions/canva-oauth), so the worker can fill his
+# Brand Templates and export the pages (backend/semasa/canva_render.py; Wan, 16 Dec 2026: "Canva renders it"). The link carries
+# HMAC-SHA256(CANVA_CLIENT_SECRET, "semasa-canva-connect"): only this repo's secret can make it. It changes nothing by itself.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  link:
+    if: github.repository != 'wanshah07/argus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: The link
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CANVA_CLIENT_SECRET: ${{ secrets.CANVA_CLIENT_SECRET }}
+        run: |
+          if [ -z "$CANVA_CLIENT_SECRET" ]; then echo "::error::Add the CANVA_CLIENT_ID and CANVA_CLIENT_SECRET repo secrets first."; exit 1; fi
+          key=$(printf %s "semasa-canva-connect" | openssl dgst -sha256 -hmac "$CANVA_CLIENT_SECRET" -r | cut -d' ' -f1)
+          {
+            echo "### Sambung Canva ke Semasa / Connect Canva to Semasa"
+            echo
+            echo "1. Canva developer portal → your integration → Redirect URL: \`${SUPABASE_URL}/functions/v1/canva-oauth\`"
+            echo "2. Buka pautan ini sekali / open this link once:"
+            echo
+            echo "${SUPABASE_URL}/functions/v1/canva-oauth?key=${key}"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -259,7 +259,8 @@ def test_the_looks_offered_are_looks_the_idea_worker_draws():
         keys = menu.LOOKS[kind]
         assert set(keys) <= set(ideas.LOOKS) and set(keys) <= set(menu.LOOKS["names"])
     assert menu.LOOKS["poster"][0] == ideas.POSTER_DEFAULT_LOOK and menu.LOOKS["carousel"][0] == ideas.DEFAULT_LOOK
-    assert menu.LOOKS["poster"][1:] == ["marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip"], "the eight"
+    assert menu.LOOKS["poster"][:4] == ["teal", "green", "black", "hand"], "the house styles first (Wan, 16 Dec 2026)"
+    assert menu.LOOKS["poster"][4:] == ["marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip"], "the eight"
 
 
 # ---- the worker behind the buttons --------------------------------------------------------------------------------------------
@@ -413,7 +414,7 @@ def test_a_poster_and_a_carousel_ask_for_the_look_first_and_the_idea_carries_it(
     st, bot = menu_store(**{tb.INBOX: [tap(1, "a:poster")]}), Bot()
     run(st, bot)
     looks = [b["callback_data"] for row in bot.sent()[0]["reply_markup"]["inline_keyboard"] for b in row]
-    assert looks[:9] == [f"a:lk:poster:{k}" for k in menu.LOOKS["poster"]]
+    assert looks[:len(menu.LOOKS["poster"])] == [f"a:lk:poster:{k}" for k in menu.LOOKS["poster"]]
     st.tables[tb.INBOX] += [tap(2, "a:lk:poster:neon"), msg(3, "3 perkara sebelum notifikasi kosmetik")]
     run(st, bot)
     assert "Neon" in bot.sent()[1]["text"]

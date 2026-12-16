@@ -351,9 +351,9 @@
       "photo": { "bm": "Foto", "en": "Photo" },
       "threads": { "bm": "Threads", "en": "Threads" }
     },
-    "poster": ["hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip"],
+    "poster": ["teal", "green", "black", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip"],
     "carousel": ["teal", "green", "black", "journal", "threads", "image", "era", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "classic", "grid"],
     "post_carousel": ["teal", "green", "black", "journal", "threads", "image", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "classic", "grid", "era", "photo"],
-    "post_card": ["image", "teal", "green", "black", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "classic", "grid", "era", "photo"]
+    "post_card": ["teal", "green", "black", "image", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "classic", "grid", "era", "photo"]
   }
 }

@@ -1,0 +1,467 @@
+"""Canva renders the house carousels (Wan, 16 Dec 2026: "can semasa render and use template in canva and auto export to queue in
+semasa?" / "Canva renders it"; and before that: "MAKE SURE FOLLOW THIS 100%, DO NOT CHANGE ANYTHING").
+
+Wan's Canva carousel (GAYA RASMI, 9 pages, 1080x1080) is three Brand Templates, one per house style (rules/canva_templates.json):
+the same 96 fillable fields in all three. For a teal, green or black ws.regulab carousel the worker
+
+  1. sorts the written slides onto the Canva pages: the first slide is the cover, the last the SUMBER page, and between them a
+     "date | what happens" slide is the timeline, a table of three columns is the heatmap, a "what to do now" slide of
+     "Question? | Action" rows is the flow chart, and every other slide is one of the numbered pages 01, 02, 03;
+  2. checks every word fits its Canva box at the Canva size, with the same fonts (Canva does not shrink text to fit: a cover
+     title of three lines runs into the line under it). A slide that does not fit, or a set Canva's pages cannot hold, is
+     not forced: the carousel is drawn by Semasa's own house renderer instead (studio.js), so no slot is missed;
+  3. uploads the pictures (the post's photo under the veil, its cut-out in the circles, the comic), fills the template
+     (POST /v1/autofills), has Canva export the pages the post uses (POST /v1/exports, PNG 1080x1080) and returns them as
+     JPEG bytes for media_generator to store and attach like any carousel. Nothing here posts anything: the pictures go to
+     the post, and Wan's Approve click is still the only gate.
+
+The template's pages keep their order (cover, comic, timeline, 01-03, heatmap, flow chart, SUMBER); a page the post does not use
+is simply not exported, and the page count ("03 / 07") is written for the pages that are.
+
+Canva's sign-in: the Connect API's refresh token changes on every use, so it lives in semasa_canva_auth (supabase/104) and the
+new one is written back at once. CANVA_CLIENT_ID and CANVA_CLIENT_SECRET are GitHub secrets. Wan connects once through the
+canva-oauth edge function. Until settings.canva_render.enabled is true and the sign-in exists, nothing here runs.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import requests
+from PIL import Image, ImageDraw, ImageFont
+
+from .log import get_logger
+
+log = get_logger(__name__)
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = json.loads((ROOT / "rules" / "canva_templates.json").read_text())
+FONTS = ROOT / "web" / "public" / "cards" / "fonts"
+API = "https://api.canva.com/rest/v1"
+LOOKS = tuple(SPEC["templates"])                  # teal, green, black
+SETTINGS_KEY = "canva_render"
+POLL_S, POLL_MAX = 2.0, 90                        # a job is polled every 2 s for at most 3 minutes
+SAFETY = 1.04                                     # Montserrat stands in for Canva Sans in the fit check: 4% to spare
+
+DATE = re.compile(r"^\s*(\d{1,2}\s+[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|(19|20)\d{2})\s*$")
+FLOW = re.compile(r"carta alir|langkah|apa (perlu|patut|harus) (buat|dibuat|dilakukan)|flow ?chart|\bsteps?\b|what to do",
+                  re.I)
+OK = re.compile(r"^(✓|✔|ya\b|yes\b|boleh|dibenarkan|allowed|patuh|lulus|ok\b)", re.I)
+BAD = re.compile(r"^(✗|✘|x\b|tidak|tak\b|dilarang|banned|prohibited|not allowed|gagal|haram)", re.I)
+LABELS = {"time": "GARIS MASA", "heat": "HEATMAP STATUS", "flow": "CARTA ALIR", "comic": "KOMIK", "end": "SUMBER"}
+KEYS = ("Boleh di pasaran", "Tidak dibenarkan di pasaran")
+
+
+class Skip(Exception):
+    """The post cannot be drawn on the Canva pages as written: Semasa's own house renderer draws it instead."""
+
+
+class CanvaError(Exception):
+    """Canva refused or did not finish: the post is drawn by Semasa's own house renderer instead."""
+
+
+# --- 1. the pages ---------------------------------------------------------------------------------------------------------
+
+def cells(point: str) -> list[str]:
+    return [c.strip() for c in str(point or "").split("|")]
+
+
+def tone(text: str) -> str:
+    t = str(text or "").strip()
+    return "bad" if BAD.match(t) else "ok" if OK.match(t) else "neutral"
+
+
+def kind_of(slide: dict[str, Any]) -> str:
+    """Which middle page a slide is: time, heat, flow or point."""
+    rows = [cells(p) for p in slide.get("points") or []]
+    if len(rows) == 3 and all(len(r) == 2 and DATE.match(r[0]) for r in rows):
+        return "time"
+    if len(rows) >= 2 and all(len(r) >= 3 for r in rows):
+        return "heat"
+    if len(rows) == 3 and all(len(r) == 2 for r in rows) and FLOW.search(str(slide.get("title") or "")):
+        return "flow"
+    return "point"
+
+
+def body_of(slide: dict[str, Any]) -> str:
+    """A numbered page's paragraph: the lead, then each point as its own sentence (a "Heading | detail" point reads as
+    "Heading: detail")."""
+    parts = [str(slide.get("lead") or "").strip()]
+    for p in slide.get("points") or []:
+        c = [x for x in cells(p) if x]
+        line = ": ".join(c) if len(c) == 2 else " ".join(c)
+        parts.append(line if re.search(r"[.!?]$", line) else line + ".")
+    return " ".join(x for x in parts if x).strip()
+
+
+@dataclass
+class Plan:
+    look: str
+    pages: list[str]                                        # template page keys, in template order
+    text: dict[str, str] = field(default_factory=dict)
+    tiles: dict[str, str] = field(default_factory=dict)     # heat cell field -> tile key (ok/bad/neutral)
+    pictures: dict[str, str] = field(default_factory=dict)  # image field -> what goes there (ground/sticker/comic)
+
+
+def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str, comic: dict[str, Any] | None = None,
+         has_ground: bool = False, has_sticker: bool = False) -> Plan:
+    """The Canva pages and every field's words for a written carousel. Raises Skip when the set does not fit Wan's pages."""
+    if look not in LOOKS:
+        raise Skip(f"{look} has no Canva template")
+    if len(slides) < 3:
+        raise Skip("a Canva carousel needs a cover, at least one page and the SUMBER page")
+    first, last, middle = slides[0], slides[-1], slides[1:-1]
+    if last.get("points"):
+        raise Skip("the last slide has points; the SUMBER page carries one closing line only")
+    out = Plan(look=look, pages=["cover"])
+    t = out.text
+    t["cover_label"] = (eyebrow or "").upper()
+    t["cover_title"] = str(first.get("title") or "").strip()
+    t["cover_lead"] = " ".join(x for x in [str(first.get("lead") or "").strip(), *[str(p) for p in first.get("points") or []]]
+                               if x).strip()
+    if comic:
+        out.pages.append("comic")
+        t["comic_label"] = LABELS["comic"]
+        t["comic_title"] = str(comic.get("title") or "").strip()
+        caps = list(comic.get("captions") or [])[:4]
+        for i in range(4):
+            t[f"comic_cap{i + 1}"] = caps[i] if i < len(caps) else ""
+        out.pictures["comic_image"] = "comic"
+    points = []
+    seen: dict[str, dict[str, Any]] = {}
+    for s in middle:
+        k = kind_of(s)
+        if k == "point":
+            points.append(s)
+        elif k in seen:
+            points.append(s)                                 # a second chart of one kind is a numbered page
+        else:
+            seen[k] = s
+    if not points and not seen:
+        raise Skip("no page between the cover and SUMBER")
+    if len(points) > 3:
+        raise Skip(f"{len(points)} numbered pages; Wan's template has three (01-03)")
+    if "time" in seen:
+        s = seen["time"]
+        out.pages.append("time")
+        t.update(time_label=LABELS["time"], time_title=str(s.get("title") or ""),
+                 time_note=str(s.get("note") or s.get("lead") or ""))
+        for i, row in enumerate(cells(p) for p in s["points"]):
+            t[f"time_date{i + 1}"], t[f"time_text{i + 1}"] = row[0], row[1]
+    for i, s in enumerate(points, 1):
+        out.pages.append(f"p{i}")
+        t.update({f"p{i}_num": f"{i:02d}", f"p{i}_title": str(s.get("title") or ""), f"p{i}_body": body_of(s)})
+        out.pictures[f"p{i}_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
+    if "heat" in seen:
+        s = seen["heat"]
+        rows = [cells(p) for p in s["points"]]
+        head = rows[0] if not any(tone(c) != "neutral" for c in rows[0][1:]) else None
+        body = rows[1:] if head else rows
+        if len(body) != 3 or any(len(r) != 4 for r in body) or (head and len(head) != 4):
+            raise Skip("the heatmap in Wan's template is 3 rows by 3 columns")
+        out.pages.append("heat")
+        t.update(heat_label=LABELS["heat"], heat_title=str(s.get("title") or ""), heat_lead=str(s.get("lead") or ""))
+        for c in range(3):
+            t[f"heat_col{c + 1}"] = head[c + 1] if head else ""
+        keys = cells(s.get("note") or "")
+        t["heat_key_ok"], t["heat_key_bad"] = (keys[0], keys[1]) if len(keys) == 2 else KEYS
+        for r, row in enumerate(body, 1):
+            t[f"heat_row{r}"] = row[0]
+            for c, cell in enumerate(row[1:], 1):
+                tn, f = tone(cell), f"heat_r{r}c{c}"
+                out.tiles[f"{f}_bg"] = tn
+                t[f], t[f"{f}_dark"] = (cell, "") if tn == "bad" else ("", cell)
+    if "flow" in seen:
+        s = seen["flow"]
+        out.pages.append("flow")
+        t.update(flow_label=LABELS["flow"], flow_title=str(s.get("title") or ""), flow_top=str(s.get("lead") or ""),
+                 flow_note=str(s.get("note") or ""))
+        for i, row in enumerate(cells(p) for p in s["points"]):
+            t[f"flow_q{i + 1}"], t[f"flow_a{i + 1}"], t[f"flow_yes{i + 1}"] = row[0], row[1], "YA"
+    out.pages.append("end")
+    t.update(end_label=LABELS["end"], end_title=str(last.get("note") or last.get("title") or "").strip(),
+             end_source=str(citation or "").strip())
+    if has_ground:
+        out.pictures.update(cover_bg="ground", end_bg="ground")
+    out.pictures["cover_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
+    order = list(SPEC["pages"])
+    out.pages.sort(key=order.index)
+    total = len(out.pages)
+    for n, page in enumerate(out.pages, 1):
+        t[f"{page}_pager"] = f"{n:02d} / {total:02d}"
+    check(out)
+    return out
+
+
+# --- 2. does every word fit -----------------------------------------------------------------------------------------------
+
+@lru_cache(maxsize=64)
+def _font(kind: str, size: int) -> ImageFont.FreeTypeFont:
+    if kind == "serif":
+        return ImageFont.truetype(str(FONTS / "PlayfairDisplay-italic-latin.woff2"), size)
+    f = ImageFont.truetype(str(FONTS / "Montserrat-latin.woff2"), size)
+    try:
+        f.set_variation_by_axes([700 if kind == "sans_bold" else 500])
+    except Exception:  # noqa: BLE001 - a static file has no axes: its own weight stands
+        pass
+    return f
+
+
+def lines_of(text: str, kind: str, size: int, width: int, spacing: float = 0) -> int:
+    """How many lines `text` wraps to in a box `width` wide, word by word as Canva wraps; a word wider than the box counts as
+    too many lines (Canva would break it mid-word)."""
+    f = _font(kind, size)
+    scale = SAFETY if kind != "serif" else 1.0
+
+    def w(s: str) -> float:
+        return f.getlength(s) * scale + len(s) * spacing * size
+
+    n, cur = 0, ""
+    for para in str(text or "").split("\n"):
+        cur = ""
+        for word in para.split():
+            if w(word) > width:
+                return 99
+            trial = f"{cur} {word}".strip()
+            if cur and w(trial) > width:
+                n += 1
+                cur = word
+            else:
+                cur = trial
+        n += 1 if cur or not para else 0
+    return n
+
+
+def spec_of(name: str) -> list[Any] | None:
+    fit = SPEC["fit"]
+    if name in fit:
+        return fit[name]
+    for pre, key in (("comic_cap", "comic_cap"), ("time_date", "time_date"), ("time_text", "time_text"),
+                     ("heat_col", "heat_col"), ("heat_row", "heat_row"), ("heat_key", "heat_key"), ("flow_q1", "flow_q1"),
+                     ("flow_q", "flow_q"), ("flow_a", "flow_a")):
+        if name.startswith(pre):
+            return fit[key]
+    if re.match(r"heat_r\dc\d", name):
+        return fit["heat_cell"]
+    if re.match(r"p\d_title$", name):
+        return fit["p_title"]
+    if re.match(r"p\d_body$", name):
+        return fit["p_body"]
+    return None
+
+
+def check(p: Plan) -> None:
+    too_long = []
+    for name, text in p.text.items():
+        sp = spec_of(name)
+        if not sp or not text:
+            continue
+        kind, size, width, most, spacing = sp
+        n = lines_of(text, kind, size, width, spacing)
+        if n > most:
+            too_long.append(f"{name} ({n} lines, the box holds {most})")
+    if too_long:
+        raise Skip("too long for Wan's Canva boxes: " + "; ".join(too_long[:6]))
+
+
+# --- 3. pictures ----------------------------------------------------------------------------------------------------------
+
+def circle(picture: bytes | None, cut_out: bool) -> bytes:
+    """The round picture of the Canva pages (the bottle in Wan's file): a white disc with a soft shadow, and in it the post's
+    cut-out or its photo filling it. Transparent outside the disc. 420 px, shown at 200-210."""
+    from PIL import ImageFilter
+    n, pad = 420, 18
+    shadow = Image.new("L", (n, n), 0)
+    ImageDraw.Draw(shadow).ellipse([pad + 3, pad + 8, n - pad + 3, n - pad + 8], fill=80)
+    out = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    out.putalpha(shadow.filter(ImageFilter.GaussianBlur(9)))
+    face = Image.new("RGBA", (n, n), (255, 255, 255, 255))
+    if picture:
+        im = Image.open(io.BytesIO(picture)).convert("RGBA")
+        if cut_out:
+            box = int((n - 2 * pad) * 0.74)
+            im.thumbnail((box, box))
+            face.alpha_composite(im, ((n - im.width) // 2, (n - im.height) // 2))
+        else:
+            side = min(im.size)
+            im = im.crop(((im.width - side) // 2, (im.height - side) // 2, (im.width + side) // 2, (im.height + side) // 2))
+            face.alpha_composite(im.resize((n, n)))
+    disc = Image.new("L", (n, n), 0)
+    ImageDraw.Draw(disc).ellipse([pad, pad, n - pad, n - pad], fill=255)
+    out.paste(face, (0, 0), disc)
+    buf = io.BytesIO()
+    out.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def letterbox(art: bytes, size: tuple[int, int] = (880, 660)) -> bytes:
+    """The comic (square, four panels) inside the Canva frame (4:3) without cutting a panel: centred on the page's paper."""
+    im = Image.open(io.BytesIO(art)).convert("RGB")
+    im.thumbnail((size[0] * 2, size[1] * 2))
+    w, h = size[0] * 2, size[1] * 2
+    scale = min(w / im.width, h / im.height)
+    im = im.resize((round(im.width * scale), round(im.height * scale)))
+    page = Image.new("RGB", (w, h), (242, 242, 244))
+    page.paste(im, ((w - im.width) // 2, (h - im.height) // 2))
+    buf = io.BytesIO()
+    page.save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
+# --- 4. Canva Connect -----------------------------------------------------------------------------------------------------
+
+def ready(store: Any) -> bool:
+    """On only when Wan switched it on, the client id/secret are set and Canva has been connected."""
+    if not (os.environ.get("CANVA_CLIENT_ID") and os.environ.get("CANVA_CLIENT_SECRET")):
+        return False
+    try:
+        row = store.table("semasa_settings").select("value").eq("key", SETTINGS_KEY).limit(1).execute().data
+        if not (row and (row[0].get("value") or {}).get("enabled") is True):
+            return False
+        return bool(store.table("semasa_canva_auth").select("id").eq("id", 1).limit(1).execute().data)
+    except Exception as exc:  # noqa: BLE001 - a look-up that fails means "not now": Semasa draws it
+        log.info("canva render not ready: %s", str(exc)[:120])
+        return False
+
+
+class Canva:
+    """The few Connect API calls the render needs, with the refresh-token rotation kept in semasa_canva_auth."""
+
+    def __init__(self, store: Any, http: Any = requests) -> None:
+        self.store, self.http, self._token = store, http, ""
+
+    def token(self) -> str:
+        if self._token:
+            return self._token
+        row = self.store.table("semasa_canva_auth").select("*").eq("id", 1).limit(1).execute().data
+        if not row:
+            raise CanvaError("Canva is not connected (open the canva-oauth link once)")
+        basic = base64.b64encode(f"{os.environ['CANVA_CLIENT_ID']}:{os.environ['CANVA_CLIENT_SECRET']}".encode()).decode()
+        r = self.http.post(f"{API}/oauth/token", headers={"Authorization": f"Basic {basic}"},
+                           data={"grant_type": "refresh_token", "refresh_token": row[0]["refresh_token"]}, timeout=30)
+        if r.status_code != 200:
+            raise CanvaError(f"Canva sign-in refused ({r.status_code}): connect Canva again")
+        got = r.json()
+        # Canva rotates the refresh token on every use: the new one is written back before anything else happens
+        self.store.table("semasa_canva_auth").update({
+            "refresh_token": got.get("refresh_token") or row[0]["refresh_token"], "access_token": None,
+            "scope": got.get("scope"), "updated_at": "now()"}).eq("id", 1).execute()
+        self._token = str(got["access_token"])
+        return self._token
+
+    def _call(self, method: str, path: str, **kw: Any) -> dict[str, Any]:
+        headers = {"Authorization": f"Bearer {self.token()}", **kw.pop("headers", {})}
+        r = self.http.request(method, f"{API}{path}", headers=headers, timeout=60, **kw)
+        if r.status_code >= 300:
+            raise CanvaError(f"Canva {method} {path}: {r.status_code} {r.text[:200]}")
+        return r.json() if r.content else {}
+
+    def _wait(self, path: str, key: str) -> dict[str, Any]:
+        for _ in range(POLL_MAX):
+            job = self._call("GET", path).get("job") or {}
+            if job.get("status") == "success":
+                return job
+            if job.get("status") == "failed":
+                raise CanvaError(f"Canva {key} failed: {json.dumps(job.get('error') or {})[:200]}")
+            time.sleep(POLL_S)
+        raise CanvaError(f"Canva {key} did not finish in {int(POLL_S * POLL_MAX)} s")
+
+    def upload(self, data: bytes, name: str) -> str:
+        meta = json.dumps({"name_base64": base64.b64encode(name.encode()).decode()})
+        job = self._call("POST", "/asset-uploads", data=data,
+                         headers={"Content-Type": "application/octet-stream", "Asset-Upload-Metadata": meta}).get("job") or {}
+        done = job if job.get("status") == "success" else self._wait(f"/asset-uploads/{job['id']}", "upload")
+        return str(done["asset"]["id"])
+
+    def autofill(self, template: str, data: dict[str, Any], title: str) -> str:
+        body = {"brand_template_id": template, "title": title[:255], "data": data}
+        job = self._call("POST", "/autofills", json=body).get("job") or {}
+        done = job if job.get("status") == "success" else self._wait(f"/autofills/{job['id']}", "autofill")
+        return str(done["result"]["design"]["id"])
+
+    def export(self, design: str, pages: list[int]) -> list[bytes]:
+        body = {"design_id": design, "format": {"type": "png", "pages": pages, "width": 1080, "height": 1080}}
+        job = self._call("POST", "/exports", json=body).get("job") or {}
+        done = job if job.get("status") == "success" else self._wait(f"/exports/{job['id']}", "export")
+        out = []
+        for url in done.get("urls") or []:
+            r = self.http.get(url, timeout=60)
+            if r.status_code != 200:
+                raise CanvaError(f"a Canva page could not be downloaded ({r.status_code})")
+            out.append(r.content)
+        if len(out) != len(pages):
+            raise CanvaError(f"Canva exported {len(out)} pages, {len(pages)} were asked for")
+        return out
+
+
+def to_jpeg(png: bytes) -> bytes:
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
+def render(canva: Canva, p: Plan, *, ground: bytes | None, sticker: bytes | None, comic_art: bytes | None,
+           title: str) -> list[bytes]:
+    """Fill Wan's template with the plan, have Canva export the pages the post uses, and return them as JPEG bytes in order."""
+    data: dict[str, Any] = {k: {"type": "text", "text": v} for k, v in p.text.items()}
+    made: dict[str, str] = {}
+
+    def asset(key: str) -> str:
+        if key not in made:
+            if key == "ground":
+                made[key] = canva.upload(ground or b"", "semasa-ground.jpg")
+            elif key == "sticker":
+                made[key] = canva.upload(circle(sticker, True), "semasa-circle.png")
+            elif key == "ground_circle":
+                made[key] = canva.upload(circle(ground, False), "semasa-circle.png")
+            elif key == "blank":
+                made[key] = canva.upload(circle(None, False), "semasa-circle.png")
+            elif key == "comic":
+                made[key] = canva.upload(letterbox(comic_art or b""), "semasa-comic.jpg")
+        return made[key]
+
+    for fld, what in p.pictures.items():
+        if what == "ground" and fld.endswith("_pic"):
+            what = "ground_circle"
+        data[fld] = {"type": "image", "asset_id": asset(what)}
+    for fld, tn in p.tiles.items():
+        data[fld] = {"type": "image", "asset_id": SPEC["tiles"][tn]}
+    design = canva.autofill(SPEC["templates"][p.look], data, title)
+    pngs = canva.export(design, [SPEC["pages"][k] for k in p.pages])
+    log.info("canva: %d pages exported from design %s (%s)", len(pngs), design, p.look)
+    return [to_jpeg(x) for x in pngs]
+
+
+def comic_source(store: Any, row: dict[str, Any]) -> tuple[dict[str, Any] | None, bytes | None]:
+    """The comic page's words and its drawing (the square art, before Semasa's own frame) from the comic job the carousel asked
+    for; (None, None) when it asked for none or the drawing cannot be read."""
+    from . import db
+    meta = row.get("meta") or {}
+    ids = [str(x) for x in (meta.get("comic_page_jobs") or []) if x] or (
+        [str(meta["comic_page_job"])] if meta.get("comic_page_job") else [])
+    if not ids:
+        return None, None
+    try:
+        job = (store.table(db.MEDIA).select("meta").eq("id", ids[0]).limit(1).execute().data or [{}])[0]
+        c = (job.get("meta") or {}).get("comic") or {}
+        art = (c.get("art") or {}).get("path")
+        script = c.get("script") if isinstance(c.get("script"), dict) else c
+        caps = []
+        for panel in (script.get("panels") or [])[:4]:
+            lines = panel.get("lines") or []
+            caps.append(str(panel.get("caption") or (lines[0].get("text") if lines else "") or ""))
+        words = {"title": str(script.get("title") or c.get("title") or ""), "captions": caps}
+        return words, (store.storage.from_(db.GENERATED_BUCKET).download(art) if art else None)
+    except Exception as exc:  # noqa: BLE001 - no comic page from Canva: the carousel is drawn by Semasa instead
+        log.info("canva: the comic could not be read (%s)", str(exc)[:120])
+        return None, None

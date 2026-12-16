@@ -169,7 +169,8 @@ def test_the_idea_carries_its_look_to_the_slide_job():
     assert ideas.slide_job(classic, post, "p1")["meta"]["fit"] is False
     # a carousel with no choice: Diari, the primary look
     assert ideas.look_of({"id": "i2", "brief": {"format": "carousel"}}) == "teal"
-    assert ideas.look_of({"id": "i2", "brief": {"format": "poster", "look": "journal"}}) == "hand", "a poster never takes Diari"
+    # a poster never takes Diari; it starts on the house style (Wan, 16 Dec 2026: single card follows Canva too)
+    assert ideas.look_of({"id": "i2", "brief": {"format": "poster", "look": "journal"}}) == "teal", "a poster never takes Diari"
     assert ideas.look_of({"id": "i2", "brief": {}}) == "teal"           # no format, no choice: a carousel, in the house style
     # no picture made: a Studio look is drawn on Studio's ground for the domain; Semasa's own look stays on paper
     assert ideas.slide_job(idea, post, "p1")["meta"]["bg"] == "lib:g_makmal02"
@@ -339,6 +340,14 @@ SKIN_SHAPES = {
 SKIN_LOOKS = {"m": "marker", "t": "torn", "b": "block", "n": "neon", "d": "deck", "k": "chalk", "l": "metro", "s": "strip",
               "w": "teal", "f": "green", "x": "black"}
 SHAPES.update({f"{p}_{part}": shape for p in SKIN_LOOKS for part, shape in SKIN_SHAPES.items()})
+# the house styles' Canva pages (Wan, 16 Dec 2026): Semasa's own drawing of them, used when Canva cannot draw a post
+HOUSE_SHAPES = {
+    "time": {"points": ["19 Jan 2026 | Miconazole dilarang", "17 Nov 2027 | Had baharu genistein", "17 Nov 2028 | 4-MBC keluar"]},
+    "heat": {"points": ["Perkara | 2026 | 2027", "Miconazole | Tidak dibenarkan | Tidak dibenarkan", "4-MBC | Boleh | Tidak dibenarkan"]},
+    "flow": {"lead": "Semak senarai INCI", "points": ["Ada miconazole? | Keluarkan", "Ada 4-MBC? | Rancang semula"]},
+    "fact": {"points": ["Hari lagi", "Sebelum larangan berkuat kuasa penuh."]},
+}
+SHAPES.update({f"{p}_{part}": shape for p in "wfx" for part, shape in HOUSE_SHAPES.items()})
 
 
 @browser

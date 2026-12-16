@@ -463,6 +463,36 @@ story holds: keep the strongest facts). The first slide is the cover: a "title" 
 "points", and its "title" and "points" TOGETHER are at most 420 characters. Short plain sentences, one idea per slide."""
 
 
+# The house styles (Wan, 16 Dec 2026: "ikut canva termasuk chart, heatmap, flowchart, convey the message" / "MAKE SURE FOLLOW
+# THIS 100%" / "Canva renders it"): the carousel is Wan's own Canva template, filled by Canva (canva_render.py), so the writer
+# is told its pages and the room in each box. A set that does not fit is drawn by Semasa's own house renderer instead.
+HOUSE_RULES = """
+
+HOUSE LOOK (Wan's Canva carousel, filled by Canva: every box is a fixed size and nothing shrinks to fit, so keep to these
+lengths). Write the set in THIS order, ONLY from facts in the SOURCE (never invent a date, a status or a step to fill a page):
+1. COVER: "title" the hook in at most 30 characters (two short lines), "lead" one sentence of at most 18 words, no points.
+2. optional TIMELINE, when the story has exactly 3 dates: "title" at most 40 characters, "points" exactly 3, each
+   "DD Mon YYYY | what happens" (the date alone before the "|", at most 8 words after it), "note" one line of at most 14 words.
+3. ONE TO THREE NUMBERED PAGES (01, 02, 03): "title" at most 22 characters (one line), the facts in "lead" as one paragraph of
+   at most 32 words, "points": [] (none).
+4. optional HEATMAP, when items differ in status: "title" at most 30 characters, "lead" one line, "points" exactly 4: first the
+   column heads "Perkara | col | col | col" (at most 4 words each), then 3 rows "item | status | status | status" (item at most
+   3 words; each status "Boleh di pasaran" or "Tidak dibenarkan", or another fact of at most 3 words); "note" the two legend
+   lines as "ok meaning | not-ok meaning".
+5. optional FLOW CHART, when the reader must act: "title" "Apa perlu buat sekarang?", "lead" the first check in at most 10 words,
+   "points" exactly 3, each "Question? | Action" (question at most 6 words, action at most 14 words), "note" one closing line
+   of at most 10 words.
+6. LAST: the SUMBER page: "title" the one takeaway in at most 6 words, "points": [] (none). The source line is drawn from the
+   citation.
+Never two pages of the same chart."""
+
+HOUSE_POSTER_RULES = """
+
+HOUSE CARD (the Canva fact card). When the story has ONE striking figure (a count, a percentage, days left, a fine), make the
+poster "title" that figure ALONE (e.g. "336", "RM 10,000", "40%"), the FIRST point a label of at most 3 words (e.g. "Hari lagi"),
+and the next 1 to 2 points the sentence that explains it. Without such a figure, write the title as a headline as usual."""
+
+
 POSTER_RULES = {
     "regulab": """
 
@@ -1188,8 +1218,12 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
             system += JOURNAL_RULES
         elif look_of(idea) == "threads":
             system += THREADS_RULES
+        elif look_of(idea) in HOUSE_LOOKS:
+            system += HOUSE_RULES
     if want_poster:
         system += POSTER_RULES.get(stream, POSTER_RULES["regulab"])
+        if look_of(idea) in HOUSE_LOOKS:
+            system += HOUSE_POSTER_RULES
     if story:
         system += storyline.block(stream)        # last, so it outranks every hook sentence above it
     # a DRGD post has two fixed slides, a flow chart and a numbered one (Wan, 4 Dec 2026)
@@ -1802,14 +1836,17 @@ OWN_PICTURE_ONLY = ("image", "marker", "torn", "block", "neon", "deck", "chalk",
 # Wan, 16 Dec 2026: "Template 2 teal" is the house carousel style, so a new carousel is drawn in Teal (it was Diari from
 # 23 Nov 2026, and Image before that). Diari stays a choice in the picker, second.
 DEFAULT_LOOK = "teal"
-POSTER_DEFAULT_LOOK = "hand"    # Wan, 13 Nov 2026: a poster (format=poster) is the hand-drawn look by default
+HOUSE_LOOKS = ("teal", "green", "black")
+# Wan, 16 Dec 2026: "reset terus format semasa carousel dan single card ... ikut canva": a single card is the Canva fact card in
+# Teal. (A poster was the hand-drawn look from 13 Nov 2026.)
+POSTER_DEFAULT_LOOK = "teal"
 
 
 def look_of(idea: dict[str, Any]) -> str:
     """The carousel look chosen on the idea, carried in its brief ({"look": ...}) until the bot writes the draft:
     Semasa's own drawing ("classic"), Threads-style text + picture, or one of ws.regulab Studio's designs.
-    No choice is the default look ("teal", the house style), except a poster or card, which defaults to the hand-drawn look
-    ("hand"), and which never takes Diari (it draws a picture on every slide: a poster has one); a name nobody knows is
+    No choice is the default look ("teal", the house style), a poster or card included (drawn as the Canva fact card), which
+    never takes Diari (it draws a picture on every slide: a poster has one); a name nobody knows is
     "classic", the drawing that never needs a picture or the browser."""
     brief = (idea.get("brief") or {}) if isinstance(idea.get("brief"), dict) else {}
     raw = brief.get("look")

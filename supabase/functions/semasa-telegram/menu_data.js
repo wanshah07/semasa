@@ -885,6 +885,9 @@ export default {
       }
     },
     "poster": [
+      "teal",
+      "green",
+      "black",
       "hand",
       "marker",
       "torn",
@@ -937,10 +940,10 @@ export default {
       "photo"
     ],
     "post_card": [
-      "image",
       "teal",
       "green",
       "black",
+      "image",
       "hand",
       "marker",
       "torn",

@@ -11,7 +11,7 @@
    Green and Black, the other two house styles, follow it, then Diari. A poster or card still starts on Image. */
 export const BUILTIN_LOOKS = ["teal", "green", "black", "journal", "classic", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "grid", "era", "photo", "image"];
 export const DEFAULT_LOOK = "teal";
-export const POSTER_START_LOOK = "image";
+export const POSTER_START_LOOK = "teal";   // Wan, 16 Dec 2026: a single card is the Canva fact card in Teal (it was Image)
 export const CAROUSEL_ONLY = ["journal"];
 
 export const hiddenOf = (v) => (Array.isArray(v) ? v.filter((k) => BUILTIN_LOOKS.includes(k)) : []);
@@ -31,8 +31,8 @@ export function hide(hidden, key, all = BUILTIN_LOOKS) {
 }
 export const restore = (hidden, key) => hiddenOf(hidden).filter((k) => k !== key);
 
-/** The look a new post starts on: the default saved design when there is one, else Diari for a carousel (Image for a poster or card,
- *  which cannot take it), else the first look still offered. The carousel default is Teal (16 Dec 2026). */
+/** The look a new post starts on: the default saved design when there is one, else Teal, the house style (16 Dec 2026),
+ *  for a carousel and a single card alike (the Canva fact card), else the first look still offered (never Diari for a card). */
 export function startLook({ designs = [], defaultId = "", hidden = [], carousel = true } = {}) {
   if (defaultId && designs.some((d) => d.id === defaultId)) return `d:${defaultId}`;
   const h = hiddenOf(hidden), first = carousel ? DEFAULT_LOOK : POSTER_START_LOOK;

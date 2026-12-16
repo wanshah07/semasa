@@ -112,6 +112,9 @@ def compose_band(card: bytes, art: bytes, full: tuple[int, int], quality: int = 
     return buf.getvalue()
 
 
+HOUSE_LOOKS = ("teal", "green", "black")
+
+
 def wants(look: str, kind: str = "") -> bool:
     """Every look draws a picture on each page of a carousel (a post's own, or the Design tab's Carousel mode) and on a single
     card or poster (Wan, 23 Nov 2026: "all carousel slide design ... must have illustration", "single card must have
@@ -120,7 +123,8 @@ def wants(look: str, kind: str = "") -> bool:
     picture and no page to fill. A comic or a Threads-style set has its own pictures."""
     from . import studio_cards
     if kind in ("poster", "card"):
-        return look != LOOK and (look in studio_cards.LOOKS or look == "classic")
+        # a house style's single card is the Canva fact card: its picture is the post's own, under the teal veil (no AI art)
+        return look != LOOK and look not in HOUSE_LOOKS and (look in studio_cards.LOOKS or look == "classic")
     return kind in ("", "carousel") and (look in studio_cards.LOOKS or look == "classic")
 
 

@@ -264,10 +264,10 @@ async function drawBrandMark(ctx, spec, W, u, M, opts) {
     octx.fillStyle = "#FFFFFF"; octx.fillRect(0, 0, w, h);
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = Math.round(10 * u);
-    ctx.drawImage(oc, right ? W - M - w : M, top, w, h);
+    ctx.drawImage(oc, o.center ? Math.round((W - w) / 2) : right ? W - M - w : M, top, w, h);
     ctx.restore();
   } else {
-    ctx.drawImage(ink.im, ink.sx, ink.sy, ink.sw, ink.sh, right ? W - M - w : M, top, w, h);
+    ctx.drawImage(ink.im, ink.sx, ink.sy, ink.sw, ink.sh, o.center ? Math.round((W - w) / 2) : right ? W - M - w : M, top, w, h);
   }
 }
 /* A TOKEN WIDER THAN THE COLUMN IS DRAWN PAST THE EDGE AND CLIPPED, silently. Every wrapper
@@ -2740,6 +2740,12 @@ const SKIN_OF = { m: "marker", t: "torn", b: "block", n: "neon", d: "deck", k: "
 const SKIN_PARTS = ["cover", "points", "table", "pick", "close"];
 const SKIN_LOOKS = Object.values(SKIN_OF);
 const SKIN_TPL = Object.fromEntries(Object.keys(SKIN_OF).flatMap((p) => SKIN_PARTS.map((s) => [p + "_" + s, 1])));
+/* The Canva carousels' own pages, for the three house styles only (Wan, 16 Dec 2026: "reset terus format semasa carousel dan single
+   card, hanya ikut font size, dan yang lain ikut canva termasuk chart, heatmap, flowchart"): a timeline, a status heatmap, a
+   flow chart and the single fact card. */
+const HOUSE_PARTS = ["time", "heat", "flow", "fact"];
+const HOUSE_LETTERS = ["w", "f", "x"];
+for (const p of HOUSE_LETTERS) for (const part of HOUSE_PARTS) SKIN_TPL[p + "_" + part] = 1;
 const SK_MARK = '"Permanent Marker", Caveat, cursive';
 const SK_HAND = 'Caveat, "Permanent Marker", cursive';
 const SK_SANS = 'Poppins, "Instrument Sans", system-ui, sans-serif';
@@ -2836,7 +2842,8 @@ const RE_PICK = /disyor|syor|cadangan|pilihan (kami|terbaik|saya)|terbaik|kesimp
 /* The poster cover each older look opens a carousel with: the one whose paper and type sit beside that look's own slides. */
 const POSTER_COVER = { image: "b_cover", era: "m_cover", hand: "m_cover" };
 const SKIN_NAMES = { marker: "Marker", torn: "Torn paper", block: "Blocks", neon: "Neon", deck: "Card board", chalk: "Chalkboard", metro: "Line map", strip: "Torn strips", teal: "Teal", green: "Green", black: "Black" };
-const SKIN_PART_NAMES = { cover: "Cover", points: "Points", table: "Comparison", pick: "Recommendation", close: "Closing" };
+const SKIN_PART_NAMES = { cover: "Cover", points: "Points", table: "Comparison", pick: "Recommendation", close: "Closing",
+  time: "Timeline", heat: "Heatmap", flow: "Flowchart", fact: "Fact card" };
 const skinPrefix = (look) => Object.keys(SKIN_OF).find((p) => SKIN_OF[p] === look) || "m";
 /** The letter a look's templates begin with. It is the look's own first letter for the older families; the poster looks have
     theirs in SKIN_OF, because "chalk" is k_ (c_ is a design made from a reference) and "metro" is l_ (m_ is the marker poster). */
@@ -2847,6 +2854,10 @@ export const lookLetter = (look) => Object.keys(SKIN_OF).find((p) => SKIN_OF[p] 
 export function skinTemplate(look, s, i, n, pts) {
   const p = skinPrefix(look);
   const rows = (pts || []).map(gCells);
+  if (SKINS[look] && SKINS[look].house) {
+    const part = houseChart(s, rows, i, n);
+    if (part) return p + "_" + part;
+  }
   const table = rows.length >= 2 && rows.every((r) => r.length >= 2) && rows.some((r) => r.length >= 3 || skMarkOf(r[1]));
   if (table) return p + "_table";
   if (n > 1 && i === 0) return p + "_cover";
@@ -3137,7 +3148,7 @@ const skBodyLh = (S, px) => Math.round(px * S.bodyK * (S.body === SK_HAND ? 1.02
    down the left, one station per point; strip sets a third cell at the right of the heading, as a price sits on a label. */
 function skList(ctx, S, look, items, x, y, w, u, f, rnd, numbered) {
   const padX = Math.round(26 * u * f), padY = Math.round((look === "marker" ? 12 : 20) * u * f), gap = Math.round((look === "marker" ? 12 : 18) * u * f);
-  const r = Math.round(27 * u * f), px = 33 * u * f, lh = skBodyLh(S, px);
+  const r = Math.round(27 * u * f), px = (S.house ? 44 : 33) * u * f, lh = skBodyLh(S, px);   // a house style: Semasa's body size, 44
   const rail = S.rail && numbered ? r * 2 + Math.round(26 * u * f) : 0;                 // metro: the line and its stations
   const cols = S.grid && items.length >= 4 ? 2 : 1, colGap = Math.round(18 * u * f);
   const bw = (w - rail - colGap * (cols - 1)) / cols;
@@ -3439,6 +3450,7 @@ function skinPaint(ctx, spec, W, H, f, shift) {
   // the teal house style's cover and closing slide are front pages: the picture under the veil, white words (skinFront)
   const front = skinFront(look, part, spec);
   const S = front ? { ...base, ...base.front, _im: spec._im || null } : base;
+  if (base.house && part === "fact") return houseFact(ctx, spec, base, W, H, W / 1080, f);
   const u = W / 1080, M = Math.round((S.house ? HOUSE_F.M : 64) * u), w = W - M * 2;
   const rnd = picRng(skSeed(spec));                   // the same torn edges in the measuring pass and the painting pass
   const title = String(spec.title || "").trim(), lead = stripEmph(spec.lead || "").trim(), note = stripEmph(spec.note || "").trim();
@@ -3488,8 +3500,8 @@ function skinPaint(ctx, spec, W, H, f, shift) {
       y = skLines(ctx, gWrap(ctx, note, w), M, y, w, skBodyLh(S, 34 * u * f), S.accent, true, S.glow ? S.accent : "", u);
     }
   } else {
-    // the Canva headline: 100 on a front page, 72 inside, one colour (the Canva pages mark no word)
-    const tpx = S.house ? (front ? 100 : 72) : SKIN_TITLE_PX[part] || 66;
+    // the Canva headline at Semasa's sizes: 100 on a front page, 76 inside, one colour (the Canva pages mark no word)
+    const tpx = S.house ? (front ? 100 : 76) : SKIN_TITLE_PX[part] || 66;
     y = skTitle(ctx, S, look, title, M, y, w, Math.round(tpx * u * f * S.headK), u, S.ink, S.house ? S.ink : S.hilite || S.accent);
     if (S.house && front && title && (lead || items.length || note)) {
       // the Canva front page's short rule between the headline and the line under it
@@ -3498,10 +3510,19 @@ function skinPaint(ctx, spec, W, H, f, shift) {
     }
     if (look === "marker" && title) { y += Math.round(6 * u * f); skStroke(ctx, W / 2 - w * 0.2, y, W / 2 + w * 0.2, y + 2 * u, S.accent, Math.max(4, 6 * u * f), rnd); y += Math.round(6 * u * f); }
     if (lead && part === "cover" && S.leadBlock) { y += gapL; y = skPick(ctx, S, look, "", lead, M, y, w, u, fr, rnd); }
-    else if (lead) { y += part === "cover" ? gapL : gapS; leadLines(34 * u * fr, part === "cover" ? S.muted : S.ink); }
+    else if (lead && !(S.house && part === "flow")) {
+      // a house style reads at Semasa's sizes: 39 under a front headline, 44 on an inside page
+      y += part === "cover" ? gapL : gapS; leadLines((S.house ? (front ? 39 : 44) : 34) * u * fr, part === "cover" ? S.muted : S.ink);
+    }
     if (items.length) {
       y += gapL;
-      y = part === "table" ? skTable(ctx, S, look, items, M, y, w, u, fr, rnd) : skList(ctx, S, look, items, M, y, w, u, fr, rnd, part === "points");
+      const chart = { time: houseTimeline, heat: houseHeat, flow: houseFlow }[S.house ? part : ""];
+      if (chart) {
+        // a Canva chart sits in the middle of the room under the headline, at Semasa's type sizes (it never grows to fill it)
+        const h = chart(measureProxy(ctx), S, items, M, 0, w, u, fr, lead);
+        const room = foot.bottom - y - Math.round(24 * u);
+        y = chart(ctx, S, items, M, y + (note ? 0 : Math.max(0, Math.round((room - h) / 2))), w, u, fr, lead);
+      } else y = part === "table" ? skTable(ctx, S, look, items, M, y, w, u, fr, rnd) : skList(ctx, S, look, items, M, y, w, u, fr, rnd, part === "points");
     }
     if (note) {
       // "Recommended: Meicet MD300. Closest to VISIA" → the words before the colon are the block's own headline
@@ -3567,6 +3588,194 @@ function houseHeader(ctx, spec, S, W, u, front) {
   }
   ctx.restore();
 }
+/* WHICH CANVA PAGE a slide is, from its words: a lone card is the fact card; a list of "date | what happens" is the timeline; a
+   table of three columns or more is the status heatmap; a slide titled as steps or as what to do now is the flow chart. */
+const HOUSE_DATE = /^\s*(\d{1,2}\s+[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|(19|20)\d{2})\s*$/;
+const HOUSE_FLOW = /carta alir|langkah|apa (perlu|patut|harus) (buat|dibuat|dilakukan)|flow ?chart|\bsteps?\b|what to do|proses |cara /i;
+const HOUSE_OK = /^(✓|✔|ya\b|yes\b|boleh|dibenarkan|allowed|patuh|lulus|ok\b)/i;
+const HOUSE_BAD = /^(✗|✘|x\b|tidak|tak\b|dilarang|banned|prohibited|not allowed|gagal|haram)/i;
+const HOUSE_DOTS = ["#C0392B", "#E0A100", "#008080", "#064329", "#00585C"];
+function houseChart(s, rows, i, n) {
+  if (n === 1) return "fact";
+  if (rows.length >= 2 && rows.every((r) => r.length >= 3)) return "heat";
+  if (rows.length >= 2 && rows.length <= 5 && rows.every((r) => r.length === 2 && HOUSE_DATE.test(r[0]))) return "time";
+  if (i > 0 && rows.length >= 2 && rows.length <= 5 && HOUSE_FLOW.test(String((s && s.title) || ""))) return "flow";
+  return "";
+}
+const houseCellTone = (t) => (HOUSE_BAD.test(String(t || "").trim()) ? "bad" : HOUSE_OK.test(String(t || "").trim()) ? "ok" : "");
+/* The timeline (Canva "GARIS MASA"): the dates above a line, a dot for each in its own colour, what happens under it. */
+function houseTimeline(ctx, S, items, x, y, w, u, f) {
+  const rows = items.map(gCells), n = rows.length, r = Math.round(22 * u), pad = Math.round(10 * u);
+  const dpx = Math.round(34 * u * f), tpx = Math.round(30 * u * f), tlh = Math.round(tpx * 1.35), dlh = Math.round(dpx * 1.2);
+  const xs = rows.map((_, k) => (n === 1 ? x + w / 2 : x + r + (w - 2 * r) * k / (n - 1)));
+  const colW = Math.min(w / n + (n > 2 ? 0 : w * 0.1), w * 0.48) - pad;
+  const align = (k) => (n > 1 && k === 0 ? "left" : n > 1 && k === n - 1 ? "right" : "center");
+  const anchor = (k) => (align(k) === "left" ? x : align(k) === "right" ? x + w : xs[k]);
+  ctx.font = "700 " + dpx + "px " + SK_TEXT;
+  const dates = rows.map((row) => gWrap(ctx, row[0], colW));
+  const dh = Math.max(...dates.map((l) => l.length)) * dlh;
+  ctx.font = "400 " + tpx + "px " + BODY_SANS;
+  const texts = rows.map((row) => gWrap(ctx, row.slice(1).join(" "), colW));
+  const line = y + dh + Math.round(30 * u) + r;
+  ctx.save(); ctx.textBaseline = "top";
+  rows.forEach((_, k) => {
+    ctx.font = "700 " + dpx + "px " + SK_TEXT; ctx.fillStyle = HOUSE_DOTS[k % HOUSE_DOTS.length]; ctx.textAlign = align(k);
+    dates[k].forEach((t, j) => ctx.fillText(t, anchor(k), y + dh - (dates[k].length - j) * dlh));
+  });
+  ctx.strokeStyle = S.ink; ctx.lineWidth = Math.max(2, Math.round(6 * u));
+  ctx.beginPath(); ctx.moveTo(x + r, line); ctx.lineTo(x + w - r, line); ctx.stroke();
+  rows.forEach((_, k) => {
+    ctx.fillStyle = HOUSE_DOTS[k % HOUSE_DOTS.length]; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = Math.max(2, Math.round(4 * u));
+    ctx.beginPath(); ctx.arc(xs[k], line, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  });
+  let bottom = line + r;
+  rows.forEach((_, k) => {
+    ctx.font = "400 " + tpx + "px " + BODY_SANS; ctx.fillStyle = S.ink; ctx.textAlign = align(k);
+    let ty = line + r + Math.round(28 * u);
+    for (const t of texts[k]) { ctx.fillText(t, anchor(k), ty); ty += tlh; }
+    bottom = Math.max(bottom, ty);
+  });
+  ctx.restore();
+  return bottom;
+}
+/* The status heatmap (Canva "HEATMAP STATUS"): row names down the left, a cell per column coloured by what it says: allowed in
+   green, not allowed in red, anything else in a pale tint with dark words. A first row with no status in it is the column heads. */
+function houseHeat(ctx, S, items, x, y, w, u, f) {
+  let rows = items.map(gCells);
+  const cols = Math.max(...rows.map((r) => r.length));
+  rows = rows.map((r) => [...r, ...Array(cols - r.length).fill("")]);
+  const head = !rows[0].slice(1).some((c) => houseCellTone(c)) ? rows.shift() : null;
+  const gap = Math.round(6 * u), labelW = Math.round(w * 0.28), cellW = (w - labelW - gap * (cols - 1)) / (cols - 1);
+  const hpx = Math.round(22 * u * f), cpx = Math.round(24 * u * f), lpx = Math.round(26 * u * f), padY = Math.round(14 * u * f);
+  ctx.save(); ctx.textBaseline = "top"; ctx.textAlign = "center";
+  if (head) {
+    ctx.font = "700 " + hpx + "px " + SK_TEXT;
+    const lines = head.slice(1).map((c) => gWrap(ctx, c, cellW - gap * 2));
+    const hh = Math.max(...lines.map((l) => l.length)) * Math.round(hpx * 1.25);
+    ctx.fillStyle = S.ink;
+    lines.forEach((l, k) => l.forEach((t, j) => ctx.fillText(t, x + labelW + gap + k * (cellW + gap) + cellW / 2, y + j * Math.round(hpx * 1.25))));
+    y += hh + Math.round(14 * u);
+  }
+  for (const row of rows) {
+    ctx.font = "700 " + lpx + "px " + BODY_SANS;
+    const label = gWrap(ctx, row[0], labelW - gap * 2);
+    ctx.font = "700 " + cpx + "px " + BODY_SANS;
+    const cells = row.slice(1).map((c) => gWrap(ctx, c, cellW - gap * 3));
+    const h = Math.max(Math.round(96 * u), label.length * Math.round(lpx * 1.2) + padY * 2, ...cells.map((l) => l.length * Math.round(cpx * 1.2) + padY * 2));
+    ctx.textAlign = "left"; ctx.font = "700 " + lpx + "px " + BODY_SANS; ctx.fillStyle = S.ink;
+    label.forEach((t, j) => ctx.fillText(t, x, y + (h - label.length * Math.round(lpx * 1.2)) / 2 + j * Math.round(lpx * 1.2)));
+    row.slice(1).forEach((c, k) => {
+      const tone = houseCellTone(c), cx = x + labelW + gap + k * (cellW + gap);
+      ctx.fillStyle = tone === "bad" ? "#C0392B" : tone === "ok" ? "#2E8B57" : "#E3EEEB";
+      roundRect(ctx, cx, y, cellW, h, Math.round(10 * u)); ctx.fill();
+      ctx.fillStyle = tone ? "#FFFFFF" : S.ink; ctx.textAlign = "center"; ctx.font = "700 " + cpx + "px " + BODY_SANS;
+      cells[k].forEach((t, j) => ctx.fillText(t, cx + cellW / 2, y + (h - cells[k].length * Math.round(cpx * 1.2)) / 2 + j * Math.round(cpx * 1.2)));
+    });
+    y += h + gap;
+  }
+  ctx.restore();
+  return y - gap;
+}
+/* The flow chart (Canva "CARTA ALIR"). "Question? | What to do" pairs branch from the slide's lead, as on Canva: the first thing to
+   do in a dark green box, a line down to each question in a white box, YA, and its answer in a coloured box. Plain steps run down
+   the card, a box each, joined by arrows. */
+function houseFlow(ctx, S, items, x, y, w, u, f, lead) {
+  const rows = items.map(gCells), bpx = Math.round(26 * u * f), blh = Math.round(bpx * 1.3), pad = Math.round(18 * u * f);
+  const stroke = S.ink, lw = Math.max(2, Math.round(4 * u));
+  const box = (bx, by, bw, lines, fill, ink, outline) => {
+    const h = lines.length * blh + pad * 2;
+    ctx.fillStyle = fill; roundRect(ctx, bx, by, bw, h, Math.round(14 * u)); ctx.fill();
+    if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = Math.max(2, Math.round(3 * u)); roundRect(ctx, bx, by, bw, h, Math.round(14 * u)); ctx.stroke(); }
+    ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    lines.forEach((t, j) => ctx.fillText(t, bx + bw / 2, by + pad + j * blh));
+    return by + h;
+  };
+  const vline = (lx, y0, y1) => { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(lx, y0); ctx.lineTo(lx, y1); ctx.stroke(); };
+  ctx.save(); ctx.font = "700 " + bpx + "px " + BODY_SANS;
+  const pairs = rows.length <= 3 && rows.every((r) => r.length === 2);
+  if (pairs) {
+    if (lead) { y = box(x, y, w, gWrap(ctx, lead, w - pad * 2), S.ink, "#FFFFFF"); vline(x + w / 2, y, y + Math.round(36 * u)); y += Math.round(36 * u); }
+    const n = rows.length, gap = Math.round(30 * u), cw = (w - gap * (n - 1)) / n, mids = rows.map((_, k) => x + k * (cw + gap) + cw / 2);
+    if (lead && n > 1) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(mids[0], y); ctx.lineTo(mids[n - 1], y); ctx.stroke(); }
+    const qs = rows.map((r) => gWrap(ctx, r[0], cw - pad * 2)), as = rows.map((r) => gWrap(ctx, r[1], cw - pad * 2));
+    // the Canva boxes: a question 120 high, its action 160 or more (taller when the words need it)
+    const qh = Math.max(Math.round(120 * u), Math.max(...qs.map((l) => l.length)) * blh + pad * 2);
+    const ah = Math.max(Math.round(160 * u), Math.max(...as.map((l) => l.length)) * blh + pad * 2);
+    const qy = y + (lead ? Math.round(30 * u) : 0), ay = qy + qh + Math.round(46 * u);
+    rows.forEach((_, k) => {
+      const bx = x + k * (cw + gap);
+      if (lead) vline(mids[k], y, qy);
+      ctx.fillStyle = "#FFFFFF"; roundRect(ctx, bx, qy, cw, qh, Math.round(14 * u)); ctx.fill();
+      ctx.strokeStyle = S.ink; ctx.lineWidth = Math.max(2, Math.round(3 * u)); roundRect(ctx, bx, qy, cw, qh, Math.round(14 * u)); ctx.stroke();
+      ctx.fillStyle = S.ink; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.font = "700 " + bpx + "px " + BODY_SANS;
+      qs[k].forEach((t, j) => ctx.fillText(t, mids[k], qy + (qh - qs[k].length * blh) / 2 + j * blh));
+      vline(mids[k], qy + qh, ay);
+      ctx.font = "700 " + Math.round(20 * u * f) + "px " + SK_TEXT; ctx.textAlign = "left"; ctx.fillText("YA", mids[k] + Math.round(10 * u), qy + qh + Math.round(8 * u));
+      const fill = HOUSE_DOTS[k % 3], ink = fill === "#E0A100" ? "#1C1917" : "#FFFFFF";
+      ctx.fillStyle = fill; roundRect(ctx, bx, ay, cw, ah, Math.round(14 * u)); ctx.fill();
+      ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.font = "700 " + bpx + "px " + BODY_SANS;
+      as[k].forEach((t, j) => ctx.fillText(t, mids[k], ay + (ah - as[k].length * blh) / 2 + j * blh));
+    });
+    ctx.restore();
+    return ay + ah;
+  }
+  const steps = [...(lead ? [lead] : []), ...rows.map((r) => r.filter(Boolean).join(": "))];
+  steps.forEach((t, k) => {
+    if (k) { vline(x + w / 2, y, y + Math.round(30 * u)); ctx.fillStyle = stroke; ctx.beginPath(); ctx.moveTo(x + w / 2 - 10 * u, y + 20 * u); ctx.lineTo(x + w / 2 + 10 * u, y + 20 * u); ctx.lineTo(x + w / 2, y + 32 * u); ctx.closePath(); ctx.fill(); y += Math.round(34 * u); }
+    ctx.font = "700 " + bpx + "px " + BODY_SANS;
+    y = k === 0 ? box(x, y, w, gWrap(ctx, t, w - pad * 2), S.ink, "#FFFFFF") : box(x, y, w, gWrap(ctx, t, w - pad * 2), "#FFFFFF", S.ink, S.ink);
+  });
+  ctx.restore();
+  return y;
+}
+/* The single card (Canva "Fakta Angka"): a dark green band across the top with the logo in the middle (drawn after the paint), the
+   picture under a teal veil, then centred: a figure very large with its label when the card has one, else the headline; a short
+   white rule; the words; the source; the footer band. The sizes are Semasa's single card: headline 92, words 44, source 24. */
+const RE_HOUSE_FIG = /^[~≈<>+\-]?\s*(RM\s?)?\d[\d.,]*\s*(%|x|×|k)?$/i;
+const HOUSE_FACT = {
+  teal: { band: "#064329", body: "#008080", veil: "rgba(0,128,128,.82)" },
+  green: { band: "#032E1C", body: "#0A6B45", veil: "rgba(10,107,69,.84)" },
+  black: { band: "#0A1310", body: "#1B2B25", veil: "rgba(27,43,37,.86)" },
+};
+function houseFact(ctx, spec, S, W, H, u, f) {
+  const band = Math.round(190 * u), M = Math.round(90 * u), w = W - M * 2, C = HOUSE_FACT[skinOf(spec)] || HOUSE_FACT.teal;
+  ctx.save();
+  ctx.fillStyle = C.body; ctx.fillRect(0, 0, W, H);
+  if (spec._im) { coverSoft(ctx, spec._im, W, H, false); ctx.fillStyle = C.veil; ctx.fillRect(0, 0, W, H); }
+  ctx.fillStyle = C.band; ctx.fillRect(0, 0, W, band);
+  ctx.restore();
+  const title = stripEmph(String(spec.title || "")).trim(), items = (spec.items || []).map((t) => stripEmph(t).trim()).filter(Boolean);
+  const lead = stripEmph(String(spec.lead || "")).trim();
+  const fig = RE_HOUSE_FIG.test(title) ? title : "";
+  const label = fig ? (items[0] && items[0].length <= 24 ? items[0] : "") : "";
+  const words = [lead, ...(fig ? items.slice(label ? 1 : 0) : items)].filter(Boolean).join(" ");
+  let y = band + Math.round(20 * u);
+  ctx.save(); ctx.textBaseline = "top"; ctx.textAlign = "center"; ctx.fillStyle = "#FFFFFF";
+  if (fig) {
+    let fpx = Math.round(220 * u * f); ctx.font = "700 " + fpx + "px " + SK_TEXT;
+    while (fpx > 60 * u && ctx.measureText(fig).width > w) { fpx = Math.round(fpx * 0.92); ctx.font = "700 " + fpx + "px " + SK_TEXT; }
+    ctx.fillText(fig, W / 2, y); y += Math.round(fpx * 1.12);
+    if (label) { const lpx = Math.round(92 * u * f); ctx.font = "700 " + lpx + "px " + SK_TEXT; for (const t of gWrap(ctx, label.toUpperCase(), w)) { ctx.fillText(t, W / 2, y); y += Math.round(lpx * 1.1); } }
+  } else if (title) {
+    const tpx = Math.round(92 * u * f); ctx.font = "700 " + tpx + "px " + SK_TEXT;
+    y += Math.round(30 * u);
+    for (const t of gWrap(ctx, title, w)) { ctx.fillText(t, W / 2, y); y += Math.round(tpx * 1.1); }
+  }
+  y += Math.round(18 * u);
+  ctx.fillRect(W / 2 - Math.round(100 * u), y, Math.round(200 * u), Math.max(2, Math.round(6 * u))); y += Math.round(30 * u);
+  if (words) { const bpx = Math.round(44 * u * f); ctx.font = "400 " + bpx + "px " + BODY_SANS; for (const t of gWrap(ctx, words, w)) { ctx.fillText(t, W / 2, y); y += Math.round(bpx * 1.38); } }
+  const foot = String(spec.footnote || "").trim(), fb = H - Math.round((HOUSE_F.foot + 30) * u);
+  let sy = fb;
+  if (foot) {
+    const spx = Math.round(24 * u); ctx.font = "400 " + spx + "px " + SK_TEXT; ctx.fillStyle = "#D9EEEE";
+    const lines = gWrap(ctx, (spec.stream === "linkedin" ? "Source: " : "Sumber: ") + foot, w);
+    sy = fb - lines.length * Math.round(spx * 1.4);
+    lines.forEach((t, j) => ctx.fillText(t, W / 2, sy + j * Math.round(spx * 1.4)));
+  }
+  ctx.restore();
+  if (!spec._noFoot) houseFooter(ctx, spec, W, H, u);
+  return { warn: y > sy - Math.round(20 * u) ? ["The slide is fuller than the card: shorten a line."] : [], y, bottom: sy - Math.round(20 * u) };
+}
 /** True for a slide drawn as a FRONT page: the cover or the closing slide of a look that has one (the house styles), unless the
     slide is `inner`: a ws.regulab carousel opens on the brand cover and ends on the logo card, which are then the front pages
     (worker: carousel.cover_card / closing_card in the same colour), and every written slide between them is a light page. */
@@ -3581,9 +3790,10 @@ async function renderSkinCard(spec) {
   // the teal house style's closing slide is a front page too, so it takes the picture as well (full-bleed, under the veil)
   const front = skinFront(look, spec.template.slice(2), spec);
   // (a house style's inner page takes no picture: the brand cover in front of it already shows it under the veil)
-  const pictured = front || (spec.template.slice(2) === "cover" && !(SKINS[look] && SKINS[look].house));
+  const fact = !!(SKINS[look] && SKINS[look].house) && spec.template.slice(2) === "fact";
+  const pictured = front || fact || (spec.template.slice(2) === "cover" && !(SKINS[look] && SKINS[look].house));
   if (pictured && spec.bg) { const im = await loadImg(spec.bg); if (im) spec = { ...spec, _im: im }; }
-  if (spec._im && !front) {
+  if (spec._im && !front && !fact) {
     for (const share of SKIN_PIC_SHARES) {
       spec = { ...spec, _ph: share };
       const p = skinPaint(measureProxy(ctx), spec, W, H, 1, 0);
@@ -3617,7 +3827,8 @@ async function renderSkinCard(spec) {
   const shift = slack > 0 && !house ? Math.round(slack / 2) : 0;   // centred between the eyebrow and the source line (a house style: top, as on Canva)
   const out = skinPaint(ctx, spec, W, H, fill, shift);
   if (spec.stream !== "linkedin") {
-    if (house) await drawBrandMark(ctx, spec, W, u, Math.round(HOUSE_F.M * u), { top: 52, h: 50, right: false, knockout: front, textFill: front ? "rgba(244,247,255,.6)" : "rgba(21,23,27,.5)" });
+    if (fact) await drawBrandMark(ctx, spec, W, u, Math.round(HOUSE_F.M * u), { top: 71, h: 40, center: true, knockout: true, textFill: "rgba(244,247,255,.8)" });
+    else if (house) await drawBrandMark(ctx, spec, W, u, Math.round(HOUSE_F.M * u), { top: 52, h: 50, right: false, knockout: front, textFill: front ? "rgba(244,247,255,.6)" : "rgba(21,23,27,.5)" });
     else await drawBrandMark(ctx, spec, W, u, Math.round(64 * u), { top: 40, h: 28, knockout: !!(SKINS[look].dark || front), textFill: SKINS[look].dark || front ? "rgba(244,247,255,.6)" : "rgba(21,23,27,.5)" });
   }
   return { url: c.toDataURL("image/jpeg", 0.9), warn: out.warn, y: out.y, fill };
@@ -4324,6 +4535,8 @@ function drawArtCard(ctx, im, x, y, w, h, u) {
    own bottom edge. A picture that will not load leaves the slide drawn without it, never a failed card. */
 const ART_BAND = 0.34;
 async function renderWithArt(spec) {
+  // the Canva chart pages and the fact card carry no illustration band: the chart (or the picture under the veil) is the picture
+  if (/^[wfx]_(time|heat|flow|fact)$/.test(String(spec.template || ""))) return renderBody({ ...spec, art_pic: "" });
   const art = await jnImage(spec.art_pic);
   const inner = { ...spec, art_pic: "" };
   if (!art) return renderBody(inner);

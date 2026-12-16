@@ -1789,24 +1789,28 @@ def comic_job(idea: dict[str, Any], post: dict[str, Any], post_id: str) -> dict[
             "meta": {"flow": "A", "design": "comic", "format": "portrait", "stream": stream, "brief": told[:4000],
                      "citation": citation if len(citation) <= comic.MAX_SOURCE else "",
                      "comic": {"series": str(pick.get("series") or ""), "style": str(pick.get("style") or ""),
-                               "words_mode": "auto"}}}
+                               "words_mode": "auto",
+                               # the house cycle's Kak Lin episode wears the colour of the block it follows (house_cycle.py)
+                               **({"frame": str(pick["frame"])} if pick.get("frame") else {})}}}
 
 
 LOOKS = ("classic", "grid", "era", "photo", "image", "threads", "hand", "marker", "torn", "block", "neon",
-         "deck", "chalk", "metro", "strip", "journal")
+         "deck", "chalk", "metro", "strip", "journal", "teal", "green", "black")
 # looks that show a picture ON the slide (Image, and the cover of the four poster looks): only the post's own picture is ever
 # placed there, never a stock ground from the library
 OWN_PICTURE_ONLY = ("image", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "journal")
-DEFAULT_LOOK = "journal"        # Wan, 23 Nov 2026: Diari is the primary and main look for a carousel (was Image, 8 Nov 2026)
+# Wan, 16 Dec 2026: "Template 2 teal" is the house carousel style, so a new carousel is drawn in Teal (it was Diari from
+# 23 Nov 2026, and Image before that). Diari stays a choice in the picker, second.
+DEFAULT_LOOK = "teal"
 POSTER_DEFAULT_LOOK = "hand"    # Wan, 13 Nov 2026: a poster (format=poster) is the hand-drawn look by default
 
 
 def look_of(idea: dict[str, Any]) -> str:
     """The carousel look chosen on the idea, carried in its brief ({"look": ...}) until the bot writes the draft:
     Semasa's own drawing ("classic"), Threads-style text + picture, or one of ws.regulab Studio's designs.
-    No choice is the default look ("journal", Diari), except a poster or card, which defaults to the hand-drawn look ("hand"),
-    and which never takes Diari (it draws a picture on every slide: a poster has one); a name nobody knows is "classic", the
-    drawing that never needs a picture or the browser."""
+    No choice is the default look ("teal", the house style), except a poster or card, which defaults to the hand-drawn look
+    ("hand"), and which never takes Diari (it draws a picture on every slide: a poster has one); a name nobody knows is
+    "classic", the drawing that never needs a picture or the browser."""
     brief = (idea.get("brief") or {}) if isinstance(idea.get("brief"), dict) else {}
     raw = brief.get("look")
     one_picture = format_of(idea) in ("poster", "card")

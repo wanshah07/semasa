@@ -168,9 +168,9 @@ def test_the_idea_carries_its_look_to_the_slide_job():
     classic = {"id": "i2", "brief": {"look": "classic"}}                    # Semasa's own look, chosen
     assert ideas.slide_job(classic, post, "p1")["meta"]["fit"] is False
     # a carousel with no choice: Diari, the primary look
-    assert ideas.look_of({"id": "i2", "brief": {"format": "carousel"}}) == "journal"
+    assert ideas.look_of({"id": "i2", "brief": {"format": "carousel"}}) == "teal"
     assert ideas.look_of({"id": "i2", "brief": {"format": "poster", "look": "journal"}}) == "hand", "a poster never takes Diari"
-    assert ideas.look_of({"id": "i2", "brief": {}}) == "journal"        # no format, no choice: a carousel, in Diari
+    assert ideas.look_of({"id": "i2", "brief": {}}) == "teal"           # no format, no choice: a carousel, in the house style
     # no picture made: a Studio look is drawn on Studio's ground for the domain; Semasa's own look stays on paper
     assert ideas.slide_job(idea, post, "p1")["meta"]["bg"] == "lib:g_makmal02"
     assert ideas.slide_job(idea, post, "p1", bg="post_image")["meta"]["bg"] == "post_image"
@@ -180,7 +180,7 @@ def test_the_idea_carries_its_look_to_the_slide_job():
     li = {**post, "stream": "linkedin", "domain": None, "angle": "E"}
     assert ideas.slide_job(idea, li, "p1")["meta"]["bg"] == "lib:g_gudang01"
     for brief in ({}, None, "not a dict"):
-        assert ideas.look_of({"brief": brief}) == "journal"                    # nothing chosen: a carousel, in Diari
+        assert ideas.look_of({"brief": brief}) == "teal"                       # nothing chosen: a carousel, house style
     assert ideas.look_of({"brief": {"look": "holo"}}) == "classic"            # a name nobody knows: the safe drawing
     assert ideas.slide_job({"id": "i4", "brief": {"look": "threads"}}, post, "p1")["meta"] == {
         "flow": "A", "slides": SLIDES, "stream": "regulab", "design": "threads", "format": "portrait",
@@ -336,7 +336,8 @@ SKIN_SHAPES = {
     "pick": {"lead": "Iklan rawatan menukar kosmetik menjadi ubat.", "points": ["Semak tuntutan", "Simpan data keselamatan"]},
     "close": {"points": ["Notifikasi sah 2 tahun", "Boleh dibatalkan"], "note": "Nombor NOT ialah permulaan."},
 }
-SKIN_LOOKS = {"m": "marker", "t": "torn", "b": "block", "n": "neon", "d": "deck", "k": "chalk", "l": "metro", "s": "strip"}
+SKIN_LOOKS = {"m": "marker", "t": "torn", "b": "block", "n": "neon", "d": "deck", "k": "chalk", "l": "metro", "s": "strip",
+              "w": "teal", "f": "green", "x": "black"}
 SHAPES.update({f"{p}_{part}": shape for p in SKIN_LOOKS for part, shape in SKIN_SHAPES.items()})
 
 
@@ -399,7 +400,10 @@ def test_the_front_page_frames_the_posts_picture_and_is_complete_without_one(loo
     with_pic = studio_cards.render(POSTER_DECK, look=look, stream="regulab", ground=_jpeg(900, 1100), fit=True)
     without = studio_cards.render(POSTER_DECK, look=look, stream="regulab", fit=True)
     assert Image.open(io.BytesIO(with_pic[0])).size == (1080, 1350) and with_pic[0] != without[0]
-    if look != "image":
+    if look in ("teal", "green", "black"):
+        # the house styles (16 Dec 2026): the closing slide is a front page too, the picture under the same veil
+        assert with_pic[1:-1] == without[1:-1] and with_pic[-1] != without[-1], "the cover and the closing slide take it"
+    elif look != "image":
         assert with_pic[1:] == without[1:], "only the front page takes the picture"
 
 

@@ -2736,7 +2736,7 @@ async function renderHandCard(spec) {
    The Image, Info ERA and Hand-drawn looks now open a carousel with one of these covers too (POSTER_COVER in specsFor): their
    own first slide left the hook small in a mostly empty card. Info ERA's keeps ERA's paper, label and red block (SKINS.kraft).
    No other slide uses a picture, there is no mascot, and a LinkedIn card carries no ws.regulab mark, as everywhere. */
-const SKIN_OF = { m: "marker", t: "torn", b: "block", n: "neon", d: "deck", k: "chalk", l: "metro", s: "strip" };
+const SKIN_OF = { m: "marker", t: "torn", b: "block", n: "neon", d: "deck", k: "chalk", l: "metro", s: "strip", w: "teal", f: "green", x: "black" };
 const SKIN_PARTS = ["cover", "points", "table", "pick", "close"];
 const SKIN_LOOKS = Object.values(SKIN_OF);
 const SKIN_TPL = Object.fromEntries(Object.keys(SKIN_OF).flatMap((p) => SKIN_PARTS.map((s) => [p + "_" + s, 1])));
@@ -2745,6 +2745,20 @@ const SK_HAND = 'Caveat, "Permanent Marker", cursive';
 const SK_SANS = 'Poppins, "Instrument Sans", system-ui, sans-serif';
 const SK_TEXT = '"Open Sans", "Instrument Sans", sans-serif';
 /* headK / bodyK: Caveat is drawn small for its size, so a Caveat line is set this much larger to read as large as the others */
+/* The three house styles share their inside pages (the Canva carousels did) and differ in the veil of their front pages and the
+   colour of the eyebrow, the bullets and the marked word: teal #00585C, green #064329, black (charcoal) #12211C. */
+const HOUSE = { teal: { veil: [0, 88, 92], accent: "#00585C", pick: "#064329" },
+  green: { veil: [6, 67, 41], accent: "#0A6B45", pick: "#064329" },
+  black: { veil: [18, 33, 28], accent: "#12211C", pick: "#12211C" } };
+export const HOUSE_LOOKS = Object.keys(HOUSE);
+function houseSkins() {
+  return Object.fromEntries(Object.entries(HOUSE).map(([k, h]) => [k, {
+    ground: "#F2F2F4", ink: "#064329", muted: "#3D5A50", accent: h.accent, eyebrow: h.accent, yes: "#00585C", no: "#C0392B",
+    head: SK_SANS, headW: 700, headK: 1, body: SK_TEXT, bodyW: 400, bodyK: 1, house: true,
+    fills: ["#064329", h.accent, "#008080"], onFill: "#064329", pick: { fill: h.pick, ink: "#FFFFFF" },
+    front: { ground: "rgb(" + h.veil.join(",") + ")", ink: "#FFFFFF", muted: "#DCEFEC", eyebrow: "#DCEFEC", accent: "#F6CEA0", dark: true,
+      veil: "rgba(" + h.veil.join(",") + ",.86)" } }]));
+}
 const SKINS = {
   marker: { ground: "#F5EFE2", ink: "#171717", muted: "#4E4A44", accent: "#D7263D", yes: "#171717", no: "#D7263D",
     head: SK_MARK, headW: 400, headK: 1, body: SK_HAND, bodyW: 700, bodyK: 1.24, caps: true,
@@ -2782,6 +2796,12 @@ const SKINS = {
   strip: { ground: "#E4D6BA", ink: "#3A2A22", muted: "#6A5A4A", accent: "#9A4F2A", yes: "#2E7D4F", no: "#C0392B",
     head: SK_HAND, headW: 700, headK: 1.25, body: SK_HAND, bodyW: 700, bodyK: 1.24, inline: true,
     fills: ["#F1E9DB", "#A9C8E8", "#A9D29B", "#EDB58B"], onFill: "#3A2A22", pick: { fill: "#2B5F3F", ink: "#FFFFFF" } },
+  /* TEAL, GREEN AND BLACK, THE HOUSE STYLES (Wan, 16 Dec 2026: "Template 2 teal" as the house carousel style, then "9 posting
+     teal next 9 posting green next 9 posting black", the three Canva carousels built that day; see houseSkins). The inside pages are pale paper (#F2F2F4): a dark-green serif headline (#064329), the eyebrow and the marked word
+     in teal (#00585C), and each point in a white card outlined in the green family. The cover and the closing slide are the
+     FRONT pages (`front`): the post's picture full-bleed, softened, under a teal veil (#00585C at 86%), white words and the
+     brand cover's gold for the marked word. With no picture they are flat teal. */
+  ...houseSkins(),
 };
 /* Not a look of its own: the dress the poster cover wears as the front page of an Info ERA carousel (Wan, 16 Nov 2026, of the ERA
    hook slide: "make sure no space excess, make it fill the page, can add image if possible"). ERA's own paper, its black
@@ -2796,6 +2816,9 @@ for (const S of Object.values(SKINS)) {
   if (S.itemHead) S.itemHead = BODY_SANS;
   if (S.tableHead) S.tableHead = { face: BODY_SANS, w: 700, k: 1.08 };
 }
+// THE CANVA LAYOUT (Wan, 16 Dec 2026: "MAKE SURE TEMPLATE CANVA IMPLEMENT 100% DEKAT SEMASA"): the house styles set their headline in
+// the Canva carousels' italic serif, flush left, as the Canva pages do; see houseChrome for the header, the rule and the footer
+for (const S of Object.values(SKINS)) if (S.house) Object.assign(S, { headW: "italic 400", left: true });
 /** The skin a spec is drawn in: its own override (the ERA front page), else the look its template belongs to. */
 const skinOf = (spec) => (spec.skin && SKINS[spec.skin] ? spec.skin : SKIN_OF[spec.template[0]]);
 /* SKIN_MAX was 1.7 until 16 Nov 2026 (auto-fit): a slide of one short point then filled a third of its card. */
@@ -2812,7 +2835,7 @@ const skMarkOf = (cell) => (SK_YES.test(String(cell || "").trim()) ? "yes" : SK_
 const RE_PICK = /disyor|syor|cadangan|pilihan (kami|terbaik|saya)|terbaik|kesimpulan|recommend|our pick|best (choice|pick|option)|verdict|bottom line|conclusion/i;
 /* The poster cover each older look opens a carousel with: the one whose paper and type sit beside that look's own slides. */
 const POSTER_COVER = { image: "b_cover", era: "m_cover", hand: "m_cover" };
-const SKIN_NAMES = { marker: "Marker", torn: "Torn paper", block: "Blocks", neon: "Neon", deck: "Card board", chalk: "Chalkboard", metro: "Line map", strip: "Torn strips" };
+const SKIN_NAMES = { marker: "Marker", torn: "Torn paper", block: "Blocks", neon: "Neon", deck: "Card board", chalk: "Chalkboard", metro: "Line map", strip: "Torn strips", teal: "Teal", green: "Green", black: "Black" };
 const SKIN_PART_NAMES = { cover: "Cover", points: "Points", table: "Comparison", pick: "Recommendation", close: "Closing" };
 const skinPrefix = (look) => Object.keys(SKIN_OF).find((p) => SKIN_OF[p] === look) || "m";
 /** The letter a look's templates begin with. It is the look's own first letter for the older families; the poster looks have
@@ -2846,6 +2869,12 @@ function skHexA(hex, a) {
    of text, so nothing here can cost legibility. */
 function skGround(ctx, S, look, W, H, u, rnd) {
   if (S.eraPaper) { eraPaper(ctx, W, H); return; }
+  if (S.veil) {
+    // a front page of the teal house style: the picture full-bleed and softened, under the teal veil; flat teal with no picture
+    ctx.fillStyle = S.ground; ctx.fillRect(0, 0, W, H);
+    if (S._im) { coverSoft(ctx, S._im, W, H, false); ctx.fillStyle = S.veil; ctx.fillRect(0, 0, W, H); }
+    return;
+  }
   ctx.fillStyle = S.ground; ctx.fillRect(0, 0, W, H);
   if (look === "deck") {
     // the board, and the white card the poster is written on
@@ -2929,6 +2958,20 @@ function skOutline(ctx, x, y, w, h, r, colour, lw, rnd) {
 /* The container one point sits in. Returns the colour its words are drawn in. `i` picks the colour in the look's cycle. */
 function skBox(ctx, S, look, x, y, w, h, i, u, rnd) {
   const c = S.fills ? S.fills[i % S.fills.length] : S.ink;
+  if (S.house && S.veil) {
+    // on a front page (the picture under the veil) a point is a faint white panel with a white outline, its words in white
+    ctx.save(); ctx.fillStyle = "rgba(255,255,255,.10)"; roundRect(ctx, x, y, w, h, Math.round(14 * u)); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = Math.max(2, Math.round(2 * u)); roundRect(ctx, x, y, w, h, Math.round(14 * u)); ctx.stroke();
+    ctx.restore();
+    return S.ink;
+  }
+  if (S.house) {
+    // a white card with a thin outline in the green family, as on the Canva carousel's flow chart
+    ctx.save(); ctx.fillStyle = "#FFFFFF"; roundRect(ctx, x, y, w, h, Math.round(14 * u)); ctx.fill();
+    ctx.strokeStyle = c; ctx.lineWidth = Math.max(2, Math.round(3 * u)); roundRect(ctx, x, y, w, h, Math.round(14 * u)); ctx.stroke();
+    ctx.restore();
+    return S.ink;
+  }
   if (look === "deck") {
     ctx.save(); ctx.fillStyle = "#FFFFFF"; roundRect(ctx, x, y, w, h, Math.round(14 * u)); ctx.fill(); ctx.restore();
     skOutline(ctx, x, y, w, h, Math.round(14 * u), c, Math.max(3, 4 * u), rnd);
@@ -3065,7 +3108,7 @@ function skTitle(ctx, S, look, text, x, y, w, px, u, ink, accent) {
   const lh = Math.round(px * (S.head === SK_HAND ? 0.98 : 1.14));
   ctx.save(); ctx.textAlign = "left";
   for (const L of lines) {
-    let cx = x + (w - L.lw) / 2;
+    let cx = S.left ? x : x + (w - L.lw) / 2;
     for (const wd of L.line) {
       if (wd.glue && wd !== L.line[0]) cx -= sp;
       const lit = !!S.hilite && wd.c === S.hilite;      // the marked words keep the ink and take a highlighter stroke behind them
@@ -3100,7 +3143,7 @@ function skList(ctx, S, look, items, x, y, w, u, f, rnd, numbered) {
   const bw = (w - rail - colGap * (cols - 1)) / cols;
   const inNum = numbered && !rail && look !== "strip";
   const numW = inNum ? r * 2 + Math.round(18 * u * f) : 0;
-  const centred = !numbered && !S.inline && cols === 1;
+  const centred = !numbered && !S.inline && cols === 1 && !S.left;
   // measure every point first: a row of two is as tall as its taller card, and the line needs every station's place
   const cells = items.map((it, i) => {
     const c = gCells(it), head = c.length > 1 ? c[0] : "";
@@ -3363,9 +3406,11 @@ const SKIN_PIC_H = 0.34;        // the cover picture's share of the card's heigh
 const SKIN_PIC_SHARES = [SKIN_PIC_H, 0.27, 0.2];
 /* Where the words may sit: under the mark and the eyebrow, above the source line (which is measured, because a long citation
    takes two lines and the block must stop above it). */
-function skFoot(ctx, spec, W, H, u, M) {
+function skFoot(ctx, spec, W, H, u, M, band) {
+  // `band`: the height of a footer band the source line and the words must stay above (the house styles' Canva footer)
+  H -= band || 0;
   const footnote = String(spec.footnote || "").trim();
-  if (!footnote) return { lines: [], lh: 0, y: H, bottom: H - Math.round(84 * u) };
+  if (!footnote) return { lines: [], lh: 0, y: H, bottom: H - Math.round((band ? 40 : 84) * u) };
   const px = Math.round(22 * u), lh = Math.round(30 * u);
   ctx.font = "400 " + px + "px " + SK_TEXT;
   const lines = gWrap(ctx, (spec.stream === "linkedin" ? "Source: " : "Sumber: ") + footnote, W - M * 2);
@@ -3390,28 +3435,38 @@ function skWordCap(ctx, spec, W) {
 function skinPaint(ctx, spec, W, H, f, shift) {
   // ERA's dress takes ERA's red as it stands, so a saved design's own accent colour reaches a front page drawn in it
   const look = skinOf(spec), part = spec.template.slice(2);
-  const S = look === "kraft" ? { ...SKINS.kraft, accent: ERA_PAL.red, no: ERA_PAL.red, pick: { fill: ERA_PAL.red, ink: "#FFFFFF" } } : SKINS[look];
-  const u = W / 1080, M = Math.round(64 * u), w = W - M * 2;
+  const base = look === "kraft" ? { ...SKINS.kraft, accent: ERA_PAL.red, no: ERA_PAL.red, pick: { fill: ERA_PAL.red, ink: "#FFFFFF" } } : SKINS[look];
+  // the teal house style's cover and closing slide are front pages: the picture under the veil, white words (skinFront)
+  const front = skinFront(look, part, spec);
+  const S = front ? { ...base, ...base.front, _im: spec._im || null } : base;
+  const u = W / 1080, M = Math.round((S.house ? HOUSE_F.M : 64) * u), w = W - M * 2;
   const rnd = picRng(skSeed(spec));                   // the same torn edges in the measuring pass and the painting pass
   const title = String(spec.title || "").trim(), lead = stripEmph(spec.lead || "").trim(), note = stripEmph(spec.note || "").trim();
   const items = (spec.items || []).map((x) => stripEmph(x).trim()).filter(Boolean);
   const warn = [];
   skGround(ctx, S, look, W, H, u, rnd);
-  if (spec.eyebrow && S.badge) eraBadge(ctx, W, u, M, spec.eyebrow, spec);
+  if (S.house) houseHeader(ctx, spec, S, W, u, front);
+  if (spec.eyebrow && S.house) {
+    // the Canva label: capitals, bold, flush left under the rule (on a front page, lower, over the picture)
+    ctx.save(); ctx.fillStyle = S.eyebrow || S.muted; ctx.textBaseline = "top"; ctx.textAlign = "left";
+    const ebText = String(spec.eyebrow).toUpperCase();
+    fitLinePx(ctx, ebText, w, Math.round(28 * u), Math.round(16 * u), (q) => "700 " + q + "px " + SK_TEXT);
+    ctx.fillText(gWrap(ctx, ebText, w)[0] || "", M, Math.round((front ? HOUSE_F.labelFront : HOUSE_F.label) * u)); ctx.restore();
+  } else if (spec.eyebrow && S.badge) eraBadge(ctx, W, u, M, spec.eyebrow, spec);
   else if (spec.eyebrow) {
-    ctx.save(); ctx.font = "700 " + Math.round(21 * u) + "px " + SK_SANS; ctx.fillStyle = S.muted; ctx.textBaseline = "top"; ctx.textAlign = "center";
+    ctx.save(); ctx.font = "700 " + Math.round(21 * u) + "px " + SK_SANS; ctx.fillStyle = S.eyebrow || S.muted; ctx.textBaseline = "top"; ctx.textAlign = "center";
     // a long label comes down in size until it fits (its second line used to be dropped without a word)
     const ebText = String(spec.eyebrow).toUpperCase();
     fitLinePx(ctx, ebText, w, Math.round(21 * u), Math.round(13 * u), (q) => "700 " + q + "px " + SK_SANS);
     ctx.fillText(gWrap(ctx, ebText, w)[0] || "", W / 2, Math.round(98 * u)); ctx.restore();
   }
-  const foot = skFoot(ctx, spec, W, H, u, M);
-  if (foot.lines.length) { ctx.font = "400 " + foot.px + "px " + SK_TEXT; skLines(ctx, foot.lines, M, foot.y, w, foot.lh, S.muted, true, "", u); }
+  const foot = skFoot(ctx, spec, W, H, u, M, S.house && !spec._noFoot ? Math.round(HOUSE_F.foot * u) : 0);
+  if (foot.lines.length) { ctx.font = "400 " + foot.px + "px " + SK_TEXT; skLines(ctx, foot.lines, M, foot.y, w, foot.lh, S.muted, !S.left, "", u); }
   // on the cover only the hook follows `f`; the supporting line, any points and the note keep to reading size
   const fr = part === "cover" ? Math.min(f, SKIN_COVER_REST) : f;
   const gapL = Math.round(30 * u * fr), gapS = Math.round(18 * u * fr);
-  let y = Math.round(SKIN_TOP * u);
-  if (part === "cover" && spec._im) {
+  let y = Math.round((S.house ? (front ? HOUSE_F.topFront : HOUSE_F.top) : SKIN_TOP) * u);
+  if (part === "cover" && spec._im && !front) {
     // the picture sits at the top and does not move; the hook is centred in what is left under it
     const ph = Math.round(H * (spec._ph || SKIN_PIC_H));
     skPicture(ctx, S, look, spec._im, M, y, w, ph, u, rnd);
@@ -3421,7 +3476,8 @@ function skinPaint(ctx, spec, W, H, f, shift) {
   const leadLines = (px, colour) => {
     if (!lead) return;
     ctx.font = skBodyFont(S, px, false);
-    y = skLines(ctx, gWrap(ctx, lead, w - Math.round(40 * u)), M + Math.round(20 * u), y, w - Math.round(40 * u), skBodyLh(S, px), colour, true, "", u);
+    const lx = S.left ? M : M + Math.round(20 * u), lw = S.left ? w : w - Math.round(40 * u);
+    y = skLines(ctx, gWrap(ctx, lead, lw), lx, y, lw, skBodyLh(S, px), colour, !S.left, "", u);
   };
   if (part === "pick") {
     // the recommendation: the headline and its reason are the block
@@ -3432,8 +3488,14 @@ function skinPaint(ctx, spec, W, H, f, shift) {
       y = skLines(ctx, gWrap(ctx, note, w), M, y, w, skBodyLh(S, 34 * u * f), S.accent, true, S.glow ? S.accent : "", u);
     }
   } else {
-    const tpx = SKIN_TITLE_PX[part] || 66;
-    y = skTitle(ctx, S, look, title, M, y, w, Math.round(tpx * u * f * S.headK), u, S.ink, S.hilite || S.accent);
+    // the Canva headline: 100 on a front page, 72 inside, one colour (the Canva pages mark no word)
+    const tpx = S.house ? (front ? 100 : 72) : SKIN_TITLE_PX[part] || 66;
+    y = skTitle(ctx, S, look, title, M, y, w, Math.round(tpx * u * f * S.headK), u, S.ink, S.house ? S.ink : S.hilite || S.accent);
+    if (S.house && front && title && (lead || items.length || note)) {
+      // the Canva front page's short rule between the headline and the line under it
+      y += Math.round(26 * u); ctx.save(); ctx.strokeStyle = "#F2F2F4"; ctx.lineWidth = Math.max(1, Math.round(2 * u));
+      ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(M + Math.round(80 * u), y); ctx.stroke(); ctx.restore(); y += Math.round(2 * u);
+    }
     if (look === "marker" && title) { y += Math.round(6 * u * f); skStroke(ctx, W / 2 - w * 0.2, y, W / 2 + w * 0.2, y + 2 * u, S.accent, Math.max(4, 6 * u * f), rnd); y += Math.round(6 * u * f); }
     if (lead && part === "cover" && S.leadBlock) { y += gapL; y = skPick(ctx, S, look, "", lead, M, y, w, u, fr, rnd); }
     else if (lead) { y += part === "cover" ? gapL : gapS; leadLines(34 * u * fr, part === "cover" ? S.muted : S.ink); }
@@ -3448,8 +3510,67 @@ function skinPaint(ctx, spec, W, H, f, shift) {
     }
   }
   if (y > foot.bottom + 2) warn.push("The slide is fuller than the card: shorten a line.");
+  if (S.house && !spec._noFoot) houseFooter(ctx, spec, W, H, u);
   return { warn, y, bottom: foot.bottom };
 }
+/* THE CANVA FRAME of the house styles, measured off the Canva carousels (1080 wide): the logo at the top left (60, 52), the page
+   count "02 / 09" at the top right, a hairline rule at 150 from 60 to 1020, the small label in capitals at 185 (330 on a front
+   page) in the style's colour, the headline flush left under it, and a teal footer band 57 high across the foot carrying the
+   channels' marks, "ws.regulab" and the website in white. LinkedIn keeps the band and nothing on it (no ws.regulab identity). */
+const HOUSE_F = { M: 60, rule: 150, label: 185, labelFront: 330, top: 240, topFront: 375, foot: 57, footFill: "#008080",
+  handle: "ws.regulab", site: "kkmhalalconsultant.com" };
+export const HOUSE_FRAME = HOUSE_F;
+/* Facebook, Instagram and Threads, drawn (the Canva footer's own icons cannot be exported from this account): white marks, s wide. */
+function houseIcons(ctx, x, cy, s) {
+  ctx.save(); ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = "#FFFFFF";
+  const top = cy - s / 2, lw = Math.max(1.5, s * 0.1);
+  // Facebook: a filled rounded square with the f knocked out
+  roundRect(ctx, x, top, s, s, s * 0.22); ctx.fill();
+  ctx.fillStyle = HOUSE_F.footFill; ctx.font = "700 " + Math.round(s * 0.92) + "px " + SK_TEXT; ctx.textBaseline = "alphabetic"; ctx.textAlign = "center";
+  ctx.fillText("f", x + s * 0.58, top + s * 0.98);
+  // Instagram: an outlined rounded square, a ring and a dot
+  const ix = x + s * 1.45; ctx.lineWidth = lw;
+  roundRect(ctx, ix + lw / 2, top + lw / 2, s - lw, s - lw, s * 0.28); ctx.stroke();
+  ctx.beginPath(); ctx.arc(ix + s / 2, cy, s * 0.22, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(ix + s * 0.76, top + s * 0.24, s * 0.06, 0, Math.PI * 2); ctx.fill();
+  // Threads: a white disc with the @-like mark in the band's colour
+  const tx = x + s * 2.9;
+  ctx.beginPath(); ctx.arc(tx + s / 2, cy, s / 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = HOUSE_F.footFill; ctx.font = "700 " + Math.round(s * 0.78) + "px " + SK_TEXT;
+  ctx.fillText("@", tx + s / 2, top + s * 0.8);
+  ctx.restore();
+  return x + s * 3.9;
+}
+/** The footer band, drawn on the bottom `HOUSE_F.foot` of a card W x H. */
+function houseFooter(ctx, spec, W, H, u) {
+  const fh = Math.round(HOUSE_F.foot * u), y = H - fh;
+  ctx.save(); ctx.fillStyle = HOUSE_F.footFill; ctx.fillRect(0, y, W, fh);
+  if (spec.stream !== "linkedin") {
+    const cy = y + fh / 2, x = houseIcons(ctx, Math.round(40 * u), cy, Math.round(30 * u)) + Math.round(14 * u);
+    ctx.fillStyle = "#FFFFFF"; ctx.textBaseline = "middle";
+    ctx.font = "700 " + Math.round(27 * u) + "px " + SK_TEXT; ctx.textAlign = "left"; ctx.fillText(HOUSE_F.handle, x, cy);
+    ctx.font = "700 " + Math.round(24 * u) + "px " + SK_TEXT; ctx.textAlign = "right"; ctx.fillText(HOUSE_F.site, W - Math.round(28 * u), cy);
+  }
+  ctx.restore();
+}
+/** The header: the page count at the top right and the hairline rule (the logo is drawn after the paint: it is an image). */
+function houseHeader(ctx, spec, S, W, u, front) {
+  ctx.save();
+  if (Array.isArray(spec.pager) && spec.pager[1] > 1) {
+    const pad = (k) => String(k).padStart(2, "0");
+    ctx.font = "400 " + Math.round(18 * u) + "px " + SK_TEXT; ctx.textBaseline = "top"; ctx.textAlign = "right";
+    ctx.fillStyle = front ? "#FFFFFF" : S.ink; ctx.fillText(pad(spec.pager[0]) + " / " + pad(spec.pager[1]), W - Math.round(HOUSE_F.M * u), Math.round(70 * u));
+  }
+  if (!front) {
+    ctx.strokeStyle = "rgba(6,67,41,.4)"; ctx.lineWidth = Math.max(1, Math.round(u));
+    ctx.beginPath(); ctx.moveTo(Math.round(HOUSE_F.M * u), Math.round(HOUSE_F.rule * u)); ctx.lineTo(W - Math.round(HOUSE_F.M * u), Math.round(HOUSE_F.rule * u)); ctx.stroke();
+  }
+  ctx.restore();
+}
+/** True for a slide drawn as a FRONT page: the cover or the closing slide of a look that has one (the house styles), unless the
+    slide is `inner`: a ws.regulab carousel opens on the brand cover and ends on the logo card, which are then the front pages
+    (worker: carousel.cover_card / closing_card in the same colour), and every written slide between them is a light page. */
+const skinFront = (look, part, spec) => !!(SKINS[look] && SKINS[look].front && (part === "cover" || part === "close") && !(spec && spec.inner));
 async function renderSkinCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -3457,15 +3578,21 @@ async function renderSkinCard(spec) {
   try { await document.fonts.ready; } catch (e) { }
   const u = W / 1080, look = skinOf(spec);
   // only the cover takes a picture; a picture that will not load leaves a cover with no picture, never a broken card
-  if (spec.template.slice(2) === "cover" && spec.bg) { const im = await loadImg(spec.bg); if (im) spec = { ...spec, _im: im }; }
-  if (spec._im) {
+  // the teal house style's closing slide is a front page too, so it takes the picture as well (full-bleed, under the veil)
+  const front = skinFront(look, spec.template.slice(2), spec);
+  // (a house style's inner page takes no picture: the brand cover in front of it already shows it under the veil)
+  const pictured = front || (spec.template.slice(2) === "cover" && !(SKINS[look] && SKINS[look].house));
+  if (pictured && spec.bg) { const im = await loadImg(spec.bg); if (im) spec = { ...spec, _im: im }; }
+  if (spec._im && !front) {
     for (const share of SKIN_PIC_SHARES) {
       spec = { ...spec, _ph: share };
       const p = skinPaint(measureProxy(ctx), spec, W, H, 1, 0);
       if (p.y - (Math.round(SKIN_TOP * u) + Math.round(H * share) + Math.round(40 * u)) <= p.bottom - (Math.round(SKIN_TOP * u) + Math.round(H * share) + Math.round(40 * u))) break;
     }
   }
-  const top = Math.round(SKIN_TOP * u) + (spec._im ? Math.round(H * spec._ph) + Math.round(40 * u) : 0);
+  const house = !!(SKINS[look] && SKINS[look].house);
+  const top = house ? Math.round((front ? HOUSE_F.topFront : HOUSE_F.top) * u)
+    : Math.round(SKIN_TOP * u) + (spec._im && !front ? Math.round(H * spec._ph) + Math.round(40 * u) : 0);
   const probe = skinPaint(measureProxy(ctx), spec, W, H, 1, 0);
   const room = probe.bottom - top;
   const used = (f) => skinPaint(measureProxy(ctx), spec, W, H, f, 0).y - top;
@@ -3478,7 +3605,8 @@ async function renderSkinCard(spec) {
     fill = Math.floor(lo * 100) / 100;
   } else if (!spec.type_size && at1 < SKIN_FROM * room) {
     // room to spare: the type grows to fill it, by the search the hand-drawn cards use (on a cover, the hook alone and further)
-    let lo = 1, hi = Math.max(1, Math.min(capFill(spec, spec.template.slice(2) === "cover" ? SKIN_COVER_MAX : SKIN_MAX), skWordCap(ctx, spec, W)));      // capFill: nothing grows (Diari's size)
+    // a house style grows little: the Canva pages set their type at one size and leave the space under it
+    let lo = 1, hi = Math.max(1, Math.min(capFill(spec, house ? 1.2 : spec.template.slice(2) === "cover" ? SKIN_COVER_MAX : SKIN_MAX), skWordCap(ctx, spec, W)));      // capFill: nothing grows (Diari's size)
     for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2; if (used(mid) <= SKIN_TARGET * room) lo = mid; else hi = mid; }
     fill = lo > 1.03 ? Math.floor(lo * 100) / 100 : 1;
   }
@@ -3486,15 +3614,24 @@ async function renderSkinCard(spec) {
      landed on is checked, and stepped down until the card really holds it. */
   for (let i = 0; i < 40 && fill > SKIN_MIN && used(fill) > room; i++) fill = Math.round((fill - 0.02) * 100) / 100;
   const slack = room - used(fill);
-  const shift = slack > 0 ? Math.round(slack / 2) : 0;           // centred between the eyebrow and the source line
+  const shift = slack > 0 && !house ? Math.round(slack / 2) : 0;   // centred between the eyebrow and the source line (a house style: top, as on Canva)
   const out = skinPaint(ctx, spec, W, H, fill, shift);
   if (spec.stream !== "linkedin") {
-    await drawBrandMark(ctx, spec, W, u, Math.round(64 * u), { top: 40, h: 28, knockout: !!SKINS[look].dark, textFill: SKINS[look].dark ? "rgba(244,247,255,.6)" : "rgba(21,23,27,.5)" });
+    if (house) await drawBrandMark(ctx, spec, W, u, Math.round(HOUSE_F.M * u), { top: 52, h: 50, right: false, knockout: front, textFill: front ? "rgba(244,247,255,.6)" : "rgba(21,23,27,.5)" });
+    else await drawBrandMark(ctx, spec, W, u, Math.round(64 * u), { top: 40, h: 28, knockout: !!(SKINS[look].dark || front), textFill: SKINS[look].dark || front ? "rgba(244,247,255,.6)" : "rgba(21,23,27,.5)" });
   }
   return { url: c.toDataURL("image/jpeg", 0.9), warn: out.warn, y: out.y, fill };
 }
 
 export const LOOKS = [
+  // Teal, the house style and the default for a new carousel (Wan, 16 Dec 2026: "Template 2 teal")
+  { k: "teal", bm: "Teal rasmi", en: "Teal house style", hintBm: "Gaya rasmi ws.regulab: muka depan dan penutup dengan gambar di bawah lapisan teal, halaman isi kertas cerah dengan tajuk serif hijau tua dan setiap isi dalam kad putih bergaris hijau.",
+    hintEn: "The ws.regulab house style: a cover and closing slide with the picture under a teal veil, inside pages on pale paper with a dark-green serif headline and every point in a white card outlined in green." },
+  // the second and third house styles, in turn with Teal nine posts each (Wan, 16 Dec 2026)
+  { k: "green", bm: "Hijau rasmi", en: "Green house style", hintBm: "Gaya rasmi ws.regulab: muka depan dan penutup dengan gambar di bawah lapisan hijau tua, halaman isi sama seperti Teal.",
+    hintEn: "The ws.regulab house style: a cover and closing slide with the picture under a dark-green veil, inside pages as in Teal." },
+  { k: "black", bm: "Hitam rasmi", en: "Black house style", hintBm: "Gaya rasmi ws.regulab: muka depan dan penutup dengan gambar di bawah lapisan hitam arang, halaman isi sama seperti Teal.",
+    hintEn: "The ws.regulab house style: a cover and closing slide with the picture under a charcoal veil, inside pages as in Teal." },
   // Diari, the primary look (Wan, 23 Nov 2026): a hand-inked illustration in the middle of every slide, drawn for its own words (illustrated.py)
   { k: "journal", bm: "Diari", en: "Journal", hintBm: "Latar hijau muda, tulisan hijau tua yang jelas dibaca, tajuk serif editorial, lukisan dakwat berwarna di tengah setiap slaid yang dilukis untuk isi slaid itu, satu baris italik di bawah. Setiap slaid menggunakan satu gambar AI: kos kredit.",
     hintEn: "Light-green ground with dark-green type that reads easily, an editorial serif headline, a hand-inked illustration in the middle of every slide drawn for that slide's own words, one italic line at the foot. Every slide uses one AI picture: it costs credits." },
@@ -3877,6 +4014,11 @@ export function specsFor(slides, o = {}) {
       // the middle of the page: a band at the foot of the card (renderWithArt)
       art_pic: look !== "journal" && s.art_url && !s.art_skip ? String(s.art_url) : "",
     };
+    // A house style between the brand cover and the logo card: the slide at either end is an inner (light) page, since the cover
+    // and the card the worker draws are the front pages (o.offset: pictures before these slides; o.total: the whole set)
+    const before = Number(o.offset) || 0, after = (Number(o.total) || before + n) - before - n;
+    if (SKINS[look] && SKINS[look].front && ((i === 0 && before > 0) || (i === n - 1 && after > 0))) base.inner = true;
+    if (SKINS[look] && SKINS[look].house) base.pager = [i + 1 + before, Number(o.total) || n];      // "02 / 09", as on Canva
     let spec;
     // THE FRONT PAGE: a carousel in the Image, Info ERA or Hand-drawn look opens with a poster cover (see SKINS), unless the
     // slide chose its own template or a saved design names one. Info ERA's is in ERA's own dress (SKINS.kraft)
@@ -4187,7 +4329,9 @@ async function renderWithArt(spec) {
   if (!art) return renderBody(inner);
   const [W, H] = sizeOf(spec), u = W / 1080;
   const band = Math.round(H * ART_BAND);
-  const r = await renderBody({ ...inner, size: [W, H - band] });
+  // a house style keeps its Canva footer at the very foot: the card is drawn without it and the band goes under the picture
+  const house = !!(SKIN_TPL[spec.template] && SKINS[skinOf(spec)] && SKINS[skinOf(spec)].house);
+  const r = await renderBody({ ...inner, size: [W, H - band], ...(house ? { _noFoot: true } : {}) });
   if (!r.url) return r;
   const im = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = r.url; });
   if (!im) return r;
@@ -4199,8 +4343,9 @@ async function renderWithArt(spec) {
   for (let i = 0; i < edge.length; i += 4) { rr += edge[i]; gg += edge[i + 1]; bb += edge[i + 2]; k++; }
   rr = Math.round(rr / k); gg = Math.round(gg / k); bb = Math.round(bb / k);
   ctx.fillStyle = "rgb(" + rr + "," + gg + "," + bb + ")"; ctx.fillRect(0, H - band, W, band);
-  const M = Math.round(72 * u), padT = Math.round(14 * u), padB = Math.round(40 * u);
+  const M = Math.round(72 * u), padT = Math.round(14 * u), padB = Math.round((house ? HOUSE_F.foot + 24 : 40) * u);
   drawArtCard(ctx, art, M, H - band + padT, W - M * 2, band - padT - padB, u);     // a rounded card with a soft shadow, centred in the band
+  if (house) houseFooter(ctx, spec, W, H, u);
   return { ...r, url: c.toDataURL("image/jpeg", 0.92), size: [W, H - band] };
 }
 async function renderSpecNow(spec) {

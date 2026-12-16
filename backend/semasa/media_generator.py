@@ -911,7 +911,10 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
                 # pictures are kept on the job, so the retry pays only for the cover)
                 cover_png = illustrated.cover_art(store, s, row, meta, hook_item or items[0], stream, llm)
             try:
-                pics = [carousel.cover_jpeg(title, "", eyebrow, ground=ground, size=size, art=cover_png), *pics]
+                # the page count the house styles print, "01 / 09": the cover, the pages, any comic page, the logo card
+                count = len(pics) + 1 + len(comic_pics) + int(carousel.has_logo_card(stream, len(pics) + 1))
+                pics = [carousel.cover_jpeg(title, "", eyebrow, ground=ground, size=size, art=cover_png,
+                                             theme=carousel.theme_of(look), pager=(1, count)), *pics]
                 cover = True
             except Exception as exc:  # noqa: BLE001 - the pages as drawn stand: a cover is never worth a failed render
                 log.info("%s: no cover (%s); the first slide stands", row_id, str(exc)[:120])
@@ -920,7 +923,8 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
             meta["comic_pages"] = len(comic_pics)
         closing = not kind and carousel.has_logo_card(stream, len(pics))
         if closing:
-            pics = [*pics, carousel.closing_jpeg(len(pics), len(pics) + 1, ground=ground, size=size)]
+            pics = [*pics, carousel.closing_jpeg(len(pics), len(pics) + 1, ground=ground, size=size,
+                                                 theme=carousel.theme_of(look))]
         day = datetime.now(UTC).strftime("%Y/%m")
         stamp = datetime.now(UTC).strftime("%d%H%M%S")      # a redraw is a new file, never an hour-old cached one
         before = [x for x in (meta.get("slide_paths") or []) if x]

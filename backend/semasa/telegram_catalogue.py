@@ -399,8 +399,8 @@ def take_answer(store: Any, link: dict[str, Any], kind: str, text: str, inbox_id
 
 def look_buttons(kind: str, post_id: str, prefix: str, lang: str) -> list[list[dict[str, str]]]:
     """The design buttons under a draft's Carousel or Single card: every look in rules/telegram_menu.json looks[kind], in the
-    page's names and the menu's language, two to a row. Diari (journal) leads the carousel's, alone on its row: the primary look
-    (Wan, 23 Nov 2026)."""
+    page's names and the menu's language, two to a row. The first look leads the carousel's, alone on its row: Teal, the house
+    style (Wan, 16 Dec 2026; Diari from 23 Nov 2026)."""
     keys = list(menu.LOOKS[kind])
     buttons = [{"text": ("✨ " if i == 0 and kind == "post_carousel" else "") + menu.look_name(k, lang),
                 "callback_data": f"c:{prefix}:{post_id}:{k}"} for i, k in enumerate(keys)]
@@ -409,8 +409,10 @@ def look_buttons(kind: str, post_id: str, prefix: str, lang: str) -> list[list[d
 
 
 def carousel_options(post_id: str, lang: str = "en") -> tuple[str, list[list[dict[str, str]]]]:
-    note = ("✨ Diari = a hand-inked picture on every slide (one AI picture per slide)."
-            if menu.lang_of(lang) == "en" else "✨ Diari = lukisan dakwat pada setiap slaid (satu gambar AI setiap slaid).")
+    note = ("✨ Teal = the ws.regulab house style (with Green and Black). Diari = a hand-inked picture on every slide "
+            "(one AI picture per slide)." if menu.lang_of(lang) == "en" else
+            "✨ Teal rasmi = gaya rasmi ws.regulab (bersama Hijau dan Hitam). Diari = lukisan dakwat pada setiap slaid "
+            "(satu gambar AI setiap slaid).")
     return (f"🖼 Carousel\n\nChoose the slide design first:\n{note}",
             [*look_buttons("post_carousel", post_id, "pcpick", lang), _back("c:post", "⬅ Post")])
 

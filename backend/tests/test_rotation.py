@@ -133,12 +133,13 @@ def test_a_hidden_look_is_skipped_and_a_look_off_the_turn_starts_it_again():
     assert nxt("", every) in rotation.LOOK_TURN, "hiding all of them never leaves nothing"
 
 
-def test_every_carousel_takes_diari_unless_wan_hid_it():
-    # Wan, 23 Nov 2026: "jadikan diari test carousel sebagai primary and main"
-    for used in ("", "hand", "image", "journal"):
-        assert rotation.next_look(_store([{"look": used}] if used else []), "regulab") == "journal", used
-        assert rotation.next_look(_store([{"look": used}] if used else []), "linkedin") == "journal", used
-    assert rotation.next_look(_store([{"look": "journal"}]), "regulab", ["journal"]) in rotation.LOOK_TURN
+def test_every_carousel_takes_the_teal_house_style_then_diari_unless_wan_hid_them():
+    # Wan, 16 Dec 2026: "Template 2 teal" is the house carousel style (Diari was, from 23 Nov 2026)
+    for used in ("", "hand", "image", "journal", "teal"):
+        assert rotation.next_look(_store([{"look": used}] if used else []), "regulab") == "teal", used
+        assert rotation.next_look(_store([{"look": used}] if used else []), "linkedin") == "teal", used
+    assert rotation.next_look(_store([{"look": "teal"}]), "regulab", ["teal"]) == "journal", "Teal hidden: Diari"
+    assert rotation.next_look(_store([{"look": "journal"}]), "regulab", ["teal", "journal"]) in rotation.LOOK_TURN
 
 
 # --- the writer ------------------------------------------------------------------------------------------------------------
@@ -214,12 +215,12 @@ def test_a_diari_carousel_reaches_the_job_as_journal_never_as_classic(offline):
     assert store.tables["semasa_ideas"][-1]["brief"]["look"] == "journal"
 
 
-def test_an_automatic_turn_of_diari_reaches_the_job_marked_so_it_can_give_way(offline):
+def test_an_automatic_turn_of_the_house_style_reaches_the_job_marked_so_it_can_give_way(offline):
     llm = Seq({**GOOD, "hook_shape": 4, "slides": DIARI})
-    store = _store([{"hook_shape": 4, "look": "hand"}])                   # Diari takes every carousel, whatever came before
+    store = _store([{"hook_shape": 4, "look": "hand"}])                   # Teal takes every carousel, whatever came before
     _write(llm, store, make_media="image", make_slides=True, brief={"format": "carousel"})
     job = next(m for m in store.tables["media_generations"] if (m.get("meta") or {}).get("slides"))
-    assert job["meta"]["look"] == "journal" and job["meta"]["look_auto"] is True
+    assert job["meta"]["look"] == "teal" and job["meta"]["look_auto"] is True
 
 
 def test_a_threads_carousel_is_written_to_the_threads_page_limits(offline):

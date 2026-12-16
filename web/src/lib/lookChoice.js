@@ -7,8 +7,10 @@
 /* Wan, 23 Nov 2026: "jadikan diari test carousel sebagai primary and main": Diari (journal) is the first look in the picker and the
    default for every new CAROUSEL. A lone poster or card cannot take it (it draws a picture on every slide), so those start on the look
    that was the default before (Image) and the picker still lists Diari first. */
-export const BUILTIN_LOOKS = ["journal", "classic", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "grid", "era", "photo", "image"];
-export const DEFAULT_LOOK = "journal";
+/* Wan, 16 Dec 2026: "Template 2 teal" is the house carousel style. Teal is first in the picker and the default for every new carousel;
+   Green and Black, the other two house styles, follow it, then Diari. A poster or card still starts on Image. */
+export const BUILTIN_LOOKS = ["teal", "green", "black", "journal", "classic", "hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "grid", "era", "photo", "image"];
+export const DEFAULT_LOOK = "teal";
 export const POSTER_START_LOOK = "image";
 export const CAROUSEL_ONLY = ["journal"];
 
@@ -30,7 +32,7 @@ export function hide(hidden, key, all = BUILTIN_LOOKS) {
 export const restore = (hidden, key) => hiddenOf(hidden).filter((k) => k !== key);
 
 /** The look a new post starts on: the default saved design when there is one, else Diari for a carousel (Image for a poster or card,
- *  which cannot take it), else the first look still offered. */
+ *  which cannot take it), else the first look still offered. The carousel default is Teal (16 Dec 2026). */
 export function startLook({ designs = [], defaultId = "", hidden = [], carousel = true } = {}) {
   if (defaultId && designs.some((d) => d.id === defaultId)) return `d:${defaultId}`;
   const h = hiddenOf(hidden), first = carousel ? DEFAULT_LOOK : POSTER_START_LOOK;

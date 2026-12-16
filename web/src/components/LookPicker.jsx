@@ -185,7 +185,11 @@ export default function LookPicker({ value, onChange, slides: given, sample: giv
   const strip = usePreview(cover, { ...opts, look: "strip" }, true);
   // Diari had no tile of its own: `tiles.journal` was undefined, so its square showed a bare dot (Wan, 23 Nov 2026: "why journal not appear")
   const journal = usePreview(asPage(cover), { ...opts, look: "journal" }, true);
-  const tiles = { journal, grid, era, photo, image, hand, marker, torn, block, neon, deck, chalk, metro, strip };
+  // the teal house style (Wan, 16 Dec 2026): its tile shows the front page, so it gets a picture as the Image tile does
+  const teal = usePreview(cover, { ...opts, look: "teal", bg: sampleBg }, true);
+  const green = usePreview(cover, { ...opts, look: "green", bg: sampleBg }, true);
+  const black = usePreview(cover, { ...opts, look: "black", bg: sampleBg }, true);
+  const tiles = { teal, green, black, journal, grid, era, photo, image, hand, marker, torn, block, neon, deck, chalk, metro, strip };
   // a design can be removed from the choices (hidden, never deleted: old drafts still re-render) and brought back
   const studioShown = offered(LOOKS, hiddenLooks);
   const shownLooks = threads ? [...studioShown, THREADS_LOOK] : studioShown;     // Threads-style is never hidden, and never counted as the last look left

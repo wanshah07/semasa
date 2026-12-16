@@ -15,7 +15,7 @@ const SHOWN = { e_hook: 3, e_explain: 3, p_fact: 4, g_title: 0, p_title: 0, p_qu
 SHOWN.j_page = Infinity;   // the Journal look draws every point: the first as the lead, the last as the foot line, the rest as more lead
 
 // the four poster looks draw every point, whatever the count: the type comes down in size instead (studio.js SKIN_MIN)
-for (const p of ["m", "t", "b", "n", "d", "k", "l", "s"]) for (const part of ["cover", "points", "table", "pick", "close"]) SHOWN[`${p}_${part}`] = Infinity;
+for (const p of ["m", "t", "b", "n", "d", "k", "l", "s", "w", "f", "x"]) for (const part of ["cover", "points", "table", "pick", "close"]) SHOWN[`${p}_${part}`] = Infinity;
 
 const P = (n) => Array.from({ length: n }, (_, i) => `Poin nombor ${i + 1} yang penting.`);
 const decks = [
@@ -72,7 +72,7 @@ ok(!specsFor([{ title: "t", points: [] }], { look: "grid" })[0].mascot, "no pose
 ok(!specsFor([{ title: "t", points: ["a"], template: "e_flow" }], { look: "era", mascots: M })[0].mascot, "e_flow never carries a mascot (Studio)");
 ok(!specsFor([{ title: "t", points: [], mascot: "wave", template: "e_vs" }], { mascots: M })[0].mascot, "a pose chosen on an old slide is not drawn either");
 ok(!specsFor([{ title: "t", points: ["a"] }], { design: { look: "grid", mascot: "wave" }, mascots: M })[0].mascot, "nor is a saved design's pose");
-ok(LOOKS.map((l) => l.k).join(",") === "journal,classic,hand,marker,torn,block,neon,deck,chalk,metro,strip,grid,era,photo,image", "the fifteen looks, Diari first (the primary look), then Semasa's own, the eight poster looks after Hand-drawn");
+ok(LOOKS.map((l) => l.k).join(",") === "teal,green,black,journal,classic,hand,marker,torn,block,neon,deck,chalk,metro,strip,grid,era,photo,image", "the eighteen looks, the three house styles first (Teal, Green, Black, 16 Dec 2026), then Diari, Semasa's own, the eight poster looks after Hand-drawn");
 
 // Studio's "Reset from caption": every paragraph kept, asks and the website never built onto the artwork
 {
@@ -117,8 +117,8 @@ ok(LOOKS.map((l) => l.k).join(",") === "journal,classic,hand,marker,torn,block,n
 
 // the catalogue file and the renderer name the same twenty-two templates (4 Oct 2026: nine added, then the event poster)
 const cat = JSON.parse(readFileSync(new URL("../rules/cards.json", import.meta.url), "utf8")).templates.map((x) => x.k);
-ok(cat.length === 69 && cat.slice().sort().join() === TEMPLATE_KEYS.slice().sort().join(), "rules/cards.json and studio.js list the same templates");
-ok(cat.every((k) => /^[gepihmtbndkls]_[a-z]{2,8}$/.test(k)), "every template key passes the slide-design pattern the page and the worker check");
+ok(cat.length === 84 && cat.slice().sort().join() === TEMPLATE_KEYS.slice().sort().join(), "rules/cards.json and studio.js list the same templates");
+ok(cat.every((k) => /^[gepihmtbndklswfx]_[a-z]{2,8}$/.test(k)), "every template key passes the slide-design pattern the page and the worker check");
 // ... and the check itself keeps every one of them: a slide's own template must survive slideExtras (page) and slide_extras
 // (worker). The pattern was [gepi] while the catalogue already had h_ templates, so a Hand-drawn choice on one slide was silently
 // dropped. Read from the two sources (compliance.js imports JSON, which Node will not load without an attribute).
@@ -128,7 +128,7 @@ ok(cat.every((k) => /^[gepihmtbndkls]_[a-z]{2,8}$/.test(k)), "every template key
   const pyRe = /"template": re\.compile\(r"([^"]+)"\)/.exec(py)[1], jsRe = /\n  template: \/([^/]+)\//.exec(js)[1];
   ok(pyRe === jsRe, "the worker and the page check a slide's template with the same pattern");
   ok(cat.every((k) => new RegExp(jsRe).test(k)), "the page and the worker keep every catalogue template chosen on a slide");
-  ok(!new RegExp(jsRe).test("x_table") && !new RegExp(jsRe).test("c_ref"), "and still refuse a family that does not exist");
+  ok(!new RegExp(jsRe).test("z_table") && !new RegExp(jsRe).test("c_ref"), "and still refuse a family that does not exist");
 }
 
 // THE FRONT PAGE (Wan, 16 Nov 2026: "create more impressive front page to replace current front page based on posters"): a carousel
@@ -163,7 +163,7 @@ ok(cat.every((k) => /^[gepihmtbndkls]_[a-z]{2,8}$/.test(k)), "every template key
 // THE FOUR POSTER LOOKS (Wan, 16 Nov 2026): marker, torn paper, colour blocks, neon. Each is a single card and a whole carousel.
 {
   // and four more the same day (card board, chalkboard, line map, torn strips): the same five slides, so the same rules
-  const SK = { marker: "m", torn: "t", block: "b", neon: "n", deck: "d", chalk: "k", metro: "l", strip: "s" };
+  const SK = { marker: "m", torn: "t", block: "b", neon: "n", deck: "d", chalk: "k", metro: "l", strip: "s", teal: "w", green: "f", black: "x" };
   ok(Object.keys(SK).every((k) => STUDIO_LOOKS.includes(k)), "the eight poster looks are Studio looks");
   for (const [look, p] of Object.entries(SK)) {
     // a carousel: cover, points, comparison, recommendation, closing

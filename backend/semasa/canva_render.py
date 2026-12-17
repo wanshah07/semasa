@@ -110,6 +110,9 @@ def body_of(slide: dict[str, Any]) -> str:
 
 
 SENTENCE = re.compile(r"(?<=[.!?])\s+")
+# a title that numbers itself ("01 | ...", "2. ...", "03 - ..."): the page already prints its number large (Wan's sample of
+# 17 Dec 2026 read "01 | Kira sebagai ramuan" under "01"). Only a number followed by a separator: "4-MBC" stays.
+OWN_NUMBER = re.compile(r"^\s*\d{1,2}\s*(?:[|.):]|\s[-–—])\s*")
 
 
 def distinct(cover_title: str, slide: dict[str, Any]) -> tuple[str, str]:
@@ -213,6 +216,7 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
     for i, s in enumerate(points, 1):
         out.pages.append(f"p{i}")
         title, body = distinct(t["cover_title"], s)
+        title = OWN_NUMBER.sub("", title, count=1)          # "01 | Kira sebagai ramuan" beside the page's own big 01
         t.update({f"p{i}_num": f"{i:02d}", f"p{i}_title": title, f"p{i}_body": body})
         out.feet[f"p{i}"] = glossary.pairs_of(glossary.clean_foot(s.get("foot"), lang))
         t[f"p{i}_foot"] = foot_text(out.feet[f"p{i}"], lang)

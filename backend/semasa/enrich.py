@@ -223,6 +223,11 @@ def kind_label(i: int, n: int, slide: dict[str, Any]) -> str:
     return "cover" if i == 0 else "end" if i == n - 1 else canva_render.kind_of(slide)
 
 
+def heat_tones(page: dict[str, Any]) -> list[str]:
+    """The colour Canva gives each cell of a heat table, row by row: a plain rewording must never change one."""
+    return [canva_render.tone(c) for p in page.get("points") or [] for c in canva_render.cells(p)[1:]]
+
+
 def plain_page(old: dict[str, Any], new: Any, kind: str) -> dict[str, Any]:
     """The rewritten page when it keeps every fact and the shape Wan's template draws, else the page as it was. Its footnote
     (the glossary's own definitions) and any other key are kept from the old page."""
@@ -243,6 +248,8 @@ def plain_page(old: dict[str, Any], new: Any, kind: str) -> dict[str, Any]:
     if len(page["points"]) != len(old.get("points") or []):
         return old
     if kind == "heat" and not page["points"][0].casefold().startswith("perkara"):
+        return old
+    if kind == "heat" and heat_tones(page) != heat_tones(old):     # "Risiko ditolak" -> "Boleh ditolak" paints a bad cell green
         return old
     if kind != "cover" and kind != "end" and not str(page.get("title") or "").strip() and str(old.get("title") or "").strip():
         return old

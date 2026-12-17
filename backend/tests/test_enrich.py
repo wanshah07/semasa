@@ -161,6 +161,18 @@ def test_plain_rewrite_refuses_a_page_that_loses_a_name_or_its_shape():
     assert enrich.plain_page(old, lost, "heat")["lead"] == "Semak produk."
 
 
+def test_plain_rewrite_refuses_a_heat_cell_whose_colour_would_change():
+    rows = ["Perkara | Jika patuh | Jika langgar", "Permohonan halal | Syarat dipenuhi | Risiko ditolak",
+            "Lesen perniagaan | Wajib lengkap | Tidak memadai"]
+    old = {"title": "Akibat", "lead": "x", "points": rows}
+    flipped = [*rows[:1], "Permohonan halal | Syarat dipenuhi | Boleh ditolak", rows[2]]
+    assert enrich.plain_page(old, {**old, "points": flipped}, "heat") == old                     # neutral -> green
+    soft = [*rows[:2], "Lesen perniagaan | Wajib lengkap | Belum tentu"]
+    assert enrich.plain_page(old, {**old, "points": soft}, "heat") == old                        # red -> neutral
+    same = [*rows[:2], "Lesen perniagaan | Wajib lengkap | Tak cukup"]
+    assert enrich.plain_page(old, {**old, "points": same}, "heat")["points"] == same             # red stays red
+
+
 def test_a_caption_the_writer_cannot_rewrite_leaves_the_post_free_and_the_pages_are_still_tried(monkeypatch):
     from semasa import ideas
 

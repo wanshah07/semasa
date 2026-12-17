@@ -393,3 +393,83 @@ def test_the_artwork_label_is_malay():
     from semasa import media_generator as mg
     assert mg.ARTWORK_LABELS["kosmetik"] == "Kosmetik (NPRA)" and set(mg.ARTWORK_LABELS) >= {
         "kosmetik", "halal_my", "fatwa", "makanan", "farmaseutikal", "kajian_kes", "sains_kosmetik"}
+
+
+# --- the tighter shortener and the footnote line (Wan, 17 Dec 2026: "tighten the shortener, make cover page align centre,
+# jadi kan abbreviation sbg foot note kalau add shortener") ----------------------------------------------------------------
+
+LAW = [{"title": "Kosmetik dan undang-undang", "points": []},
+       {"title": "Patuhi undang-undang kosmetik sebelum tarikh akhir", "lead": "Semak setiap produk.", "points": [],
+        "foot": "Definisi: PIF = apa-apa sahaja"},
+       {"title": "Simpan rekod", "lead": "Fail produk disimpan.", "points": []},
+       {"title": "SUMBER", "note": "Semak sekarang.", "points": []}]
+
+
+def law_plan():
+    return cr.plan(LAW, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
+
+
+def test_every_numbered_page_fills_its_footnote_with_the_writers_definition_or_nothing():
+    p = law_plan()
+    assert p.text["p1_foot"].startswith("Definisi: PIF = ")          # the glossary's own wording, never the writer's
+    assert "apa-apa sahaja" not in p.text["p1_foot"]
+    assert p.text["p2_foot"] == ""                                     # sent empty: the template's sample never shows
+    assert cr.spec_of("p3_foot") == cr.SPEC["fit"]["p_foot"]
+
+
+def test_an_abbreviation_the_shortener_brings_in_goes_in_that_pages_footnote():
+    p = law_plan()
+    llm = FakeLLM({"fields": {"p1_title": "Patuhi UU kosmetik"}, "abbrev": {"UU": "undang-undang"}})
+    cr.fit(p, llm)
+    assert p.text["p1_title"] == "Patuhi UU kosmetik" and p.shortened == ["p1_title"]
+    assert p.text["p1_foot"].startswith("Definisi: PIF = ") and p.text["p1_foot"].endswith("; UU = undang-undang.")
+    assert p.text["p2_foot"] == ""
+    assert llm.asked[0]["fields"]["p1_title"]["max_chars"] >= 18      # the room the box really has, not a ratio
+
+
+@pytest.mark.parametrize("answer", [
+    {"fields": {"p1_title": "Patuhi UU kosmetik"}},                                        # no meaning given
+    {"fields": {"p1_title": "Patuhi UU kosmetik"}, "abbrev": {"UU": "undang-undang negeri"}},   # a meaning the text never had
+    {"fields": {"p1_title": "Patuhi undang kosmetik"}},                                    # a word cut
+    {"fields": {"p1_title": "Ikut undang-undang kosmetik"}},                               # a word changed
+    {"fields": {"p1_title": "Patuhi UU, dlm kosmetik"}, "abbrev": {"UU": "undang-undang"}},  # chat shorthand
+])
+def test_a_shortening_that_cuts_changes_or_leaves_an_abbreviation_unexplained_is_refused(answer):
+    with pytest.raises(cr.Skip, match="p1_title"):
+        cr.fit(law_plan(), FakeLLM(answer))
+
+
+def test_words_dropped_whole_need_no_footnote():
+    p = law_plan()
+    cr.fit(p, FakeLLM({"fields": {"p1_title": "Patuhi undang-undang"}}))
+    assert p.text["p1_title"] == "Patuhi undang-undang" and p.text["p1_foot"].count("=") == 1
+
+
+def test_a_title_cut_to_a_stub_is_refused():
+    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
+    with pytest.raises(cr.Skip, match="cover_title"):
+        cr.fit(p, FakeLLM({"fields": {"cover_title": "17 Nov 2027"}}))          # every figure, no meaning left
+    with pytest.raises(cr.Skip, match="cover_title"):
+        cr.fit(p, FakeLLM({"fields": {"cover_title": "Tiga perubahan kosmetik"}}))   # the date dropped
+
+
+def test_an_abbreviation_off_the_numbered_pages_is_refused():
+    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
+    with pytest.raises(cr.Skip, match="cover_title"):
+        cr.fit(p, FakeLLM({"fields": {"cover_title": "Tiga perubahan TPK sebelum 17 Nov 2027"}, "abbrev": {"TPK": "tahu"}}))
+
+
+def test_a_source_too_long_is_never_shortened():
+    p = cr.plan(DECK, look="teal", eyebrow="NPRA", citation="Pekeliling " * 40, strict=False)
+    llm = FakeLLM({"fields": {"end_source": "Pekeliling"}})
+    with pytest.raises(cr.Skip, match="end_source"):
+        cr.fit(p, llm)
+    assert llm.asked == []                                              # not even asked: a citation stays whole
+
+
+def test_a_first_sentence_too_long_for_the_title_box_is_never_cut_into_one():
+    lead = "Apa jadi kepada pemegang sijil yang melanggar syarat pensijilan halal? Jawapannya dalam manual."
+    title, body = cr.distinct("Tajuk", {"title": "Tajuk", "lead": lead, "points": []})
+    assert title == "" and body == lead                                 # no title of its own; every word in the paragraph

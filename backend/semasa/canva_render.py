@@ -41,6 +41,7 @@ from typing import Any
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
+from . import glossary
 from .log import get_logger
 
 log = get_logger(__name__)
@@ -115,7 +116,10 @@ def distinct(cover_title: str, slide: dict[str, Any]) -> tuple[str, str]:
     """A numbered page's title and paragraph, never the cover's title again (Wan, 25 Nov 2026: "make sure cover and slide 1
     content is different"; seen again in the Canva sample of 17 Dec 2026, where page 01 repeated "1 Hari 1 Ilmu Berfaedah").
     When the page carries the cover's title, the first sentence of its lead becomes the title and the rest of what it says is the
-    paragraph; nothing is added. A page with nothing else to say keeps its title as written."""
+    paragraph; nothing is added. A page with nothing else to say keeps its title as written.
+    The first sentence becomes the title only when it fits the title box as written (Wan, 17 Dec 2026: "tighten the
+    shortener"); a sentence too long for one line is never cut into a title. The page then has no title of its own and its
+    paragraph keeps every word."""
     title, body = str(slide.get("title") or ""), body_of(slide)
     if plain(title).casefold() != plain(cover_title).casefold():
         return title, body
@@ -126,7 +130,11 @@ def distinct(cover_title: str, slide: dict[str, Any]) -> tuple[str, str]:
     new_body = body_of({**slide, "lead": " ".join(rest)}) or str(slide.get("note") or "").strip()
     if not new_body:
         return title, body
-    return first.rstrip(". "), new_body
+    head = first.rstrip(". ")
+    kind, size, width, most, spacing = SPEC["fit"]["p_title"]
+    if lines_of(plain(head), kind, size, width, spacing) > most:
+        return "", body
+    return head, new_body
 
 
 @dataclass
@@ -138,6 +146,8 @@ class Plan:
     pictures: dict[str, str] = field(default_factory=dict)  # image field -> what goes there (ground/sticker/comic)
     kit: str = "carousel"                                   # "carousel" (1080 square) or "single" (4:5 card and Kak Lin)
     shortened: list[str] = field(default_factory=list)      # the fields `fit` had the writer shorten
+    lang: str = "bm"                                        # the footnote's label: "Definisi" (bm) or "Definition" (en)
+    feet: dict[str, list[tuple[str, str]]] = field(default_factory=dict)   # page key -> its footnote's (term, meaning)
 
 
 EMPH = re.compile(r"\*([^*\n]+)\*")
@@ -164,7 +174,8 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
     first, last, middle = slides[0], slides[-1], slides[1:-1]
     if last.get("points"):
         raise Skip("the last slide has points; the SUMBER page carries one closing line only")
-    out = Plan(look=look, pages=["cover"])
+    lang = "en" if any(str(s.get("foot") or "").lstrip().lower().startswith("definition") for s in slides) else "bm"
+    out = Plan(look=look, pages=["cover"], lang=lang)
     t = out.text
     t["cover_label"] = (eyebrow or "").upper()
     t["cover_title"] = str(first.get("title") or "").strip()
@@ -203,6 +214,8 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
         out.pages.append(f"p{i}")
         title, body = distinct(t["cover_title"], s)
         t.update({f"p{i}_num": f"{i:02d}", f"p{i}_title": title, f"p{i}_body": body})
+        out.feet[f"p{i}"] = glossary.pairs_of(glossary.clean_foot(s.get("foot"), lang))
+        t[f"p{i}_foot"] = foot_text(out.feet[f"p{i}"], lang)
         out.pictures[f"p{i}_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
     if "heat" in seen:
         s = seen["heat"]
@@ -343,6 +356,8 @@ def spec_of(name: str) -> list[Any] | None:
         return fit["p_title"]
     if re.match(r"p\d_body$", name):
         return fit["p_body"]
+    if re.match(r"p\d_foot$", name):
+        return fit["p_foot"]
     return None
 
 
@@ -367,26 +382,108 @@ def check(p: Plan) -> None:
 
 
 FIT = """You shorten the words on a ws.regulab Canva artwork so each piece fits its text box. You get JSON {"fields": {name:
-{"text": "...", "max_chars": n}}}. Return JSON {"fields": {name: "the shorter text"}} with EVERY name you were given, each at most
-its max_chars characters. Same language as given: Bahasa Malaysia stays Malaysian Malay (boleh, ubat, syarikat), never Indonesian.
-Keep the meaning, and keep every figure, date, clause or entry number, product name and regulator exactly as written: drop words,
-never facts, and add nothing that is not in the text. A label stays a label, a title stays a title. No asterisks, emoji, hashtags,
-URL or call to action. Never shorten a word into an abbreviation (no dlm, yg, utk, dgn, tdk, kpd, drpd, sbg, spt): drop a
-word instead."""
+{"text": "...", "max_chars": n}}}. Return JSON {"fields": {name: "the shorter text"}, "abbrev": {"SHORT": "the words it stands
+for"}} with EVERY name you were given, each at most its max_chars characters and not much shorter than that.
+Shorten by DROPPING words only: every word you return must already be in that field's text, spelled the same. Never cut a word,
+never change or translate one, never add one. Same language as given: Bahasa Malaysia stays Malaysian Malay, never Indonesian.
+Keep every figure, date, clause or entry number, product name and regulator exactly as written: drop words, never facts.
+What you return must still read as a whole phrase that says the same thing: a title stays a title a reader understands on its
+own, never two leftover words. No asterisks, emoji, hashtags, URL or call to action.
+Never use chat shorthand (no dlm, yg, utk, dgn, tdk, kpd, drpd, sbg, spt). One exception, and only on the numbered pages (names
+p1_ to p6_): you may replace words of that text with their usual capital-letter abbreviation (undang-undang -> UU, Kementerian
+Kesihatan Malaysia -> KKM) when it saves room. Every abbreviation you bring in goes in "abbrev" with the exact words it stands
+for; it is printed as a footnote on that page. "abbrev": {} when you bring in none."""
+
+# fields the shortener never touches (Wan, 17 Dec 2026: "tighten the shortener"): a label is the code's own, a source is the
+# citation and must stay whole, a footnote is a definition, pager and number are figures. Too long: Semasa draws the set.
+KEEP_WHOLE = re.compile(r"(_label|_source|_foot|_pager|_num|_episode)$")
+WORD = re.compile(r"[^\W_]+(?:[-'’][^\W_]+)*")
+SHORT_FORM = re.compile(r"^[A-Z]{2,6}$")
+NUMBERED = re.compile(r"^(p\d)_(title|body)$")
+MIN_SHARE = 0.5         # a shortening keeps at least half of the room it was given: "RIFM." for a two-line title is no title
+
+
+def words(text: str) -> set[str]:
+    return {w.casefold() for w in WORD.findall(str(text or ""))}
+
+
+def foot_text(pairs: list[tuple[str, str]], lang: str) -> str:
+    """A numbered page's footnote ("Definisi: PIF = ...; UU = undang-undang.") from its (term, meaning) pairs, the last pair
+    dropped until it fits the footnote line on Wan's page; "" for none."""
+    kind, size, width, most, spacing = SPEC["fit"]["p_foot"]
+    kept = list(pairs)
+    while kept:
+        text = glossary.clean_foot([{"term": t, "meaning": m} for t, m in kept], lang, limit=len(kept))
+        if text and lines_of(text, kind, size, width, spacing) <= most:
+            return text
+        kept.pop()
+    return ""
+
+
+def room_for(name: str, text: str) -> int:
+    """The characters the writer may use: the longest run of the field's own first words that fits its box, measured the way
+    Canva wraps (17 Dec 2026: a length ratio gave a one-line title 14 characters where 25 fit, and the titles came back as
+    two-word stubs)."""
+    kind, size, width, most, spacing = spec_of(name) or [None] * 5
+    toks = text.split()
+    best = ""
+    for k in range(1, len(toks) + 1):
+        trial = " ".join(toks[:k])
+        if lines_of(trial, kind, size, width, spacing) > most:
+            break
+        best = trial
+    return max(6, int(len(best) * 0.95))
+
+
+def accept(p: Plan, name: str, old: str, new: str, max_chars: int, abbrev: dict[str, str]) -> list[tuple[str, str]] | None:
+    """The footnote pairs a shortening brings in ([] for none) when the writer's shorter text may replace `old`, else None.
+    The rules (Wan, 17 Dec 2026, "tighten the shortener ... jadikan abbreviation sbg foot note"): shorter and not cut to a
+    stub (at least MIN_SHARE of its room, and more than one word when it had more); words dropped, never cut, changed or added;
+    every figure kept, none brought in; no chat shorthand; a capital-letter abbreviation only on a numbered page, only for words
+    the text had, and only when its meaning fits that page's footnote."""
+    if not new or len(new) >= len(old) or len(new) < MIN_SHARE * max_chars:
+        return None
+    if len(WORD.findall(old)) > 1 and len(WORD.findall(new)) < 2:
+        return None
+    if set(FIGURE.findall(new)) != set(FIGURE.findall(old)):
+        return None
+    if set(ABBREV.findall(new.lower())) - set(ABBREV.findall(old.lower())):
+        return None
+    had = words(old)
+    brought = list(dict.fromkeys(w for w in WORD.findall(new) if w.casefold() not in had))
+    if not brought:
+        return []
+    page = NUMBERED.match(name)
+    if not page:
+        return None
+    pairs = []
+    for w in brought:
+        mean = " ".join(str(abbrev.get(w) or "").split())
+        if not SHORT_FORM.match(w) or not mean or not words(mean) <= had:
+            return None
+        pairs.append((w, mean))
+    known = {t.casefold() for t, _ in p.feet.get(page.group(1), [])}
+    want = p.feet.get(page.group(1), []) + [x for x in pairs if x[0].casefold() not in known]
+    text = foot_text(want, p.lang)
+    shown = {t.casefold() for t, _ in glossary.pairs_of(text)}
+    if not all(w.casefold() in shown for w, _ in pairs):
+        return None
+    return pairs
 
 
 def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
     """The plan with every over-long field shortened by the writer until it fits its box (Wan, 16 Dec 2026: Canva does not
-    shrink type, and the first three live carousels all fell back because a title or a body ran past its box). A shortening
-    may lose words, never gain a figure: a figure not in the field before is refused. Raises Skip when it still does not fit."""
+    shrink type, and the first three live carousels all fell back because a title or a body ran past its box). `accept` holds
+    the rules a shortening must pass; one that fails is refused and the field stays as written. Raises Skip when anything still
+    does not fit, and Semasa draws the set."""
     for _ in range(rounds):
-        over = over_long(p)
-        if not over:
-            return p
+        over = {n: v for n, v in over_long(p).items() if not KEEP_WHOLE.search(n)}
+        if not over or len(over) < len(over_long(p)):
+            break                                   # nothing to shorten, or a field that is never shortened is too long
         if not llm or not getattr(llm, "configured", False):
             break
-        ask = {"fields": {n: {"text": p.text[n], "max_chars": max(6, int(len(p.text[n]) * most / lines * 0.88))}
-                          for n, (lines, most) in over.items()}}
+        room = {n: room_for(n, p.text[n]) for n in over}
+        ask = {"fields": {n: {"text": p.text[n], "max_chars": room[n]} for n in over}}
         try:
             # retries=0 (17 Dec 2026): a thinking model that answers nothing spent the whole 300 s budget on its own retries,
             # so the next model in the chain was never asked and three carousels fell back for want of an answer
@@ -397,14 +494,22 @@ def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
         got = (out or {}).get("fields") if isinstance(out, dict) else None
         if not isinstance(got, dict):
             break
+        abbrev = out.get("abbrev") if isinstance(out.get("abbrev"), dict) else {}
+        abbrev = {str(k).strip(): str(v) for k, v in abbrev.items()}
         for n in over:
             new = plain(got.get(n))
-            was = set(FIGURE.findall(p.text[n]))
-            if new and len(new) < len(p.text[n]) and set(FIGURE.findall(new)) <= was \
-                    and set(ABBREV.findall(new.lower())) <= set(ABBREV.findall(p.text[n].lower())):
-                p.text[n] = new
-                if n not in p.shortened:
-                    p.shortened.append(n)
+            pairs = accept(p, n, p.text[n], new, room[n], abbrev)
+            if pairs is None:
+                log.info("canva: shortening of %s refused: %r", n, new[:80])
+                continue
+            p.text[n] = new
+            if n not in p.shortened:
+                p.shortened.append(n)
+            if pairs:
+                page = n.split("_")[0]
+                known = {t.casefold() for t, _ in p.feet.get(page, [])}
+                p.feet[page] = p.feet.get(page, []) + [x for x in pairs if x[0].casefold() not in known]
+                p.text[f"{page}_foot"] = foot_text(p.feet[page], p.lang)
     check(p)
     return p
 

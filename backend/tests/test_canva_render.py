@@ -358,3 +358,38 @@ def test_a_kaklin_episode_stays_semasas_while_canva_is_off():
     c = {"frame": "teal"}
     assert comic_job.canva_kaklin(FakeStore(), "r1", c, b"x", {"title": "t"}, "Kak Lin Tanya", 3, 1, 1, "regulab", None) is None
     assert "canva" not in c and "canva_fallback" not in c
+
+
+# --- the four faults in Wan's Canva sample (17 Dec 2026) -----------------------------------------------------------------
+
+
+def test_no_picture_leaves_no_empty_circle():
+    png = Image.open(io.BytesIO(cr.clear_png()))
+    assert png.mode == "RGBA" and png.getextrema()[3] == (0, 0)          # fully transparent: no white disc, no shadow
+
+
+def test_a_page_titled_like_the_cover_takes_its_first_sentence_as_title():
+    deck = [{"title": "1 Hari 1 Ilmu Berfaedah", "points": []},
+            {"title": "1 Hari 1 *Ilmu* Berfaedah", "lead": "Apa jadi bila sijil dilanggar?", "points": [],
+             "note": "Jawapannya dalam dokumen pensijilan."},
+            {"title": "Tanggungjawab", "lead": "Bahagian XIII.", "points": []},
+            {"title": "SUMBER", "note": "Jaga sijil.", "points": []}]
+    p = cr.plan(deck, look="teal", eyebrow="", citation=CITE, strict=False)
+    assert p.text["p1_title"] == "Apa jadi bila sijil dilanggar?" and p.text["p1_body"] == "Jawapannya dalam dokumen pensijilan."
+    assert p.text["p2_title"] == "Tanggungjawab"                                   # a different title is left as written
+    alone = cr.distinct("Tajuk", {"title": "Tajuk", "lead": "Satu ayat sahaja.", "points": []})
+    assert alone == ("Tajuk", "Satu ayat sahaja.")                                 # nothing else to say: kept as written
+
+
+def test_a_shortening_that_brings_in_an_abbreviation_is_refused():
+    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
+    with pytest.raises(cr.Skip, match="cover_title"):
+        cr.fit(p, FakeLLM({"fields": {"cover_title": "Tiga perubahan yg wajib, 17 Nov 2027"}}))
+    assert "abbreviation" in cr.FIT
+
+
+def test_the_artwork_label_is_malay():
+    from semasa import media_generator as mg
+    assert mg.ARTWORK_LABELS["kosmetik"] == "Kosmetik (NPRA)" and set(mg.ARTWORK_LABELS) >= {
+        "kosmetik", "halal_my", "fatwa", "makanan", "farmaseutikal", "kajian_kes", "sains_kosmetik"}

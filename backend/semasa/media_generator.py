@@ -667,6 +667,18 @@ def _canva_ready(store: Any) -> bool:
     return canva_render.ready(store)
 
 
+# The domain's label as the ws.regulab artwork prints it, in Malaysian Malay (the Settings labels stay the page's English).
+ARTWORK_LABELS = {
+    "kosmetik": "Kosmetik (NPRA)",
+    "halal_my": "Halal Malaysia (JAKIM/JAIN)",
+    "fatwa": "Fatwa (MKI / Mufti Negeri)",
+    "makanan": "Makanan & minuman (BKKM)",
+    "farmaseutikal": "Farmaseutikal & suplemen (NPRA/PBKD)",
+    "kajian_kes": "Kajian kes",
+    "sains_kosmetik": "Sains kosmetik (kajian terkini)",
+}
+
+
 def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict[str, Any], written: list[dict[str, Any]],
                    look: str, eyebrow: str, ground: bytes | None, comic_pics: list[bytes], llm: LLM | None = None,
                    kind: str = "") -> list[bytes]:
@@ -789,7 +801,10 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
             if stream == "linkedin":
                 eyebrow = str((li.get("angles") or {}).get(meta.get("angle") or "", "") or "")
             else:
-                eyebrow = str((reg.get("domains") or {}).get(meta.get("domain") or "", "") or "")
+                # the artwork speaks Malay; the Settings labels are English UI words (17 Dec 2026: "COSMETICS (NPRA)")
+                dom = str(meta.get("domain") or "")
+                eyebrow = str((reg.get("artwork_labels") or {}).get(dom) or ARTWORK_LABELS.get(dom)
+                              or (reg.get("domains") or {}).get(dom, "") or "")
         website = str(reg.get("website") or "www.kkmhalalconsultant.com")
         if meta.get("bg") == "from_ref":
             ground, ground_id = reference_ground(store, row_id, meta, s, note)

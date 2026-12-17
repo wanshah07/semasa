@@ -108,6 +108,27 @@ def body_of(slide: dict[str, Any]) -> str:
     return " ".join(x for x in parts if x).strip()
 
 
+SENTENCE = re.compile(r"(?<=[.!?])\s+")
+
+
+def distinct(cover_title: str, slide: dict[str, Any]) -> tuple[str, str]:
+    """A numbered page's title and paragraph, never the cover's title again (Wan, 25 Nov 2026: "make sure cover and slide 1
+    content is different"; seen again in the Canva sample of 17 Dec 2026, where page 01 repeated "1 Hari 1 Ilmu Berfaedah").
+    When the page carries the cover's title, the first sentence of its lead becomes the title and the rest of what it says is the
+    paragraph; nothing is added. A page with nothing else to say keeps its title as written."""
+    title, body = str(slide.get("title") or ""), body_of(slide)
+    if plain(title).casefold() != plain(cover_title).casefold():
+        return title, body
+    lead = str(slide.get("lead") or "").strip()
+    if not lead:
+        return title, body
+    first, *rest = SENTENCE.split(lead)
+    new_body = body_of({**slide, "lead": " ".join(rest)}) or str(slide.get("note") or "").strip()
+    if not new_body:
+        return title, body
+    return first.rstrip(". "), new_body
+
+
 @dataclass
 class Plan:
     look: str
@@ -121,6 +142,8 @@ class Plan:
 
 EMPH = re.compile(r"\*([^*\n]+)\*")
 FIGURE = re.compile(r"\d[\d.,/:%-]*")
+# chat shorthand the shortener must not bring in (Wan's sample, 17 Dec 2026: "dlm" on a card)
+ABBREV = re.compile(r"\b(dlm|yg|utk|dgn|tdk|tak2|kpd|drpd|sbg|spt|sbb|krn|ttg|bg|blh|jgn|mcm|tpi|lps|sblm|thn|bln|org)\b")
 BIG_FIGURE = re.compile(r"^[~≈<>+\-]?\s*(RM\s?)?\d[\d.,]*\s*(%|x|×|k)?$", re.I)     # studio.js RE_HOUSE_FIG
 
 
@@ -178,7 +201,8 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
             t[f"time_date{i + 1}"], t[f"time_text{i + 1}"] = row[0], row[1]
     for i, s in enumerate(points, 1):
         out.pages.append(f"p{i}")
-        t.update({f"p{i}_num": f"{i:02d}", f"p{i}_title": str(s.get("title") or ""), f"p{i}_body": body_of(s)})
+        title, body = distinct(t["cover_title"], s)
+        t.update({f"p{i}_num": f"{i:02d}", f"p{i}_title": title, f"p{i}_body": body})
         out.pictures[f"p{i}_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
     if "heat" in seen:
         s = seen["heat"]
@@ -347,7 +371,8 @@ FIT = """You shorten the words on a ws.regulab Canva artwork so each piece fits 
 its max_chars characters. Same language as given: Bahasa Malaysia stays Malaysian Malay (boleh, ubat, syarikat), never Indonesian.
 Keep the meaning, and keep every figure, date, clause or entry number, product name and regulator exactly as written: drop words,
 never facts, and add nothing that is not in the text. A label stays a label, a title stays a title. No asterisks, emoji, hashtags,
-URL or call to action."""
+URL or call to action. Never shorten a word into an abbreviation (no dlm, yg, utk, dgn, tdk, kpd, drpd, sbg, spt): drop a
+word instead."""
 
 
 def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
@@ -375,7 +400,8 @@ def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
         for n in over:
             new = plain(got.get(n))
             was = set(FIGURE.findall(p.text[n]))
-            if new and len(new) < len(p.text[n]) and set(FIGURE.findall(new)) <= was:
+            if new and len(new) < len(p.text[n]) and set(FIGURE.findall(new)) <= was \
+                    and set(ABBREV.findall(new.lower())) <= set(ABBREV.findall(p.text[n].lower())):
                 p.text[n] = new
                 if n not in p.shortened:
                     p.shortened.append(n)
@@ -410,6 +436,13 @@ def circle(picture: bytes | None, cut_out: bool) -> bytes:
     out.paste(face, (0, 0), disc)
     buf = io.BytesIO()
     out.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def clear_png(n: int = 420) -> bytes:
+    """A fully transparent square: what fills a picture circle when the post has no picture, so the page shows no circle."""
+    buf = io.BytesIO()
+    Image.new("RGBA", (n, n), (0, 0, 0, 0)).save(buf, "PNG")
     return buf.getvalue()
 
 
@@ -583,7 +616,8 @@ def render(canva: Canva, p: Plan, *, ground: bytes | None, sticker: bytes | None
             elif key == "ground_circle":
                 made[key] = canva.upload(circle(ground, False), "semasa-circle.png")
             elif key == "blank":
-                made[key] = canva.upload(circle(None, False), "semasa-circle.png")
+                # no picture for the circle: nothing at all, never an empty white disc (Wan's sample, 17 Dec 2026)
+                made[key] = canva.upload(clear_png(), "semasa-none.png")
             elif key == "comic":
                 made[key] = canva.upload(letterbox(comic_art or b""), "semasa-comic.jpg")
             elif key == "kaklin":

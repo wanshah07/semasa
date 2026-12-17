@@ -411,4 +411,21 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   `brand.regulab.artwork_labels` overrides one if Wan sets it. A post filed under the wrong domain still gets that domain's
   label: that is the post's content, not the renderer's. (4) The shortener wrote **"dlm"**: `FIT` now forbids abbreviations, and
   `fit` refuses a shortening that brings one in (`ABBREV`). Test: `tests/test_canva_render.py`.
+- **A centred cover, a footnote line, and a shortener that only drops words** (Wan, 17 Dec 2026: "tighten the shortener, make
+  cover page align centre, jadi kan abbreviation sbg foot note kalau add shortener"). The sample's titles came back as stubs
+  ("Sijil Tanggung", "Tolak, Tindak", a cover reading "RIFM."), for two reasons: the room was a length ratio (14 characters for
+  a one-line title that holds about 20), and nothing checked what the writer returned beyond length, figures and chat
+  shorthand. Now `room_for` measures the longest run of the field's own first words that fits its box, and `accept` holds a
+  shortening to these rules or refuses it: words dropped whole, never cut, changed or added; every figure kept and none brought
+  in; at least half its room and more than one word when it had more; no chat shorthand. Labels, sources, footnotes, pagers
+  and page numbers (`KEEP_WHOLE`) are never shortened: a citation too long for its box sends the set to Semasa without asking
+  the writer. A capital-letter abbreviation is allowed only on a numbered page, only for words that page had, and only when
+  its meaning (from the reply's `abbrev`) fits that page's footnote. `distinct` makes a first sentence the title only when it
+  fits the title box as written; otherwise the page has no title of its own and its paragraph keeps every word.
+  Each numbered page (01-06) has a footnote field, `p1_foot`...`p6_foot` (18 pt, 960 wide, 2 lines, above the footer band),
+  carrying the slide's own `foot` (the writer's Definisi line, glossary wording) and any abbreviation the shortener brought in,
+  as "Definisi: PIF = ...; UU = undang-undang." (`foot_text`). It is always sent, as "" when empty, so the template's sample
+  never shows. Canva pages had been dropping the writer's definitions since they began. The cover (all three templates) is
+  centred: label, title (800 wide), lead (700 wide, `fit.cover_lead`), the short rule under the title at the centre, and a
+  smaller circle (160) in the corner. Test: `tests/test_canva_render.py`.
 

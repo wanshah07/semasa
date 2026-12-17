@@ -197,19 +197,22 @@ def run(store: Any, *, dry: bool = False, only: set[str] | None = None, llm: Any
 # baru belajar atau orang bukan teknikal", then "Yes rewrite drafts") ------------------------------------------------------------
 
 PLAIN_NOTE = ("Tulis semula dalam BAHASA MUDAH untuk remaja yang baru belajar atau pemilik kedai yang tak pernah baca peraturan: "
-              "ayat pendek, satu idea satu ayat, tiada bahasa undang-undang dalam ayat, fakta sama.")
+              "ayat pendek, satu idea satu ayat, tiada bahasa undang-undang dalam ayat, fakta sama. Kekalkan nama asal setiap "
+              "istilah (biocompatible, antimicrobial, chitosan derivative) dan terangkan maksudnya dalam ayat yang sama.")
 
 PLAIN_SLIDES = """You rewrite the words of a finished ws.regulab carousel so a 16-year-old who is just learning, or a shop owner
 who has never read a regulation, understands every page at once. You get JSON {"slides": [...]}: each page has "kind" (cover,
 point, time, heat, flow, end) and its words. Return JSON {"slides": [...]} with the SAME number of pages in the SAME order,
 each with the same "kind" and the same keys.
 - Say the same facts in plain Malaysian Malay. Never add a fact, a figure, a date or a name; never drop a figure or a name.
-- "cover": "title" at most 30 characters, "lead" one sentence of at most 18 words.
-- "point": "title" at most 22 characters, a phrase or a question a reader understands alone, with no number in it; "lead" one
-  paragraph of at most 32 words, in whole sentences; "points" stay [] when they were [].
+- Every "title" stays EXACTLY as it is (Wan's trial, 17 Dec 2026: the titles came back worse); rewrite only "lead", "note" and
+  "points".
+- "cover": "lead" one sentence of at most 18 words.
+- "point": "lead" one paragraph of at most 32 words, in whole sentences; "points" stay [] when they were [].
+- A term keeps its original name and is explained in everyday words in the same sentence ("biocompatible, maksudnya selamat
+  bersentuhan dengan kulit"), never replaced by the explanation.
 - "time", "heat", "flow": keep every "points" item's shape exactly ("a | b", "a | b | c | d"; the heat table still opens with
   "Perkara |"), keep each cell short (at most 3 words in a heat cell, at most 14 in a flow action), only make the words plainer.
-- "end": "title" the one takeaway in at most 6 words.
 - No asterisks except the *one key word* a title already marks, no emoji, hashtags, URL or call to action.""" + \
     compliance.ORIGINAL_TERMS + compliance.PLAIN_VOICE
 
@@ -225,7 +228,7 @@ def plain_page(old: dict[str, Any], new: Any, kind: str) -> dict[str, Any]:
     (the glossary's own definitions) and any other key are kept from the old page."""
     if not isinstance(new, dict):
         return old
-    page = {**old, **{k: new[k] for k in PLAIN_KEYS if k in new}}
+    page = {**old, **{k: new[k] for k in PLAIN_KEYS if k in new and k != "title"}}     # titles are never rewritten
     page["points"] = [str(p).strip() for p in page.get("points") or [] if str(p).strip()]
     for k in ("title", "lead", "note"):
         if k in page and page[k] is not None:

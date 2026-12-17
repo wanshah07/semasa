@@ -145,6 +145,7 @@ def test_plain_rewrite_takes_each_page_that_keeps_its_facts_and_keeps_the_rest_a
     assert post["slides"][1]["lead"].startswith("Mulai 19 Jan 2026")
     assert post["slides"][2] == SLIDES[2]                                  # 2030 was never in the draft: page kept as it was
     assert post["slides"][3]["note"] == "Semak INCI produk korang."
+    assert [x["title"] for x in post["slides"]] == [x["title"] for x in SLIDES]      # titles never rewritten
     assert post["versions"][-1]["slides"] == SLIDES and post["status"] == "draft"
     assert store.tables["media_generations"][0]["meta"]["slides"] == post["slides"]
     assert "3 of 4 pages" in res["lines"][0]
@@ -155,8 +156,8 @@ def test_plain_rewrite_refuses_a_page_that_loses_a_name_or_its_shape():
     lost = {**old, "lead": "Semak produk.", "points": ["Perkara | Sekarang | Selepas 2026 | Selepas 2028", *HEAT["points"][1:]]}
     assert enrich.plain_page(old, {**old, "points": HEAT["points"][:3]}, "heat") == old              # a row gone
     assert enrich.plain_page(old, {**old, "points": ["Item | a | b | c", *HEAT["points"][1:]]}, "heat") == old   # no Perkara
-    named = {"title": "Pekeliling NPRA", "lead": "NPRA kata begitu.", "points": []}
-    assert enrich.plain_page(named, {"title": "Pekeliling baharu", "lead": "Mereka kata begitu."}, "point") == named
+    named = {"title": "Pekeliling", "lead": "NPRA kata begitu.", "points": []}
+    assert enrich.plain_page(named, {"title": "Pekeliling", "lead": "Mereka kata begitu."}, "point") == named
     assert enrich.plain_page(old, lost, "heat")["lead"] == "Semak produk."
 
 

@@ -232,7 +232,11 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
     if "heat" in seen:
         s = seen["heat"]
         rows = [cells(p) for p in s["points"]]
-        head = rows[0] if not any(tone(c) != "neutral" for c in rows[0][1:]) else None
+        # the writer opens the table with "Perkara | col | col | col" (ideas.HOUSE_RULES, enrich.ENRICH): that row is the head
+        # whatever its columns say. A column named "Boleh guna" or "Jika patuh" read as a status made a fourth row, and Canva
+        # refused the whole set (17 Dec 2026, two of the 21 tables added to the drafts)
+        lead_cell = rows[0][0].strip().casefold() if rows and rows[0] else ""
+        head = rows[0] if lead_cell in ("perkara", "item") or not any(tone(c) != "neutral" for c in rows[0][1:]) else None
         body = rows[1:] if head else rows
         if len(body) != 3 or any(len(r) != 4 for r in body) or (head and len(head) != 4):
             raise Skip("the heatmap in Wan's template is 3 rows by 3 columns")

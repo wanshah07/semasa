@@ -479,3 +479,33 @@ def test_two_comic_pages_go_after_the_cover_in_order_and_the_page_numbers_count_
     assert meta["count"] == 7 and meta["comic_pages"] == 2 and meta["cover"] is True and meta["closing_logo"] is True
     assert uploads[1] == one and uploads[2] == two, "cover, comic page one, comic page two, then the content"
     assert uploads[0] not in (one, two) and uploads[-1] not in (one, two)
+
+
+def test_a_canva_only_redraw_canva_cannot_draw_stops_before_any_picture_is_made(worker, monkeypatch):
+    # rerender --canva (Wan, 17 Dec 2026): Canva or nothing, so no illustration or sticker is paid for
+    from fakestore import FakeStore
+
+    from semasa import illustrated
+    saved, uploads = worker
+    monkeypatch.setattr(media_generator, "_canva_ready", lambda store: True)
+    monkeypatch.setattr(media_generator, "canva_carousel", lambda *a, **k: [])
+    monkeypatch.setattr(illustrated, "with_art", lambda *a, **k: pytest.fail("an illustration was asked for"))
+    monkeypatch.setattr(illustrated, "cover_art", lambda *a, **k: pytest.fail("a cover drawing was asked for"))
+    row = _job("regulab", _set(4))
+    row["meta"].update(look="teal", canva_only=True)
+    assert media_generator.process_slides(FakeStore(media_generations=[row]), row, media_generator.MediaSettings.load()) is False
+    assert saved["status"] == "error" and "Canva could not draw it" in saved["error"] and uploads == []
+
+
+def test_a_canva_only_card_keeps_its_sticker_or_has_none_but_never_makes_one(monkeypatch):
+    from fakestore import FakeStore
+
+    from semasa import canva_render, stickers
+    monkeypatch.setattr(stickers, "make", lambda *a: pytest.fail("a new sticker was made"))
+    monkeypatch.setattr(canva_render, "Canva", lambda store: object())
+    seen = {}
+    monkeypatch.setattr(canva_render, "render", lambda canva, plan, **kw: seen.update(kw) or [b"\xff\xd8"])
+    meta = {"citation": "NPRA", "canva_only": True}
+    got = media_generator.canva_carousel(FakeStore(), None, {"id": "r1", "meta": {}}, meta,
+                                         [{"title": "40%", "points": ["Gagal ujian"]}], "teal", "NPRA", None, [], None, "card")
+    assert got == [b"\xff\xd8"] and seen["sticker"] is None

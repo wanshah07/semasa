@@ -294,3 +294,64 @@ def test_a_rejected_post_is_redrawn_only_when_named_and_stays_rejected(monkeypat
     out = rerender.run(store, NOW, only={"rej"}, clients={"zernio": z}, settings=object(), force=True)
     assert out["done"] == 1 and z.deleted == []
     assert [p["status"] for p in store.tables["semasa_posts"]] == ["rejected", "rejected"], "never approved by a redraw"
+
+
+# --- rerender --canva: Wan, 17 Dec 2026, "render semua draft guna canva design" ---------------------------------------------
+
+
+def _canva_store(*media, status="draft"):
+    return _store([_post("pd", status=status, published={}, media=tuple(m["id"] for m in media))], list(media))
+
+
+def test_canva_redraw_takes_every_draft_carousel_and_single_card_but_not_a_comic_or_threads_set():
+    store = FakeStore(
+        semasa_posts=[_post("pd", status="draft", published={}, media=("m1", "m2", "m3", "m4")),
+                      _post("pa", status="approved", published={}, media=("m5",))],
+        media_generations=[_slides("m1", look="journal"), _slides("m2", design="card", look="teal"),
+                           _slides("m3", look="threads"), _slides("m4", look="comic"), _slides("m5", look="teal")])
+    got = {c["media"]["id"] for c in rerender.canva_candidates(store)}
+    assert got == {"m1", "m2"}                                       # an approved post is redrawn only when named
+    assert {c["media"]["id"] for c in rerender.canva_candidates(store, {"pa"})} == {"m5"}
+
+
+def test_canva_redraw_keeps_canva_pages_and_turns_a_non_house_look_teal(monkeypatch):
+    from semasa import canva_render
+    store = _canva_store(_slides("m1", look="journal"))
+    monkeypatch.setattr(canva_render, "ready", lambda st: True)
+    seen = {}
+
+    def fake_slides(st, row, settings, llm):
+        seen.update(look=row["meta"]["look"], only=row["meta"].get("canva_only"), llm=llm)
+        st.table(db.MEDIA).update({"status": "done", "meta": {**row["meta"], "canva": {"pages": ["cover", "end"]},
+                                                              "slide_urls": [BASE + "new.jpg"]}}).eq("id", row["id"]).execute()
+        return True
+    monkeypatch.setattr(media_generator, "process_slides", fake_slides)
+    res = rerender.run_canva(store, settings=object(), llm="LLM")
+    assert res["done"] == 1 and seen == {"look": "teal", "only": True, "llm": "LLM"}
+    m = store.tables["media_generations"][0]
+    assert m["meta"]["look"] == "teal" and m["meta"]["slide_urls"] == [BASE + "new.jpg"] and "canva_only" not in m["meta"]
+    assert store.tables["semasa_posts"][0]["status"] == "draft"
+
+
+def test_canva_redraw_that_canva_cannot_draw_keeps_the_old_artwork_and_look(monkeypatch):
+    from semasa import canva_render, slides
+    store = _canva_store(_slides("m1", look="journal"))
+    monkeypatch.setattr(canva_render, "ready", lambda st: True)
+
+    def no_canva(st, row, settings, llm):
+        raise slides.SlideError("Canva could not draw it: Skip: 5 numbered pages")
+    monkeypatch.setattr(media_generator, "process_slides", no_canva)
+    res = rerender.run_canva(store, settings=object(), llm=None)
+    m = store.tables["media_generations"][0]
+    assert res["failed"] == 1 and "5 numbered pages" in res["lines"][0]
+    assert m["status"] == "done" and m["meta"]["look"] == "journal" and m["meta"]["slide_urls"][0] == BASE + "old1.jpg"
+    assert "canva_only" not in m["meta"]
+
+
+def test_canva_redraw_touches_nothing_while_canva_is_not_ready(monkeypatch):
+    from semasa import canva_render
+    store = _canva_store(_slides("m1", look="teal"))
+    monkeypatch.setattr(canva_render, "ready", lambda st: False)
+    monkeypatch.setattr(media_generator, "process_slides", lambda *a: pytest.fail("drew without Canva"))
+    res = rerender.run_canva(store, settings=object(), llm=None)
+    assert res["done"] == 0 and "not ready" in res["lines"][0]

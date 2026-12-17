@@ -405,7 +405,9 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
                     raise ProviderError("the picture maker returned no picture")
                 used.update(maker=name, model=gen.model, **({"failover": tried} if tried else {}))
                 return gen.data
-        kept: dict[str, Any] | None = {} if c.get("film") else None       # a film is made from this comic (comic_film.py)
+        # a film is made from this comic (comic_film.py), or Canva's comic page carries it (canva_render.comic_source): either
+        # way the square drawing is kept, so neither has to draw the comic again
+        kept: dict[str, Any] | None = {} if c.get("film") or meta.get("carousel_page") else None
         raw = c.get("script")
         fitted: dict[str, Any] = {}
 

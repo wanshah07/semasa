@@ -678,7 +678,8 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
         comic, comic_art = canva_render.comic_source(store, row) if comic_pics else (None, None)
         if comic_pics and not comic_art:
             raise canva_render.Skip("the comic's drawing could not be read for the Canva comic page")
-        sticker = stickers.ensure(store, s, row_id, meta)
+        # a Canva-only redraw (rerender --canva) spends no picture credit: the post's kept sticker or none, never a new one
+        sticker = None if meta.get("canva_only") and not meta.get("sticker_url") else stickers.ensure(store, s, row_id, meta)
         citation = str(meta.get("citation") or "")
         if kind:        # a single card (ideas.poster_job): the 4:5 card page of the single template
             plan = canva_render.plan_card(written[0], look=look, eyebrow=eyebrow, citation=citation,
@@ -860,6 +861,10 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
         if kind in ("", "poster", "card") and stream == "regulab" and look in _canva_looks() and _canva_ready(store):
             # (16 Dec 2026) a single card too: page 1 of the 4:5 single template ("buat template canva untuk ... single card")
             canva_pics = canva_carousel(store, s, row, meta, written, look, eyebrow, ground, comic_pics, llm, kind)
+        if meta.get("canva_only") and not canva_pics:
+            # rerender --canva (Wan, 17 Dec 2026: "render semua draft guna canva design"): Canva or nothing. Stopping here, before
+            # Semasa's own renderer, means no illustration or picture credit is spent; the caller puts the old artwork back.
+            raise slides.SlideError("Canva could not draw it: " + str(meta.get("canva_fallback") or "Canva is not ready"))
         squeeze, joined = (carousel.compact(items, stream) if not kind and kind != "threads" else (items, 0))
         attempts = [(squeeze, joined)] + ([(items, 0)] if joined else [])
         spread = carousel.split_full(items) if not kind else items       # a crowded slide drawn as two, when nothing else fits

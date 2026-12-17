@@ -451,4 +451,13 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   once the comics are drawn, `--canva --only <ids>` draws the sets in Canva, keeping the old artwork whenever Canva cannot.
   `canva_render.figures` compares figures without the trailing full stop or comma the pattern swallows ("2028." at the end
   of a sentence is "2028" in a table cell), for the shortener's check too; "5%" stays "5%".
+- **Ingredient and scientific terms stay in their original form** (Wan, 17 Dec 2026: "for term macam kitosan dan yang lain,
+  tulis dalam original term 'chitosan'", then "minyak kadena, POLISAKARIDA SEMUA IN ENGLISH"). `compliance.ORIGINAL_TERMS` is
+  one instruction added to every writer of ws.regulab words: the post writer and its revise, `enrich`, the comic writer (whose
+  own rule had said every non-name word is Malay, which is what made "kitosan"), and the Canva shortener. The INCI or English
+  name is used (chitosan, polysaccharide, camphor, methyl salicylate, cade oil, genotoxic); the sentence stays Malaysian
+  Malay, and everyday words (kimia, mineral, vitamin, bakteria) stay Malay. `rules/compliance.json` `soft` warns on the
+  Malay-ised forms seen so far. The drafts that carried them were corrected the same day in the database (captions, hook,
+  slides and the carousel job together, old words in `versions`); approved and scheduled posts were left as Wan approved
+  them. Cade oil is the Food Regulations 1985 Eighth Schedule (Regulation 22) Table I name.
 

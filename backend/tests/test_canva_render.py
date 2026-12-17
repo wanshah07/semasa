@@ -473,3 +473,12 @@ def test_a_first_sentence_too_long_for_the_title_box_is_never_cut_into_one():
     lead = "Apa jadi kepada pemegang sijil yang melanggar syarat pensijilan halal? Jawapannya dalam manual."
     title, body = cr.distinct("Tajuk", {"title": "Tajuk", "lead": lead, "points": []})
     assert title == "" and body == lead                                 # no title of its own; every word in the paragraph
+
+
+@pytest.mark.parametrize("written, shown", [
+    ("01 | Kira sebagai *ramuan*", "Kira sebagai ramuan"), ("2. Semak bahan", "Semak bahan"),
+    ("03 - Cari bukti", "Cari bukti"), ("4-MBC", "4-MBC"), ("3 perubahan", "3 perubahan")])
+def test_a_title_that_numbers_itself_loses_the_number_the_page_already_prints(written, shown):
+    deck = [{"title": "Lembaran mask", "points": []}, {"title": written, "lead": "Satu ayat.", "points": []},
+            {"title": "SUMBER", "note": "Semak.", "points": []}]
+    assert cr.plan(deck, look="teal", eyebrow="", citation=CITE, strict=False).text["p1_title"] == shown

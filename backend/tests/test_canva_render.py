@@ -53,17 +53,20 @@ def test_words_that_would_overflow_a_canva_box_are_not_sent(bad, why):
         cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE)
 
 
-def test_four_numbered_pages_fill_page_04():
+def test_four_to_six_numbered_pages_fill_pages_04_to_06():
     four = DECK[:1] + [DECK[2]] * 4 + DECK[-1:]
     p = cr.plan(four, look="teal", eyebrow="", citation=CITE)
     assert p.pages == ["cover", "p1", "p2", "p3", "p4", "end"] and p.text["p4_num"] == "04" and p.text["p4_pager"] == "05 / 06"
-    assert cr.SPEC["pages"]["p4"] == 7 and cr.SPEC["pages"]["end"] == 10
+    assert cr.SPEC["pages"]["p4"] == 7 and cr.SPEC["pages"]["p6"] == 9 and cr.SPEC["pages"]["end"] == 12
+    six = DECK[:1] + [DECK[2]] * 6 + DECK[-1:]
+    p = cr.plan(six, look="teal", eyebrow="", citation=CITE)
+    assert p.pages[-2:] == ["p6", "end"] and p.text["p6_num"] == "06" and p.text["p6_pager"] == "07 / 08"
 
 
 def test_sets_the_template_cannot_hold_go_to_semasa():
-    five = DECK[:1] + [DECK[2]] * 5 + DECK[-1:]
-    with pytest.raises(cr.Skip, match="has 4"):
-        cr.plan(five, look="teal", eyebrow="", citation=CITE)
+    seven = DECK[:1] + [DECK[2]] * 7 + DECK[-1:]
+    with pytest.raises(cr.Skip, match="has 6"):
+        cr.plan(seven, look="teal", eyebrow="", citation=CITE)
     with pytest.raises(cr.Skip, match="SUMBER"):
         cr.plan(DECK[:-1] + [{"title": "x", "points": ["a", "b"]}], look="teal", eyebrow="", citation=CITE)
     with pytest.raises(cr.Skip, match="template"):
@@ -139,7 +142,7 @@ def test_the_render_fills_the_template_exports_its_pages_and_rotates_the_sign_in
     assert fill["data"]["cover_bg"]["type"] == "image" and fill["data"]["p1_pic"] == fill["data"]["p3_pic"]
     assert http.uploads == 2                                                             # the photo once, the circle once
     pages = next(kw["json"]["format"]["pages"] for m, u, kw in http.calls if u.endswith("/exports"))
-    assert pages == [1, 3, 4, 5, 6, 8, 9, 10]                                       # page 07 is 04, unused here
+    assert pages == [1, 3, 4, 5, 6, 10, 11, 12]                                     # pages 07-09 are 04-06, unused here
 
 
 def test_not_ready_until_switched_on_connected_and_given_the_client(monkeypatch):
@@ -252,10 +255,11 @@ class FakeLLM:
     configured = True
 
     def __init__(self, answer):
-        self.answer, self.asked = answer, []
+        self.answer, self.asked, self.kw = answer, [], []
 
-    def chat_json(self, system, user, **_k):
+    def chat_json(self, system, user, **k):
         self.asked.append(json.loads(user))
+        self.kw.append(k)
         return self.answer(json.loads(user)) if callable(self.answer) else self.answer
 
 
@@ -302,6 +306,8 @@ def test_words_too_long_are_shortened_by_the_writer_keeping_every_figure():
     cr.fit(p, llm)
     assert p.text["cover_title"] == "Tiga perubahan, 17 Nov 2027" and p.shortened == ["cover_title"]
     assert llm.asked[0]["fields"]["cover_title"]["max_chars"] < len(deck[0]["title"])
+    # one try per model (17 Dec 2026): a thinking model's own retries spent the whole budget and the backup was never asked
+    assert llm.kw[0]["retries"] == 0
 
 
 def test_a_shortening_that_invents_a_figure_is_refused_and_semasa_draws_it():

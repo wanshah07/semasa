@@ -110,3 +110,17 @@ def test_a_dry_run_lists_what_each_draft_lacks_and_asks_no_writer():
     res = enrich.run(store, dry=True, llm=LLM({}))
     assert res["lines"] == ["2026-12-20 p1: would add heat, flow, comic"]
     assert store.tables["semasa_posts"][0]["slides"] == SLIDES and db.MEDIA == "media_generations"
+
+
+def test_one_try_per_model_and_a_carousel_job_left_behind_is_brought_into_step():
+    store = _store()
+    llm = LLM({"heat": HEAT, "flow": FLOW})
+    llm.kw = []
+    llm.chat_json = lambda system, user, **kw: (llm.kw.append(kw), {"heat": HEAT, "flow": FLOW})[1]
+    enrich.run(store, llm=llm)
+    assert llm.kw[0]["retries"] == 0
+    # a run stopped after writing the post but before its carousel job: the next run copies the post's pages to the job
+    done = store.tables["semasa_posts"][0]["slides"]
+    store.tables["media_generations"][0]["meta"]["slides"] = SLIDES
+    res = enrich.run(store, llm=LLM({}))
+    assert res["lines"][0].endswith("nothing missing") and store.tables["media_generations"][0]["meta"]["slides"] == done

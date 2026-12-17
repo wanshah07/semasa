@@ -108,13 +108,17 @@ def enrich_one(store: Any, llm: Any, post: dict[str, Any], media: dict[str, Any]
     slides = compliance.normalise_slides(post.get("slides"))
     want = missing(slides)
     meta = dict(media.get("meta") or {})
+    if not want and compliance.normalise_slides(meta.get("slides")) != slides:
+        meta["slides"] = slides         # a run stopped between the post and its carousel job: the job draws what the post says
     comic = not (meta.get("comic_page_job") or meta.get("comic_page_jobs"))
     added: list[str] = []
     if want:
         caption = compliance.text_of(post, "instagram", compliance.lang_of(post))
         ask = {"want": want, "slides": slides, "caption": caption, "citation": str(post.get("citation") or "")}
         try:
-            out = llm.chat_json(ENRICH, json.dumps(ask, ensure_ascii=False), max_tokens=1600)
+            # one try per model, as canva_render.fit (17 Dec 2026): the first model in the chain is a thinking model that answers
+            # nothing, and its own retries spent five minutes a draft before the next model was asked
+            out = llm.chat_json(ENRICH, json.dumps(ask, ensure_ascii=False), max_tokens=1600, retries=0)
         except Exception as exc:  # noqa: BLE001 - nothing changed
             return f"not changed: the writer did not answer ({str(exc)[:120]})"
         known = canva_render.figures(facts_of(post))

@@ -473,7 +473,7 @@ lengths). Write the set in THIS order, ONLY from facts in the SOURCE (never inve
 1. COVER: "title" the hook in at most 30 characters (two short lines), "lead" one sentence of at most 18 words, no points.
 2. optional TIMELINE, when the story has exactly 3 dates: "title" at most 40 characters, "points" exactly 3, each
    "DD Mon YYYY | what happens" (the date alone before the "|", at most 8 words after it), "note" one line of at most 14 words.
-3. ONE TO THREE NUMBERED PAGES (01, 02, 03): "title" at most 22 characters (one line), the facts in "lead" as one paragraph of
+3. ONE TO FOUR NUMBERED PAGES (01 to 04): "title" at most 22 characters (one line), the facts in "lead" as one paragraph of
    at most 32 words, "points": [] (none).
 4. optional HEATMAP, when items differ in status: "title" at most 30 characters, "lead" one line, "points" exactly 4: first the
    column heads "Perkara | col | col | col" (at most 4 words each), then 3 rows "item | status | status | status" (item at most

@@ -1,8 +1,8 @@
 {
-  "_about": "Wan's Canva carousel (GAYA RASMI, 9 pages, 1080x1080) as three Brand Templates Semasa autofills, one per house style (Wan, 16 Dec 2026: 'MAKE SURE FOLLOW THIS 100%, DO NOT CHANGE ANYTHING' / 'Canva renders it'). Teal is Template 2, green Template 1, black Template 3; only the cover and closing veil, their photos and the comic caption bars differ. Pages are fixed in the template's order; Semasa exports only the pages a post uses. Tiles are the heatmap cell colours (#c0392b, #f0b429, #ffffff), uploaded once.",
+  "_about": "Wan's Canva carousel (GAYA RASMI, 1080x1080; 10 pages since 17 Dec 2026, when page 04 was added after 03 at Wan's 'Tambah halaman 04') as three Brand Templates Semasa autofills, one per house style (Wan, 16 Dec 2026: 'MAKE SURE FOLLOW THIS 100%, DO NOT CHANGE ANYTHING' / 'Canva renders it'). Teal is Template 2, green Template 1, black Template 3; only the cover and closing veil, their photos and the comic caption bars differ. Pages are fixed in the template's order; Semasa exports only the pages a post uses. Tiles are the heatmap cell colours (#c0392b, #f0b429, #ffffff), uploaded once.",
   "templates": {"teal": "EAHd5u9-o-4", "green": "EAHd5g_oJ0Q", "black": "EAHd5nGwxw4"},
   "tiles": {"bad": "MAHd5pZKpVo", "ok": "MAHd5pn1RLg", "neutral": "MAHd5pi7cBc"},
-  "pages": {"cover": 1, "comic": 2, "time": 3, "p1": 4, "p2": 5, "p3": 6, "heat": 7, "flow": 8, "end": 9},
+  "pages": {"cover": 1, "comic": 2, "time": 3, "p1": 4, "p2": 5, "p3": 6, "p4": 7, "heat": 8, "flow": 9, "end": 10},
   "single": {
     "_about": "The 4:5 (1080x1350) single card and Kak Lin poster, built 16 Dec 2026 from the cover and comic pages of the same templates (Wan: 'buat template canva untuk poster kak lin dan single card', 'New 4:5 templates'). Page 1 is the single card (the cover page with a source line), page 2 the Kak Lin episode (the comic page: label, title, the square comic in a border of the block's colour, source).",
     "templates": {"teal": "EAHd6bfUSNE", "green": "EAHd6Z62Q0I", "black": "EAHd6acNi_w"},

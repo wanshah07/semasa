@@ -400,3 +400,15 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   more room, and its own two retries used the whole 300-second budget, so the next model was never asked. `fit` now asks each
   model once (`retries=0`). The redraw's reason line was empty for most drafts because `process_slides` keeps its error on the
   row, not in `meta`; it reads the row now. `--canva` skips a set Canva already drew unless it is named in `only`.
+- **Four faults from Wan's first look at the Canva output** (17 Dec 2026, "show me the sample", then "Fix all four").
+  (1) A post with no picture showed **empty white circles** on the cover and every numbered page: "blank" uploaded a white disc.
+  It now uploads a fully transparent square (`clear_png`), so no circle shows. (2) **Page 01 repeated the cover's title**: the
+  written set itself had the same title on its first two slides. `distinct` gives a numbered page titled like the cover the first
+  sentence of its lead as title and the rest as its paragraph, adding no words; a page with nothing else to say is left as
+  written. (3) The artwork label read **"COSMETICS (NPRA)"** on a Malay card: the Settings domain labels are English page words.
+  The artwork now prints `media_generator.ARTWORK_LABELS` (Kosmetik (NPRA), Halal Malaysia (JAKIM/JAIN), Fatwa (MKI / Mufti
+  Negeri), Makanan & minuman (BKKM), Farmaseutikal & suplemen (NPRA/PBKD), Kajian kes, Sains kosmetik (kajian terkini)), and
+  `brand.regulab.artwork_labels` overrides one if Wan sets it. A post filed under the wrong domain still gets that domain's
+  label: that is the post's content, not the renderer's. (4) The shortener wrote **"dlm"**: `FIT` now forbids abbreviations, and
+  `fit` refuses a shortening that brings one in (`ABBREV`). Test: `tests/test_canva_render.py`.
+

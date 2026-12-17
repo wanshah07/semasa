@@ -470,4 +470,11 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   `accept` judges by the facts kept, not by a subset of the old words. Every figure stays and none is added; every name in
   capitals (NPRA, JAKIM, QUEST3, MoE: `names`) stays and none is added but a defined abbreviation; no chat shorthand; no
   stub. LinkedIn keeps its own peer voice and does not get this block.
+  **Drafts already written: `rerender --plain`** (Wan, same day: "Yes rewrite drafts"; the Redraw workflow's `plain` input,
+  `enrich.run_plain`). For each ws.regulab draft carousel the caption goes through the page's own Tulis semula
+  (`ideas.revise_one`, with `PLAIN_NOTE`), then every page is rewritten by `PLAIN_SLIDES`. A page is taken only when it keeps
+  exactly the figures and the capitalised names it had, keeps its kind (a heatmap stays a heatmap opening with "Perkara"),
+  keeps its number of points and keeps a title it had; any other page stays as it was. The footnote is never rewritten (it is
+  the glossary's own wording). Old slides go to `versions`, the carousel job's slides follow, flags are scanned again. Words
+  only: `--canva --only` draws them after.
 

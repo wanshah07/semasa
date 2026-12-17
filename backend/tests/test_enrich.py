@@ -124,3 +124,49 @@ def test_one_try_per_model_and_a_carousel_job_left_behind_is_brought_into_step()
     store.tables["media_generations"][0]["meta"]["slides"] = SLIDES
     res = enrich.run(store, llm=LLM({}))
     assert res["lines"][0].endswith("nothing missing") and store.tables["media_generations"][0]["meta"]["slides"] == done
+
+
+# --- plain words for drafts already written (Wan, 17 Dec 2026: "Yes rewrite drafts") ---------------------------------------
+
+def test_plain_rewrite_takes_each_page_that_keeps_its_facts_and_keeps_the_rest_as_it_was(monkeypatch):
+    from semasa import ideas
+    store = _store()
+    seen = {}
+    monkeypatch.setattr(ideas, "revise_one", lambda st, llm, post, settings: seen.update(note=post["revise_note"]))
+    plain = [{"title": "3 perubahan kosmetik", "lead": "NPRA ubah tiga perkara, Pekeliling NPRA Bil 1/2026."},
+             {"title": "Miconazole", "lead": "Mulai 19 Jan 2026, miconazole tak boleh ada dalam kosmetik."},
+             {"title": "4-MBC", "lead": "Produk ada 4-MBC boleh dijual sampai 17 Nov 2030."},           # a new figure
+             {"title": "SUMBER", "note": "Semak INCI produk korang."}]
+    llm = LLM({"slides": plain})
+    res = enrich.run_plain(store, llm=llm)
+    assert seen["note"] == enrich.PLAIN_NOTE and res["done"] == 1
+    assert [p["kind"] for p in llm.asked[0]["slides"]] == ["cover", "point", "point", "end"]
+    post = store.tables["semasa_posts"][0]
+    assert post["slides"][1]["lead"].startswith("Mulai 19 Jan 2026")
+    assert post["slides"][2] == SLIDES[2]                                  # 2030 was never in the draft: page kept as it was
+    assert post["slides"][3]["note"] == "Semak INCI produk korang."
+    assert post["versions"][-1]["slides"] == SLIDES and post["status"] == "draft"
+    assert store.tables["media_generations"][0]["meta"]["slides"] == post["slides"]
+    assert "3 of 4 pages" in res["lines"][0]
+
+
+def test_plain_rewrite_refuses_a_page_that_loses_a_name_or_its_shape():
+    old = {"title": "Boleh dijual atau tidak?", "lead": "x", "points": HEAT["points"], "note": "a | b"}
+    lost = {**old, "lead": "Semak produk.", "points": ["Perkara | Sekarang | Selepas 2026 | Selepas 2028", *HEAT["points"][1:]]}
+    assert enrich.plain_page(old, {**old, "points": HEAT["points"][:3]}, "heat") == old              # a row gone
+    assert enrich.plain_page(old, {**old, "points": ["Item | a | b | c", *HEAT["points"][1:]]}, "heat") == old   # no Perkara
+    named = {"title": "Pekeliling NPRA", "lead": "NPRA kata begitu.", "points": []}
+    assert enrich.plain_page(named, {"title": "Pekeliling baharu", "lead": "Mereka kata begitu."}, "point") == named
+    assert enrich.plain_page(old, lost, "heat")["lead"] == "Semak produk."
+
+
+def test_a_caption_the_writer_cannot_rewrite_leaves_the_post_free_and_the_pages_are_still_tried(monkeypatch):
+    from semasa import ideas
+
+    def refuse(st, llm, post, settings):
+        raise ideas.IdeaError("the writer did not answer")
+    monkeypatch.setattr(ideas, "revise_one", refuse)
+    store = _store()
+    res = enrich.run_plain(store, llm=LLM({"slides": []}))
+    post = store.tables["semasa_posts"][0]
+    assert post["revise_state"] is None and "caption kept" in res["lines"][0] and "pages kept" in res["lines"][0]

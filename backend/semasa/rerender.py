@@ -509,8 +509,16 @@ def main() -> int:
     ap.add_argument("--threads", action="store_true", help="queue the Threads posts that have a line of hashtags alone again")
     ap.add_argument("--canva", action="store_true", help="draw every draft's carousel and single card again in Canva only")
     ap.add_argument("--enrich", action="store_true", help="add the missing heatmap, flow chart and comic page to draft carousels")
+    ap.add_argument("--plain", action="store_true", help="rewrite draft carousels' captions and pages in plain words")
     args = ap.parse_args()
     store = db.client(SupabaseSettings.load())
+    if args.plain:
+        from . import enrich
+        res = enrich.run_plain(store, dry=args.dry, only={x.strip() for x in args.only.split(",") if x.strip()} or None)
+        print(f"candidates {res['candidates']}, rewritten {res['done']}, not changed {res['failed']}")
+        for line in res["lines"]:
+            print(" ", line)
+        return 0
     if args.enrich:
         from . import enrich
         res = enrich.run(store, dry=args.dry, only={x.strip() for x in args.only.split(",") if x.strip()} or None)

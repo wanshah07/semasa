@@ -335,10 +335,10 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   a heatmap cell is a picture tile (red/amber/white, `tiles`) under two text layers (white and dark), one of which is left blank.
 - **Canva does not shrink text to fit.** A three-line cover title runs into the lead (proved in the first autofill test). So every
   field is measured first (`check`: Playfair Display Italic for the serif, Montserrat at +4% standing in for Canva Sans, which
-  cannot be used outside Canva) against its box in `fit`. A set that does not fit, more than three numbered pages, a last slide
+  cannot be used outside Canva) against its box in `fit`. A set that does not fit, more than four numbered pages, a last slide
   with points, or any Canva failure, is drawn by Semasa's own house renderer instead (`meta.canva_fallback` says why). A slot is
   never missed for Canva.
-- **Pages keep the template's order** (cover, comic, timeline, 01-03, heatmap, flow chart, SUMBER); unused pages are not exported
+- **Pages keep the template's order** (cover, comic, timeline, 01-04, heatmap, flow chart, SUMBER); unused pages are not exported
   and the page count is written for the ones that are. The writer is told the pages and their room (`ideas.HOUSE_RULES`).
 - **Sign-in**: Canva rotates the refresh token on every use, so it lives in `semasa_canva_auth` (supabase/104, service role only)
   and is written back before anything else. Wan connects once through the `canva-oauth` edge function, started by a ONE-TIME
@@ -375,8 +375,20 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   box holds 2), one had four numbered pages. `canva_render.fit` asks the writer to shorten each over-long field to a
   character budget, refuses a shortening that brings in a figure the field did not have, checks again, and leaves the post to
   Semasa if it still does not fit. The shortened fields are kept in `meta.canva.shortened`, because the artwork's words then
-  differ from the job's slides. Four numbered pages still fall back (the template has three).
+  differ from the job's slides.
 - **The writer's `*emphasis*` never reaches Canva**: a text box cannot colour one word, so `canva_render.plain` takes the
   markers out of every field (a lone asterisk stays text).
 - Every render leaves a design in Wan's Canva (the Connect API cannot delete one). Nothing here posts: the pages go to the post
   like any carousel and Wan's Approve click is still the gate.
+- **Page 04, and the Canva-only redraw** (Wan, 17 Dec 2026: "Tambah halaman 04, dan render semua draft guna canva design").
+  The three carousel templates have 10 pages now: page 7 is the numbered page 04 (`p4_pager`, `p4_num`, `p4_title`, `p4_body`,
+  `p4_pic`, a copy of 03 with its picture tilted the other way), and the heatmap, flow chart and SUMBER moved to 8, 9 and 10
+  (`rules/canva_templates.json` "pages"). The page count on each page is written by `plan`, so nothing else in the template
+  changed. **Publish the template drafts only after the code that knows page 04 is merged**: publishing replaces the live
+  template, and code still reading 9 pages would export the wrong ones. `python -m semasa.rerender --canva` (the Redraw workflow's
+  `canva` input, with `dry` to list first) draws every ws.regulab DRAFT's carousel and single card again in Canva ONLY: a look
+  with no Canva template becomes teal; `meta.canva_only` stops `process_slides` before Semasa's own renderer and stops a new
+  sticker being made, so **no picture credit is spent**; and when Canva cannot draw it the old artwork and look are put back.
+  A comic carousel needs its comic's square drawing (`comic.art`), which a comic page job now keeps (`comic_job`: kept for
+  `carousel_page` as well as for a film); comic pages drawn before 17 Dec 2026 have none, so their carousels keep the old artwork.
+  Test: `tests/test_rerender.py`, `tests/test_carousel.py`, `tests/test_canva_render.py`.

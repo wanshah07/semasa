@@ -260,6 +260,99 @@ def run(store: Any, now: datetime | None = None, *, dry: bool = False, only: set
     return result
 
 
+CANVA_KINDS = ("", "poster", "card")       # a carousel, and the 4:5 single card (both have a Canva template)
+
+
+def canva_candidates(store: Any, only: set[str] | None = None) -> list[dict[str, Any]]:
+    """[{post, media}] for `--canva`: every finished carousel or single card on a ws.regulab DRAFT (or a named post). A draft has
+    no copy at a sender, so nothing is held or deleted; a carousel built on a picture drawn from a reference is left alone."""
+    states = ["draft"] + (["approved", "scheduled", "rejected"] if only else [])
+    posts = db.fetch_all(lambda: store.table(db.POSTS).select("*").eq("stream", "regulab").in_("status", states).order("date"))
+    out = []
+    for post in posts:
+        if (only and post["id"] not in only) or _sent(post):
+            continue
+        ids = [i for i in (post.get("media_ids") or []) if i]
+        if not ids:
+            continue
+        for media in store.table(db.MEDIA).select("*").in_("id", ids).eq("status", "done").execute().data or []:
+            meta = media.get("meta") or {}
+            if media.get("mode") == "slides" and str(meta.get("design") or "") in CANVA_KINDS \
+                    and meta.get("look") not in ("threads", "comic") and meta.get("bg") != "from_ref":
+                out.append({"post": post, "media": media})
+    return out
+
+
+def redraw_canva(store: Any, media: dict[str, Any], settings: Any, llm: Any) -> str:
+    """Draw one set again in Wan's Canva template ONLY. A look with no Canva template becomes teal. 'done' when Canva drew it; on
+    anything else the old row (artwork and look) is put back and the reason returned. No picture credit is spent
+    (media_generator: canva_only stops before Semasa's own renderer and never makes a new sticker)."""
+    from . import canva_render, media_generator
+    meta = dict(media.get("meta") or {})
+    look = str(meta.get("look") or "")
+    meta.update(canva_only=True, look=look if look in canva_render.LOOKS else "teal")
+    row = {**media, "status": "processing", "attempts": 1, "meta": meta}
+    store.table(db.MEDIA).update({"status": "processing", "meta": meta}).eq("id", media["id"]).execute()
+    try:
+        media_generator.process_slides(store, row, settings, llm)
+    except Exception as exc:  # noqa: BLE001 - the old artwork goes back
+        _restore(store, media)
+        return f"not Canva: {str(exc)[:200]}"
+    now = (store.table(db.MEDIA).select("*").eq("id", media["id"]).limit(1).execute().data or [{}])[0]
+    got = dict(now.get("meta") or {})
+    if now.get("status") != "done" or not got.get("canva") or not got.get("slide_urls"):
+        _restore(store, media)
+        return f"not Canva (status {now.get('status')}): {str(got.get('canva_fallback') or got.get('error') or '')[:160]}"
+    got.pop("canva_only", None)
+    store.table(db.MEDIA).update({"meta": got}).eq("id", media["id"]).execute()
+    return "done"
+
+
+def run_canva(store: Any, *, dry: bool = False, only: set[str] | None = None, settings: Any = None,
+              llm: Any = None) -> dict[str, Any]:
+    """`--canva` (Wan, 17 Dec 2026: "render semua draft guna canva design"): each draft's carousel or single card drawn again in
+    the Canva template, replacing the old artwork only when Canva drew it."""
+    from . import canva_render
+    todo = canva_candidates(store, only)
+    result: dict[str, Any] = {"candidates": len(todo), "done": 0, "failed": 0, "lines": []}
+    if dry:
+        result["lines"] = [f"{(c['media'].get('meta') or {}).get('look')!s:8} {c['post']['date']} {c['post']['id']}"
+                           for c in todo]
+        return result
+    if not canva_render.ready(store):
+        result["lines"].append("Canva is not ready (switched off, not signed in, or no client): nothing touched")
+        result["failed"] = len(todo)
+        return result
+    if settings is None:
+        from .media_generator import MediaSettings
+        settings = MediaSettings.load()
+    if llm is None:
+        from . import ai_config
+        from .config import LLMSettings
+        from .llm import LLM
+        llm = LLM(ai_config.llm_for(store, LLMSettings.load(), job="ideas"))    # shortens words too long for a Canva box
+    for c in todo:
+        post, media = c["post"], c["media"]
+        kind = str((media.get("meta") or {}).get("design") or "carousel")
+        label = f"{kind} {post['date']} {post['id'][:8]}"
+        try:
+            outcome = redraw_canva(store, media, settings, llm)
+        except Exception as exc:  # noqa: BLE001 - the old artwork goes back
+            _restore(store, media)
+            outcome = f"failed: {str(exc)[:160]}"
+        if outcome == "done":
+            result["done"] += 1
+            result["lines"].append(f"{label}: drawn in Canva")
+        else:
+            result["failed"] += 1
+            result["lines"].append(f"{label}: kept its old artwork ({outcome})")
+    if result["done"] or result["failed"]:
+        db.log_event(store, "info", "post", "post.rerendered",
+                     f"{result['done']} draf dilukis semula dalam Canva, {result['failed']} kekal seperti dahulu",
+                     detail={"done": result["done"], "failed": result["failed"], "lines": result["lines"][:40]})
+    return result
+
+
 def need_redraw(store: Any, now: datetime | None = None) -> int:
     """How many posts a redraw would touch right now (the Telegram /redraw line and the Semasa count)."""
     return len({c["post"]["id"] for c in candidates(store, now or datetime.now(UTC))})
@@ -411,8 +504,15 @@ def main() -> int:
     ap.add_argument("--send-now", default="", help="send ONE channel of this post now, past the lateness rule")
     ap.add_argument("--channel", default="threads")
     ap.add_argument("--threads", action="store_true", help="queue the Threads posts that have a line of hashtags alone again")
+    ap.add_argument("--canva", action="store_true", help="draw every draft's carousel and single card again in Canva only")
     args = ap.parse_args()
     store = db.client(SupabaseSettings.load())
+    if args.canva:
+        res = run_canva(store, dry=args.dry, only={x.strip() for x in args.only.split(",") if x.strip()} or None)
+        print(f"candidates {res['candidates']}, drawn in Canva {res['done']}, kept {res['failed']}")
+        for line in res["lines"]:
+            print(" ", line)
+        return 0
     if args.requests:
         res = run_requests(store)
         print(f"redraw requests: {res}")

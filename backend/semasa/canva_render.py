@@ -1,12 +1,12 @@
 """Canva renders the house carousels (Wan, 16 Dec 2026: "can semasa render and use template in canva and auto export to queue in
 semasa?" / "Canva renders it"; and before that: "MAKE SURE FOLLOW THIS 100%, DO NOT CHANGE ANYTHING").
 
-Wan's Canva carousel (GAYA RASMI, 9 pages, 1080x1080) is three Brand Templates, one per house style (rules/canva_templates.json):
-the same 96 fillable fields in all three. For a teal, green or black ws.regulab carousel the worker
+Wan's Canva carousel (GAYA RASMI, 10 pages since 17 Dec 2026, 1080x1080) is three Brand Templates, one per house style
+(rules/canva_templates.json): the same fillable fields in all three. For a teal, green or black ws.regulab carousel the worker
 
   1. sorts the written slides onto the Canva pages: the first slide is the cover, the last the SUMBER page, and between them a
      "date | what happens" slide is the timeline, a table of three columns is the heatmap, a "what to do now" slide of
-     "Question? | Action" rows is the flow chart, and every other slide is one of the numbered pages 01, 02, 03;
+     "Question? | Action" rows is the flow chart, and every other slide is one of the numbered pages 01 to 04;
   2. checks every word fits its Canva box at the Canva size, with the same fonts (Canva does not shrink text to fit: a cover
      title of three lines runs into the line under it). A slide that does not fit, or a set Canva's pages cannot hold, is
      not forced: the carousel is drawn by Semasa's own house renderer instead (studio.js), so no slot is missed;
@@ -15,7 +15,7 @@ the same 96 fillable fields in all three. For a teal, green or black ws.regulab 
      JPEG bytes for media_generator to store and attach like any carousel. Nothing here posts anything: the pictures go to
      the post, and Wan's Approve click is still the only gate.
 
-The template's pages keep their order (cover, comic, timeline, 01-03, heatmap, flow chart, SUMBER); a page the post does not use
+The template's pages keep their order (cover, comic, timeline, 01-04, heatmap, flow chart, SUMBER); a page the post does not use
 is simply not exported, and the page count ("03 / 07") is written for the pages that are.
 
 Canva's sign-in: the Connect API's refresh token changes on every use, so it lives in semasa_canva_auth (supabase/104) and the
@@ -51,6 +51,7 @@ FONTS = ROOT / "web" / "public" / "cards" / "fonts"
 API = "https://api.canva.com/rest/v1"
 LOOKS = tuple(SPEC["templates"])                  # teal, green, black
 SINGLE = SPEC["single"]                           # the 4:5 single card and Kak Lin poster templates
+MAX_POINTS = sum(1 for k in SPEC["pages"] if k[0] == "p" and k[1:].isdigit())   # numbered pages 01-04
 SETTINGS_KEY = "canva_render"
 POLL_S, POLL_MAX = 2.0, 90                        # a job is polled every 2 s for at most 3 minutes
 LOCK, LEASE_S, EARLY_S = "lock:", 90, 120         # a refresh holds the sign-in row for 90 s; a token is renewed 2 min early
@@ -166,8 +167,8 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
             seen[k] = s
     if not points and not seen:
         raise Skip("no page between the cover and SUMBER")
-    if len(points) > 3:
-        raise Skip(f"{len(points)} numbered pages; Wan's template has three (01-03)")
+    if len(points) > MAX_POINTS:
+        raise Skip(f"{len(points)} numbered pages; Wan's template has {MAX_POINTS} (01-{MAX_POINTS:02d})")
     if "time" in seen:
         s = seen["time"]
         out.pages.append("time")

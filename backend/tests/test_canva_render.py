@@ -53,10 +53,17 @@ def test_words_that_would_overflow_a_canva_box_are_not_sent(bad, why):
         cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE)
 
 
+def test_four_numbered_pages_fill_page_04():
+    four = DECK[:1] + [DECK[2]] * 4 + DECK[-1:]
+    p = cr.plan(four, look="teal", eyebrow="", citation=CITE)
+    assert p.pages == ["cover", "p1", "p2", "p3", "p4", "end"] and p.text["p4_num"] == "04" and p.text["p4_pager"] == "05 / 06"
+    assert cr.SPEC["pages"]["p4"] == 7 and cr.SPEC["pages"]["end"] == 10
+
+
 def test_sets_the_template_cannot_hold_go_to_semasa():
-    four = DECK[:2] + [DECK[2]] * 4 + DECK[-1:]
-    with pytest.raises(cr.Skip, match="three"):
-        cr.plan(four, look="teal", eyebrow="", citation=CITE)
+    five = DECK[:1] + [DECK[2]] * 5 + DECK[-1:]
+    with pytest.raises(cr.Skip, match="has 4"):
+        cr.plan(five, look="teal", eyebrow="", citation=CITE)
     with pytest.raises(cr.Skip, match="SUMBER"):
         cr.plan(DECK[:-1] + [{"title": "x", "points": ["a", "b"]}], look="teal", eyebrow="", citation=CITE)
     with pytest.raises(cr.Skip, match="template"):
@@ -132,7 +139,7 @@ def test_the_render_fills_the_template_exports_its_pages_and_rotates_the_sign_in
     assert fill["data"]["cover_bg"]["type"] == "image" and fill["data"]["p1_pic"] == fill["data"]["p3_pic"]
     assert http.uploads == 2                                                             # the photo once, the circle once
     pages = next(kw["json"]["format"]["pages"] for m, u, kw in http.calls if u.endswith("/exports"))
-    assert pages == [1, 3, 4, 5, 6, 7, 8, 9]
+    assert pages == [1, 3, 4, 5, 6, 8, 9, 10]                                       # page 07 is 04, unused here
 
 
 def test_not_ready_until_switched_on_connected_and_given_the_client(monkeypatch):

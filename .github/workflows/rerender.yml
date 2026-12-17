@@ -34,6 +34,10 @@ on:
         description: "Instead: queue the Threads posts whose caption has a line of hashtags alone again"
         type: boolean
         default: false
+      canva:
+        description: "Instead: draw every draft's carousel and single card again in Canva only (old artwork kept when Canva cannot)"
+        type: boolean
+        default: false
 
 concurrency:
   # its own queue (23 Nov 2026): in the shared `media` group a waiting redraw was replaced by every newer media run, which is how the
@@ -118,11 +122,15 @@ jobs:
           IDEAS_BATCH: ${{ vars.IDEAS_BATCH }}
           FAQ_BATCH: ${{ vars.FAQ_BATCH }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          # Canva draws the house carousels and single cards (canva_render.py); without the client a redraw falls to Semasa
+          CANVA_CLIENT_ID: ${{ secrets.CANVA_CLIENT_ID }}
+          CANVA_CLIENT_SECRET: ${{ secrets.CANVA_CLIENT_SECRET }}
           SEMASA_SITE_URL: ${{ vars.SEMASA_SITE_URL }}
           EVENT: ${{ github.event_name }}
           DRY: ${{ inputs.dry }}
           ONLY: ${{ inputs.only }}
           THREADS: ${{ inputs.threads }}
+          CANVA: ${{ inputs.canva }}
           SEND_NOW: ${{ inputs.send_now }}
           CHANNEL: ${{ inputs.channel }}
         run: |
@@ -133,6 +141,7 @@ jobs:
           args=""
           if [ "$DRY" = "true" ]; then args="--dry"; fi
           if [ "$THREADS" = "true" ]; then args="$args --threads"; fi
+          if [ "$CANVA" = "true" ]; then args="$args --canva"; fi
           if [ -n "$SEND_NOW" ]; then
             python -m semasa.rerender --send-now "$SEND_NOW" --channel "$CHANNEL"
             exit $?

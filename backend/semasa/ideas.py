@@ -469,19 +469,25 @@ story holds: keep the strongest facts). The first slide is the cover: a "title" 
 HOUSE_RULES = """
 
 HOUSE LOOK (Wan's Canva carousel, filled by Canva: every box is a fixed size and nothing shrinks to fit, so keep to these
-lengths). Write the set in THIS order, ONLY from facts in the SOURCE (never invent a date, a status or a step to fill a page):
+lengths). Write the set in THIS order. Every FACT comes from the SOURCE: never invent a date, a figure, a status or a rule.
+The questions of the flow chart and the rows and columns of the heatmap are yours to choose from the story's own context;
+what each cell or action says must be what the SOURCE says or plainly follows from it.
 1. COVER: "title" the hook in at most 30 characters (two short lines), "lead" one sentence of at most 18 words, no points.
-2. optional TIMELINE, when the story has exactly 3 dates: "title" at most 40 characters, "points" exactly 3, each
+2. optional TIMELINE, only when the story has exactly 3 dates: "title" at most 40 characters, "points" exactly 3, each
    "DD Mon YYYY | what happens" (the date alone before the "|", at most 8 words after it), "note" one line of at most 14 words.
-3. ONE TO FOUR NUMBERED PAGES (01 to 04): "title" at most 22 characters (one line), the facts in "lead" as one paragraph of
-   at most 32 words, "points": [] (none).
-4. optional HEATMAP, when items differ in status: "title" at most 30 characters, "lead" one line, "points" exactly 4: first the
-   column heads "Perkara | col | col | col" (at most 4 words each), then 3 rows "item | status | status | status" (item at most
-   3 words; each status "Boleh di pasaran" or "Tidak dibenarkan", or another fact of at most 3 words); "note" the two legend
-   lines as "ok meaning | not-ok meaning".
-5. optional FLOW CHART, when the reader must act: "title" "Apa perlu buat sekarang?", "lead" the first check in at most 10 words,
-   "points" exactly 3, each "Question? | Action" (question at most 6 words, action at most 14 words), "note" one closing line
-   of at most 10 words.
+3. ONE TO FOUR NUMBERED PAGES (01 to 04): "title" at most 22 characters (one line, no number in it: the page prints its own),
+   the facts in "lead" as one paragraph of at most 32 words, "points": [] (none).
+4. HEATMAP, ALWAYS (Wan, 17 Dec 2026: "tambah heatmap, create sendiri jadual 3 jalur"): a 3 by 3 table you build from the
+   story. Pick 3 things the story compares (products, ingredients, parties, cases, label items...) as the rows and 3 sides of
+   them as the columns (years, stages, who must act, before and after, what is allowed...). "title" at most 30 characters,
+   "lead" one line of at most 14 words, "points" exactly 4: first the column heads "Perkara | col | col | col" (at most 3
+   words each), then 3 rows "item | cell | cell | cell" (item at most 3 words, each cell at most 3 words). A cell that is
+   allowed, required or done starts with "Boleh", "Ya" or "Wajib"; one that is not starts with "Tidak" or "Dilarang"; any
+   other cell is a short fact. "note" the two legend lines as "what Boleh/Ya means | what Tidak means".
+5. FLOW CHART, ALWAYS (Wan, 17 Dec 2026: "create soalan dan tindakan sendiri dari context"): "title" "Apa perlu buat
+   sekarang?", "lead" the first check the reader makes, at most 10 words, "points" exactly 3, each "Question? | Action": three
+   questions a reader in this story would ask about their own product or business (at most 6 words each), each with the
+   action the SOURCE supports (at most 14 words). "note" one closing line of at most 10 words.
 6. LAST: the SUMBER page: "title" the one takeaway in at most 6 words, "points": [] (none). The source line is drawn from the
    citation.
 Never two pages of the same chart."""
@@ -1445,7 +1451,10 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     else:
         jobs = []         # no AI picture beside the slides or the poster (Wan, 21 Nov 2026): it was the "ugly single card"
     comic_page = None
-    if want_slides and post.get("slides") and not has_jobs and not kept and brief0.get("comic_first"):
+    # every house-style carousel opens with a comic after its cover (Wan, 17 Dec 2026: "tambah komik page 2"), not only a
+    # comic_carousel slot; Semasa's own looks (classic, journal, threads, Diari) keep the choice the slot made
+    comic_first = bool(brief0.get("comic_first")) or (stream == "regulab" and look_of(idea) in HOUSE_LOOKS)
+    if want_slides and post.get("slides") and not has_jobs and not kept and comic_first:
         # COMIC FIRST (Wan, 7 Dec 2026): the carousel's first page after its cover is a comic, drawn from the post's own words.
         # It is its own job, never attached to the post by itself (meta.carousel_page); the carousel job waits for it and puts
         # the comic after the cover. A comic that cannot be drawn leaves the ordinary carousel standing.

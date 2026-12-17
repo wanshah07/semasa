@@ -428,4 +428,14 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   never shows. Canva pages had been dropping the writer's definitions since they began. The cover (all three templates) is
   centred: label, title (800 wide), lead (700 wide, `fit.cover_lead`), the short rule under the title at the centre, and a
   smaller circle (160) in the corner. Test: `tests/test_canva_render.py`.
+- **Every house-style carousel: a comic on page 2, a heatmap and a flow chart** (Wan, 17 Dec 2026, with the comic and flow
+  chart pages of the Canva check as the picture: "tambah komik page 2, dan flowchart (create soalan dan tindakan sendiri dari
+  context), tambah heatmap (create sendiri jadual 3 jalur)"). Before, the writer was told the heatmap and flow chart were
+  optional, and almost every set came back as plain numbered pages; the comic page came only from a `comic_carousel` slot.
+  Now `HOUSE_RULES` asks for the HEATMAP and the FLOW CHART ALWAYS: the writer picks the table's 3 rows and 3 columns and the
+  chart's 3 questions from the story's own context, while every fact in a cell or an action is still the SOURCE's. The
+  timeline stays optional (it needs exactly 3 dates, which cannot be made up). `process_idea` gives every ws.regulab carousel
+  in a house look (teal, green, black) its comic page job (`carousel_page`), as a `comic_carousel` slot always did; Semasa's own
+  looks keep the slot's choice. A comic page that cannot be drawn leaves the carousel standing, as before. This is for drafts
+  written from now on: a draft already written keeps its pages.
 

@@ -296,8 +296,11 @@ def test_an_idea_that_asks_for_slides_gets_them_and_one_slide_job(monkeypatch):
     # the words are the writer's, plus the footnote the code adds where a slide uses a glossary term (Wan, 22 Nov 2026)
     assert [{k: v for k, v in sl.items() if k != "foot"} for sl in post["slides"]] == compliance.normalise_slides(GOOD)
     assert [i for i, sl in enumerate(post["slides"]) if sl.get("foot")] == [1] and "PIF = " in post["slides"][1]["foot"]
-    jobs = store.tables["media_generations"]
-    assert [j["mode"] for j in jobs] == ["slides"]                             # no AI picture beside the slides (21 Nov 2026)
+    # no AI picture beside the slides (21 Nov 2026); the comic page a house-style carousel opens with is a page of the carousel
+    # itself (Wan, 17 Dec 2026: "tambah komik page 2"), never attached to the post on its own
+    comic = [j for j in store.tables["media_generations"] if (j.get("meta") or {}).get("carousel_page")]
+    jobs = [j for j in store.tables["media_generations"] if j not in comic]
+    assert [j["mode"] for j in jobs] == ["slides"] and len(comic) == 1
     assert jobs[0]["meta"]["bg"] != "post_image" and jobs[0]["meta"]["slides"] == post["slides"]
     assert any(f["where"] == "Slides" and not f["hard"] for f in post["flags"])  # written, not drawn yet
 

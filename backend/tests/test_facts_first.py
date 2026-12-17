@@ -237,7 +237,8 @@ def test_a_carousel_draft_gets_clean_feet_and_one_definisi_paragraph_in_every_ca
     assert not [f for f in post["flags"] if f["msg"].startswith("explain ")], "a post written this way raises no footnote warning"
     system = llm.seen[0][0]
     assert "FACTS FIRST" in system and "Definisi: <term> = <what it is, at most 14 words>" in system and "Fail maklumat dan bukti" in system
-    job = store.tables["media_generations"][0]
+    # the carousel job, not the comic page every house-style carousel now opens with (Wan, 17 Dec 2026: "tambah komik page 2")
+    job = next(j for j in store.tables["media_generations"] if j["meta"].get("design") != "comic")
     assert job["meta"]["slides"][1]["foot"] == mid["foot"]
 
 

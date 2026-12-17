@@ -35,7 +35,9 @@ MALAY_RULE = (
     "names (an Act, a guideline, an organisation, a product), clause numbers, dates and figures stay exactly as the BRIEF "
     "writes them; every other word is Malay. No English words in a bubble except a name that has no Malay form, and an "
     "ingredient, chemical, drug or scientific term, which keeps its original international name (chitosan, camphor, "
-    "polysaccharide, methyl salicylate: never kitosan, kamfor, polisakarida, metil salisilat; Wan, 17 Dec 2026).")
+    "polysaccharide, methyl salicylate: never kitosan, kamfor, polisakarida, metil salisilat; Wan, 17 Dec 2026). Bubbles are "
+    "how real people talk at a shop counter: short, warm and plain, for someone who has never read a regulation, never the "
+    "wording of the law itself (Wan, 17 Dec 2026: \"kena improvekan bagi macam remaja baru belajar\").")
 SHORT_LIMIT = 80          # a bubble shortened because it was over the limit is brought to this
 FIT_LIMITS = (70, 55)     # bubbles shortened, in turn, to fit the space a drawing left above the people
 _FIGURE = re.compile(r"\d+(?:[.,/]\d+)*")

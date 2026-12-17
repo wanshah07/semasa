@@ -773,5 +773,6 @@ def test_every_house_style_carousel_opens_with_a_comic_and_is_told_to_draw_a_hea
         assert carousel["meta"]["comic_page_job"] == comic[0]["id"], look
         flat = " ".join(llm.seen[0][0].split())
         assert "HEATMAP, ALWAYS" in flat and "FLOW CHART, ALWAYS" in flat and "optional HEATMAP" not in flat, look
+        assert "BAHASA MUDAH" in flat and "TECHNICAL TERMS IN THEIR ORIGINAL FORM" in flat, look     # Wan, 17 Dec 2026
     own, _ = _run(Seq(_answer([COVER, FLOW, NUM, LAST])), monkeypatch, brief={"look": "classic"})
     assert not any(j["meta"].get("design") == "comic" for j in own.tables["media_generations"]), "Semasa's own looks: no comic"

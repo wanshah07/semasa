@@ -393,19 +393,20 @@ def check(p: Plan) -> None:
         raise Skip("too long for Wan's Canva boxes: " + "; ".join(too_long[:6]))
 
 
-FIT = """You shorten the words on a ws.regulab Canva artwork so each piece fits its text box. You get JSON {"fields": {name:
+FIT = """You make the words on a ws.regulab Canva artwork short enough for each text box. You get JSON {"fields": {name:
 {"text": "...", "max_chars": n}}}. Return JSON {"fields": {name: "the shorter text"}, "abbrev": {"SHORT": "the words it stands
 for"}} with EVERY name you were given, each at most its max_chars characters and not much shorter than that.
-Shorten by DROPPING words only: every word you return must already be in that field's text, spelled the same. Never cut a word,
-never change or translate one, never add one (an ingredient or scientific term keeps its original form: chitosan, never
-kitosan). Same language as given: Bahasa Malaysia stays Malaysian Malay, never Indonesian.
-Keep every figure, date, clause or entry number, product name and regulator exactly as written: drop words, never facts.
-What you return must still read as a whole phrase that says the same thing: a title stays a title a reader understands on its
-own, never two leftover words. No asterisks, emoji, hashtags, URL or call to action.
-Never use chat shorthand (no dlm, yg, utk, dgn, tdk, kpd, drpd, sbg, spt). One exception, and only on the numbered pages (names
-p1_ to p6_): you may replace words of that text with their usual capital-letter abbreviation (undang-undang -> UU, Kementerian
-Kesihatan Malaysia -> KKM) when it saves room. Every abbreviation you bring in goes in "abbrev" with the exact words it stands
-for; it is printed as a footnote on that page. "abbrev": {} when you bring in none."""
+Say the same thing in fewer, plainer words, for a 16-year-old who is just learning this or a shop owner who has never read a
+regulation (Wan, 17 Dec 2026: "ayat untuk content semua kaku"). Write whole, natural sentences, never notes: "Buat notifikasi
+dulu, baru jual." not "Notifikasi sebelum jual pasaran." A title stays a short phrase or question a reader understands alone.
+Keep every figure, date, clause or entry number, product, ingredient and body name exactly as written, and add no fact,
+figure or name the text does not have. Same language as given: Bahasa Malaysia stays Malaysian Malay, never Indonesian; an
+ingredient or scientific term keeps its original form (chitosan, never kitosan). No asterisks, emoji, hashtags, URL or call to
+action. Never use chat shorthand (no dlm, yg, utk, dgn, tdk, kpd, drpd, sbg, spt).
+One exception, and only on the numbered pages (names p1_ to p6_): you may replace words of that text with their usual
+capital-letter abbreviation (undang-undang -> UU, Kementerian Kesihatan Malaysia -> KKM) when it saves room. Every
+abbreviation you bring in goes in "abbrev" with the exact words it stands for; it is printed as a footnote on that page.
+"abbrev": {} when you bring in none."""
 
 # fields the shortener never touches (Wan, 17 Dec 2026: "tighten the shortener"): a label is the code's own, a source is the
 # citation and must stay whole, a footnote is a definition, pager and number are figures. Too long: Semasa draws the set.
@@ -418,6 +419,15 @@ MIN_SHARE = 0.5         # a shortening keeps at least half of the room it was gi
 
 def words(text: str) -> set[str]:
     return {w.casefold() for w in WORD.findall(str(text or ""))}
+
+
+NAME = re.compile(r"\b(?:[A-Z][A-Za-z]*[A-Z][A-Za-z0-9]*|[A-Z]{2,})\b")
+
+
+def names(text: str) -> set[str]:
+    """The names a text carries in capitals: NPRA, JAKIM, MoE, INCI, PIF (a word with two capitals or more). A shortening keeps
+    every one and brings in none but a defined abbreviation."""
+    return set(NAME.findall(str(text or "")))
 
 
 def foot_text(pairs: list[tuple[str, str]], lang: str) -> str:
@@ -451,9 +461,11 @@ def room_for(name: str, text: str) -> int:
 def accept(p: Plan, name: str, old: str, new: str, max_chars: int, abbrev: dict[str, str]) -> list[tuple[str, str]] | None:
     """The footnote pairs a shortening brings in ([] for none) when the writer's shorter text may replace `old`, else None.
     The rules (Wan, 17 Dec 2026, "tighten the shortener ... jadikan abbreviation sbg foot note"): shorter and not cut to a
-    stub (at least MIN_SHARE of its room, and more than one word when it had more); words dropped, never cut, changed or added;
-    every figure kept, none brought in; no chat shorthand; a capital-letter abbreviation only on a numbered page, only for words
-    the text had, and only when its meaning fits that page's footnote."""
+    stub (at least MIN_SHARE of its room, and more than one word when it had more); every figure kept, none brought in; every
+    name in capitals (NPRA, JAKIM, MS 2634, INCI) kept and none brought in; no chat shorthand; a capital-letter abbreviation
+    only on a numbered page, only for words the text had, and only when its meaning fits that page's footnote.
+    The writer may REWORD (Wan, same day: "ayat untuk content semua kaku"): dropping words only left notes such as "Notifikasi
+    sebelum jual pasaran.", so a shortening is judged by the facts it keeps, not by being a subset of the old words."""
     if not new or len(new) >= len(old) or len(new) < MIN_SHARE * max_chars:
         return None
     if len(WORD.findall(old)) > 1 and len(WORD.findall(new)) < 2:
@@ -463,7 +475,9 @@ def accept(p: Plan, name: str, old: str, new: str, max_chars: int, abbrev: dict[
     if set(ABBREV.findall(new.lower())) - set(ABBREV.findall(old.lower())):
         return None
     had = words(old)
-    brought = list(dict.fromkeys(w for w in WORD.findall(new) if w.casefold() not in had))
+    if names(old) - names(new):
+        return None                                  # a body, standard or ingredient name lost
+    brought = [w for w in dict.fromkeys(names(new)) if w not in names(old)]
     if not brought:
         return []
     page = NUMBERED.match(name)

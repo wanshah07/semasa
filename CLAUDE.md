@@ -460,4 +460,14 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   Malay-ised forms seen so far. The drafts that carried them were corrected the same day in the database (captions, hook,
   slides and the carousel job together, old words in `versions`); approved and scheduled posts were left as Wan approved
   them. Cade oil is the Food Regulations 1985 Eighth Schedule (Regulation 22) Table I name.
+- **Plain words for a beginner** (Wan, 17 Dec 2026: "ayat untuk content semua kaku, kena improvekan bagi macam remaja baru
+  belajar atau orang bukan teknikal"). The stiffness had two sources. The writer copied an instrument's legal wording into
+  sentences ("Operasi perniagaan hendaklah mematuhi semua perundangan dan peraturan yang berkuat kuasa") and wrote in report
+  voice; and the Canva shortener, tightened that morning to drop words only, turned slides into notes ("Notifikasi sebelum
+  jual pasaran.", "Derivative boleh formulator kosmetik."). `compliance.PLAIN_VOICE` (BAHASA MUDAH) goes to every ws.regulab
+  writer: the post writer and its revise, `enrich`, and the comic writer's own line about how people talk at a shop counter;
+  it has stiff-to-natural examples marked "for the register only". The shortener may now REWORD into whole plain sentences:
+  `accept` judges by the facts kept, not by a subset of the old words. Every figure stays and none is added; every name in
+  capitals (NPRA, JAKIM, QUEST3, MoE: `names`) stays and none is added but a defined abbreviation; no chat shorthand; no
+  stub. LinkedIn keeps its own peer voice and does not get this block.
 

@@ -166,6 +166,30 @@ ORIGINAL_TERMS = (
     "The sentence around it stays Malaysian Malay; everyday words (kimia, mineral, vitamin, bakteria) stay Malay.")
 
 
+# Plain words for a beginner (Wan, 17 Dec 2026: "ayat untuk content semua kaku, kena improvekan bagi macam remaja baru belajar
+# atau orang bukan teknikal"). The stiffness came from two places: the writer copying an instrument's legal wording ("hendaklah
+# mematuhi semua perundangan ... yang berkuat kuasa") and report voice, and the Canva shortener, which then could only drop
+# words and left notes ("Notifikasi sebelum jual pasaran."). One block, given to every writer of ws.regulab words.
+PLAIN_VOICE = (
+    "\nBAHASA MUDAH (Wan, 17 Dec 2026). Write for a 16-year-old who is just starting to learn this, or a shop owner who has "
+    "never read a regulation. Explain it the way you would to a friend over teh tarik, then check every fact is still exact.\n"
+    "- One idea per sentence, about 15 words at most. Start from the reader: \"Kalau korang jual ...\", \"Maksudnya ...\", "
+    "\"Senang cerita ...\".\n"
+    "- Never copy an instrument's legal wording into a sentence (\"hendaklah\", \"berkuat kuasa\", \"pihak berkuasa "
+    "berwibawa\", \"adalah dimaklumkan\", \"menyalahi perundangan\"): say what it means (\"mesti\", \"terpakai "
+    "sekarang\", the body's own name, \"langgar undang-undang\"). The instrument and clause go in the citation.\n"
+    "- Verbs, not piles of nouns: \"NPRA boleh batalkan notifikasi\", not \"pembatalan notifikasi oleh pihak berkuasa\".\n"
+    "- A word the reader may not know is explained right there in everyday words, or in the footnote.\n"
+    "- Every slide, page and box reads as whole sentences, never as notes. A title is a short phrase or question a reader "
+    "understands alone (\"Apa itu chitosan?\", \"Siapa kena minta waranti?\").\n"
+    "Stiff -> natural, for the register only (never copy these facts):\n"
+    "  \"Operasi perniagaan hendaklah mematuhi semua perundangan dan peraturan yang berkuat kuasa.\" -> \"Syarikat korang "
+    "mesti ikut semua undang-undang, bukan peraturan halal sahaja.\"\n"
+    "  \"Ulasan ini menyenaraikan sifat yang menjadikan bahan tersebut menarik untuk produk penjagaan diri.\" -> \"Kenapa "
+    "pembuat kosmetik minat bahan ni? Ulasan tu bagi empat sebab.\"\n"
+    "  \"Notifikasi sebelum jual pasaran.\" -> \"Buat notifikasi dulu, baru jual.\"")
+
+
 MAX_POINTS = 5            # points on ONE slide; the number of slides has no limit (Wan, 9 Nov 2026)
 
 

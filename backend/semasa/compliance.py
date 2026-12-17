@@ -154,6 +154,18 @@ def avoid_line(indo_extra: Any) -> str:
             + "; ".join(items) + ".") if items else ""
 
 
+# Ingredient, chemical and scientific terms stay in their ORIGINAL form (Wan, 17 Dec 2026: "for term macam kitosan dan yang
+# lain, tulis dalam original term 'chitosan'", then "minyak kadena, polisakarida semua in English"). One sentence, added to every
+# writer that writes ws.regulab words (ideas, its revise, enrich, the comic writer, the Canva shortener); rules/compliance.json
+# `soft` warns on the Malay-ised forms that slipped through before.
+ORIGINAL_TERMS = (
+    "\nTECHNICAL TERMS IN THEIR ORIGINAL FORM. An ingredient, chemical, drug, plant oil or scientific term is written in its "
+    "original international form (the INCI name, or the English one), never Malay-ised: chitosan (not kitosan), polysaccharide "
+    "(not polisakarida), camphor (not kamfor), methyl salicylate (not metil salisilat), cade oil (not minyak kadena), "
+    "genotoxic (not genotoksik), biocompatible, antimicrobial, derivative, probiotic culture. A Latin name stays as written. "
+    "The sentence around it stays Malaysian Malay; everyday words (kimia, mineral, vitamin, bakteria) stay Malay.")
+
+
 MAX_POINTS = 5            # points on ONE slide; the number of slides has no limit (Wan, 9 Nov 2026)
 
 

@@ -492,3 +492,16 @@ def test_a_date_moved_off_the_end_of_a_sentence_is_still_the_same_figure():
     short = "Semak setiap produk sebelum tarikh akhir 17 Nov 2028, bagi semua jenama dan semua kilang anda."
     cr.fit(p, FakeLLM({"fields": {"p1_title": "Patuhi undang-undang", "p1_body": short}}))
     assert p.text["p1_body"].startswith("Semak setiap produk sebelum tarikh akhir 17 Nov 2028,")
+
+
+def test_every_writer_is_told_to_keep_ingredient_and_scientific_terms_in_their_original_form():
+    # Wan, 17 Dec 2026: "for term macam kitosan dan yang lain, tulis dalam original term 'chitosan'"
+    from semasa import comic_writer, compliance, enrich
+    for told in (compliance.ORIGINAL_TERMS, enrich.ENRICH, comic_writer.MALAY_RULE, cr.FIT):
+        assert "chitosan" in told and "kitosan" in told
+    flags = compliance.scan({"stream": "regulab", "lang": "bm", "platforms": ["instagram"],
+                             "text": {"bm": {"instagram": "Kitosan dan polisakarida dalam formula."}}, "slides": []})
+    assert any("Malay-ised" in f["msg"] and not f["hard"] for f in flags)
+    clean = compliance.scan({"stream": "regulab", "lang": "bm", "platforms": ["instagram"],
+                             "text": {"bm": {"instagram": "Chitosan dan polysaccharide dalam formula."}}, "slides": []})
+    assert not any("Malay-ised" in f["msg"] for f in clean)

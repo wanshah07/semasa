@@ -38,6 +38,10 @@ on:
         description: "Instead: draw every draft's carousel and single card again in Canva only (old artwork kept when Canva cannot)"
         type: boolean
         default: false
+      enrich:
+        description: "Instead: add the missing heatmap, flow chart and comic page to every draft carousel (words only; then run canva)"
+        type: boolean
+        default: false
 
 concurrency:
   # its own queue (23 Nov 2026): in the shared `media` group a waiting redraw was replaced by every newer media run, which is how the
@@ -131,6 +135,7 @@ jobs:
           ONLY: ${{ inputs.only }}
           THREADS: ${{ inputs.threads }}
           CANVA: ${{ inputs.canva }}
+          ENRICH: ${{ inputs.enrich }}
           SEND_NOW: ${{ inputs.send_now }}
           CHANNEL: ${{ inputs.channel }}
         run: |
@@ -142,6 +147,7 @@ jobs:
           if [ "$DRY" = "true" ]; then args="--dry"; fi
           if [ "$THREADS" = "true" ]; then args="$args --threads"; fi
           if [ "$CANVA" = "true" ]; then args="$args --canva"; fi
+          if [ "$ENRICH" = "true" ]; then args="$args --enrich"; fi
           if [ -n "$SEND_NOW" ]; then
             python -m semasa.rerender --send-now "$SEND_NOW" --channel "$CHANNEL"
             exit $?

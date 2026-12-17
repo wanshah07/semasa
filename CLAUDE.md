@@ -441,4 +441,14 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   in a house look (teal, green, black) its comic page job (`carousel_page`), as a `comic_carousel` slot always did; Semasa's own
   looks keep the slot's choice. A comic page that cannot be drawn leaves the carousel standing, as before. This is for drafts
   written from now on: a draft already written keeps its pages.
+  **Drafts already written get them through `rerender --enrich`** (Wan, same day: "Merge, add to existing";
+  `backend/semasa/enrich.py`, the Redraw workflow's `enrich` input). For each ws.regulab DRAFT carousel (never a single card,
+  never an approved post: those words are Wan's approved words) the writer adds the missing heatmap and/or flow chart from the
+  draft's OWN slides, caption and citation, inserted before the SUMBER page. A page of the wrong shape, or one bringing in a
+  figure or date the draft does not carry, is refused and the draft is left exactly as it was. A carousel with no comic page
+  gets its comic job (`carousel_page`); one that already has a comic keeps it ("Leave comics as is"). Status, slot and
+  caption never change, the old slides go to `versions`, and the flags are scanned again. The artwork is NOT redrawn here:
+  once the comics are drawn, `--canva --only <ids>` draws the sets in Canva, keeping the old artwork whenever Canva cannot.
+  `canva_render.figures` compares figures without the trailing full stop or comma the pattern swallows ("2028." at the end
+  of a sentence is "2028" in a table cell), for the shortener's check too; "5%" stays "5%".
 

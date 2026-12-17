@@ -83,7 +83,7 @@ def test_a_studio_look_is_drawn_by_studio_and_recorded(monkeypatch, _uploads):
     assert done["status"] == "done" and done["model"] == "studio-era" and done["meta"]["look"] == "era"
     # the hook slide is the cover (25 Nov 2026: slide 1 must differ): two drawn by Studio + the cover in front + the logo card
     assert done["meta"]["count"] == 4 and len(_uploads) == 4
-    assert seen == {"look": "era", "stream": "regulab", "eyebrow": "Kosmetik", "source": "NPRA, Garis Panduan",
+    assert seen == {"look": "era", "stream": "regulab", "eyebrow": "Kosmetik (NPRA)", "source": "NPRA, Garis Panduan",
                     "ground": None, "ground_mime": "image/jpeg", "size": None, "n": 2, "fit": False, "design": None,
                     "final": True, "offset": 1, "total": 4,    # a posted picture; the set's length with its cover and logo card
                     "mascots": [{"k": k, "url": f"/cards/mascots/{k}.webp"} for k in ("wave", "point", "confused", "shocked")]}

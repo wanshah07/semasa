@@ -482,3 +482,13 @@ def test_a_title_that_numbers_itself_loses_the_number_the_page_already_prints(wr
     deck = [{"title": "Lembaran mask", "points": []}, {"title": written, "lead": "Satu ayat.", "points": []},
             {"title": "SUMBER", "note": "Semak.", "points": []}]
     assert cr.plan(deck, look="teal", eyebrow="", citation=CITE, strict=False).text["p1_title"] == shown
+
+
+def test_a_date_moved_off_the_end_of_a_sentence_is_still_the_same_figure():
+    assert cr.figures("Had akhir 17 Nov 2028.") == cr.figures("17 Nov 2028, had akhir") == {"17", "2028"}
+    assert cr.figures("had 5%") != cr.figures("had 5")                            # a percentage is not a plain number
+    p = law_plan()
+    p.text["p1_body"] = "Semak setiap produk sebelum tarikh akhir 17 Nov 2028 bagi semua jenama dan semua kilang anda. " * 2
+    short = "Semak setiap produk sebelum tarikh akhir 17 Nov 2028, bagi semua jenama dan semua kilang anda."
+    cr.fit(p, FakeLLM({"fields": {"p1_title": "Patuhi undang-undang", "p1_body": short}}))
+    assert p.text["p1_body"].startswith("Semak setiap produk sebelum tarikh akhir 17 Nov 2028,")

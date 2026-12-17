@@ -157,6 +157,14 @@ EMPH = re.compile(r"\*([^*\n]+)\*")
 FIGURE = re.compile(r"\d[\d.,/:%-]*")
 # chat shorthand the shortener must not bring in (Wan's sample, 17 Dec 2026: "dlm" on a card)
 ABBREV = re.compile(r"\b(dlm|yg|utk|dgn|tdk|tak2|kpd|drpd|sbg|spt|sbb|krn|ttg|bg|blh|jgn|mcm|tpi|lps|sblm|thn|bln|org)\b")
+
+
+def figures(text: Any) -> set[str]:
+    """The figures in a text, as compared: "2028." at the end of a sentence and "2028" in a table cell are one figure, and the
+    "4-" of "4-MBC" counts as 4. Only the trailing punctuation the pattern swallows is dropped; "5%" stays "5%"."""
+    return {f.rstrip(".,:;/-") or f for f in FIGURE.findall(str(text or ""))} - {""}
+
+
 BIG_FIGURE = re.compile(r"^[~≈<>+\-]?\s*(RM\s?)?\d[\d.,]*\s*(%|x|×|k)?$", re.I)     # studio.js RE_HOUSE_FIG
 
 
@@ -449,7 +457,7 @@ def accept(p: Plan, name: str, old: str, new: str, max_chars: int, abbrev: dict[
         return None
     if len(WORD.findall(old)) > 1 and len(WORD.findall(new)) < 2:
         return None
-    if set(FIGURE.findall(new)) != set(FIGURE.findall(old)):
+    if figures(new) != figures(old):
         return None
     if set(ABBREV.findall(new.lower())) - set(ABBREV.findall(old.lower())):
         return None

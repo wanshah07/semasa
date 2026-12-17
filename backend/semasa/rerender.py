@@ -264,8 +264,9 @@ CANVA_KINDS = ("", "poster", "card")       # a carousel, and the 4:5 single card
 
 
 def canva_candidates(store: Any, only: set[str] | None = None) -> list[dict[str, Any]]:
-    """[{post, media}] for `--canva`: every finished carousel or single card on a ws.regulab DRAFT (or a named post). A draft has
-    no copy at a sender, so nothing is held or deleted; a carousel built on a picture drawn from a reference is left alone."""
+    """[{post, media}] for `--canva`: every finished carousel or single card on a ws.regulab DRAFT (or a named post) that
+    Canva has not drawn yet. A draft has no copy at a sender, so nothing is held or deleted; a carousel built on a picture
+    drawn from a reference is left alone."""
     states = ["draft"] + (["approved", "scheduled", "rejected"] if only else [])
     posts = db.fetch_all(lambda: store.table(db.POSTS).select("*").eq("stream", "regulab").in_("status", states).order("date"))
     out = []
@@ -278,7 +279,8 @@ def canva_candidates(store: Any, only: set[str] | None = None) -> list[dict[str,
         for media in store.table(db.MEDIA).select("*").in_("id", ids).eq("status", "done").execute().data or []:
             meta = media.get("meta") or {}
             if media.get("mode") == "slides" and str(meta.get("design") or "") in CANVA_KINDS \
-                    and meta.get("look") not in ("threads", "comic") and meta.get("bg") != "from_ref":
+                    and meta.get("look") not in ("threads", "comic") and meta.get("bg") != "from_ref" \
+                    and (only or not meta.get("canva")):           # already drawn by Canva: again only when named
                 out.append({"post": post, "media": media})
     return out
 
@@ -302,7 +304,8 @@ def redraw_canva(store: Any, media: dict[str, Any], settings: Any, llm: Any) -> 
     got = dict(now.get("meta") or {})
     if now.get("status") != "done" or not got.get("canva") or not got.get("slide_urls"):
         _restore(store, media)
-        return f"not Canva (status {now.get('status')}): {str(got.get('canva_fallback') or got.get('error') or '')[:160]}"
+        why = got.get("canva_fallback") or now.get("error") or ""      # process_slides keeps its error on the row, not in meta
+        return f"not Canva (status {now.get('status')}): {str(why)[:200]}"
     got.pop("canva_only", None)
     store.table(db.MEDIA).update({"meta": got}).eq("id", media["id"]).execute()
     return "done"

@@ -1,12 +1,12 @@
 """Canva renders the house carousels (Wan, 16 Dec 2026: "can semasa render and use template in canva and auto export to queue in
 semasa?" / "Canva renders it"; and before that: "MAKE SURE FOLLOW THIS 100%, DO NOT CHANGE ANYTHING").
 
-Wan's Canva carousel (GAYA RASMI, 10 pages since 17 Dec 2026, 1080x1080) is three Brand Templates, one per house style
+Wan's Canva carousel (GAYA RASMI, 12 pages since 17 Dec 2026, 1080x1080) is three Brand Templates, one per house style
 (rules/canva_templates.json): the same fillable fields in all three. For a teal, green or black ws.regulab carousel the worker
 
   1. sorts the written slides onto the Canva pages: the first slide is the cover, the last the SUMBER page, and between them a
      "date | what happens" slide is the timeline, a table of three columns is the heatmap, a "what to do now" slide of
-     "Question? | Action" rows is the flow chart, and every other slide is one of the numbered pages 01 to 04;
+     "Question? | Action" rows is the flow chart, and every other slide is one of the numbered pages 01 to 06;
   2. checks every word fits its Canva box at the Canva size, with the same fonts (Canva does not shrink text to fit: a cover
      title of three lines runs into the line under it). A slide that does not fit, or a set Canva's pages cannot hold, is
      not forced: the carousel is drawn by Semasa's own house renderer instead (studio.js), so no slot is missed;
@@ -15,7 +15,7 @@ Wan's Canva carousel (GAYA RASMI, 10 pages since 17 Dec 2026, 1080x1080) is thre
      JPEG bytes for media_generator to store and attach like any carousel. Nothing here posts anything: the pictures go to
      the post, and Wan's Approve click is still the only gate.
 
-The template's pages keep their order (cover, comic, timeline, 01-04, heatmap, flow chart, SUMBER); a page the post does not use
+The template's pages keep their order (cover, comic, timeline, 01-06, heatmap, flow chart, SUMBER); a page the post does not use
 is simply not exported, and the page count ("03 / 07") is written for the pages that are.
 
 Canva's sign-in: the Connect API's refresh token changes on every use, so it lives in semasa_canva_auth (supabase/104) and the
@@ -51,7 +51,7 @@ FONTS = ROOT / "web" / "public" / "cards" / "fonts"
 API = "https://api.canva.com/rest/v1"
 LOOKS = tuple(SPEC["templates"])                  # teal, green, black
 SINGLE = SPEC["single"]                           # the 4:5 single card and Kak Lin poster templates
-MAX_POINTS = sum(1 for k in SPEC["pages"] if k[0] == "p" and k[1:].isdigit())   # numbered pages 01-04
+MAX_POINTS = sum(1 for k in SPEC["pages"] if k[0] == "p" and k[1:].isdigit())   # numbered pages 01-06
 SETTINGS_KEY = "canva_render"
 POLL_S, POLL_MAX = 2.0, 90                        # a job is polled every 2 s for at most 3 minutes
 LOCK, LEASE_S, EARLY_S = "lock:", 90, 120         # a refresh holds the sign-in row for 90 s; a token is renewed 2 min early
@@ -363,7 +363,9 @@ def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
         ask = {"fields": {n: {"text": p.text[n], "max_chars": max(6, int(len(p.text[n]) * most / lines * 0.88))}
                           for n, (lines, most) in over.items()}}
         try:
-            out = llm.chat_json(FIT, json.dumps(ask, ensure_ascii=False), max_tokens=1600)
+            # retries=0 (17 Dec 2026): a thinking model that answers nothing spent the whole 300 s budget on its own retries,
+            # so the next model in the chain was never asked and three carousels fell back for want of an answer
+            out = llm.chat_json(FIT, json.dumps(ask, ensure_ascii=False), max_tokens=1600, retries=0)
         except Exception as exc:  # noqa: BLE001 - check() below says what is still too long
             log.info("canva words not shortened: %s", str(exc)[:120])
             break

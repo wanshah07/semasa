@@ -335,10 +335,10 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   a heatmap cell is a picture tile (red/amber/white, `tiles`) under two text layers (white and dark), one of which is left blank.
 - **Canva does not shrink text to fit.** A three-line cover title runs into the lead (proved in the first autofill test). So every
   field is measured first (`check`: Playfair Display Italic for the serif, Montserrat at +4% standing in for Canva Sans, which
-  cannot be used outside Canva) against its box in `fit`. A set that does not fit, more than four numbered pages, a last slide
+  cannot be used outside Canva) against its box in `fit`. A set that does not fit, more than six numbered pages, a last slide
   with points, or any Canva failure, is drawn by Semasa's own house renderer instead (`meta.canva_fallback` says why). A slot is
   never missed for Canva.
-- **Pages keep the template's order** (cover, comic, timeline, 01-04, heatmap, flow chart, SUMBER); unused pages are not exported
+- **Pages keep the template's order** (cover, comic, timeline, 01-06, heatmap, flow chart, SUMBER); unused pages are not exported
   and the page count is written for the ones that are. The writer is told the pages and their room (`ideas.HOUSE_RULES`).
 - **Sign-in**: Canva rotates the refresh token on every use, so it lives in `semasa_canva_auth` (supabase/104, service role only)
   and is written back before anything else. Wan connects once through the `canva-oauth` edge function, started by a ONE-TIME
@@ -392,3 +392,11 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   A comic carousel needs its comic's square drawing (`comic.art`), which a comic page job now keeps (`comic_job`: kept for
   `carousel_page` as well as for a film); comic pages drawn before 17 Dec 2026 have none, so their carousels keep the old artwork.
   Test: `tests/test_rerender.py`, `tests/test_carousel.py`, `tests/test_canva_render.py`.
+- **Pages 05 and 06, and a shortener that hands over** (Wan, 17 Dec 2026: "Fix both", after the first Canva-only redraw drew 6 of
+  24 drafts). Three drafts had six numbered pages, so the templates have 12 pages now: 05 and 06 are pages 8 and 9 (copies of 04,
+  `p5_*`, `p6_*`), and the heatmap, flow chart and SUMBER are 10, 11 and 12. The writer is still asked for at most four
+  (`ideas.HOUSE_RULES`); five and six are room for the sets already written. Three more fell back because the shortening model
+  never answered: the chain's first model thinks before it answers, spent all 1600 tokens thinking, timed out on its retry with
+  more room, and its own two retries used the whole 300-second budget, so the next model was never asked. `fit` now asks each
+  model once (`retries=0`). The redraw's reason line was empty for most drafts because `process_slides` keeps its error on the
+  row, not in `meta`; it reads the row now. `--canva` skips a set Canva already drew unless it is named in `only`.

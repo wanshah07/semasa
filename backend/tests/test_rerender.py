@@ -355,3 +355,23 @@ def test_canva_redraw_touches_nothing_while_canva_is_not_ready(monkeypatch):
     monkeypatch.setattr(media_generator, "process_slides", lambda *a: pytest.fail("drew without Canva"))
     res = rerender.run_canva(store, settings=object(), llm=None)
     assert res["done"] == 0 and "not ready" in res["lines"][0]
+
+
+def test_canva_redraw_skips_a_set_canva_already_drew_unless_named():
+    store = _canva_store(_slides("m1", look="teal", canva={"pages": ["cover", "end"]}), _slides("m2", look="journal"))
+    assert [c["media"]["id"] for c in rerender.canva_candidates(store)] == ["m2"]
+    assert {c["media"]["id"] for c in rerender.canva_candidates(store, {"pd"})} == {"m1", "m2"}
+
+
+def test_canva_redraw_reports_why_canva_could_not_draw_it(monkeypatch):
+    from semasa import canva_render
+    store = _canva_store(_slides("m1", look="journal"))
+    monkeypatch.setattr(canva_render, "ready", lambda st: True)
+
+    def refused(st, row, settings, llm):          # process_slides keeps its error on the row, not in meta
+        st.table(db.MEDIA).update({"status": "error", "error": "SlideError: Canva could not draw it: Skip: 7 numbered pages"}) \
+            .eq("id", row["id"]).execute()
+        return False
+    monkeypatch.setattr(media_generator, "process_slides", refused)
+    res = rerender.run_canva(store, settings=object(), llm=None)
+    assert "7 numbered pages" in res["lines"][0] and store.tables["media_generations"][0]["error"] is None

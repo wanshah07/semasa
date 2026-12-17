@@ -276,7 +276,9 @@ def test_an_idea_with_no_format_is_a_carousel_never_a_single_picture_unless_chos
 
 
 def _modes(store):
-    return sorted(str(m.get("mode")) for m in store.tables["media_generations"])
+    # a house-style carousel's comic page (Wan, 17 Dec 2026: "tambah komik page 2") is a page of the carousel, not a picture
+    # beside it: it is never attached to the post on its own (meta.carousel_page)
+    return sorted(str(m.get("mode")) for m in store.tables["media_generations"] if not (m.get("meta") or {}).get("carousel_page"))
 
 
 def test_a_poster_and_a_carousel_are_written_with_no_ai_picture_beside_them(offline):

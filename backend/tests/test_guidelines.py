@@ -758,3 +758,20 @@ def test_a_comic_first_idea_with_two_pages_makes_two_linked_comic_jobs_and_a_cas
     assert comics[1]["meta"]["comic"]["story_job"] == comics[0]["id"] and "story_job" not in comics[0]["meta"]["comic"]
     assert carousel["meta"]["comic_page_jobs"] == [c["id"] for c in comics]
     assert all(c["meta"]["carousel_page"] is True and "A CASE STUDY" in c["meta"]["brief"] for c in comics)
+
+
+def test_every_house_style_carousel_opens_with_a_comic_and_is_told_to_draw_a_heatmap_and_a_flow_chart(monkeypatch):
+    # Wan, 17 Dec 2026: "tambah komik page 2, dan flowchart (create soalan dan tindakan sendiri dari context), tambah heatmap
+    # (create sendiri jadual 3 jalur)"
+    for look in ideas.HOUSE_LOOKS:
+        llm = Seq(_answer([COVER, FLOW, NUM, LAST]))
+        store, _ = _run(llm, monkeypatch, brief={"look": look})
+        jobs = store.tables["media_generations"]
+        comic = [j for j in jobs if j["meta"].get("design") == "comic"]
+        carousel = next(j for j in jobs if j["meta"].get("design") != "comic")
+        assert len(comic) == 1 and comic[0]["meta"]["carousel_page"] is True, look
+        assert carousel["meta"]["comic_page_job"] == comic[0]["id"], look
+        flat = " ".join(llm.seen[0][0].split())
+        assert "HEATMAP, ALWAYS" in flat and "FLOW CHART, ALWAYS" in flat and "optional HEATMAP" not in flat, look
+    own, _ = _run(Seq(_answer([COVER, FLOW, NUM, LAST])), monkeypatch, brief={"look": "classic"})
+    assert not any(j["meta"].get("design") == "comic" for j in own.tables["media_generations"]), "Semasa's own looks: no comic"

@@ -431,4 +431,24 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   A numbered page's title that numbers itself ("01 | Kira sebagai ramuan", "2. ...", "03 - ...") loses that number
   (`OWN_NUMBER`), because the page prints its own large 01 beside it (the first sample after #438). Only a number followed by
   a separator goes: "4-MBC" and "3 perubahan" stay.
+- **Every house-style carousel: a comic on page 2, a heatmap and a flow chart** (Wan, 17 Dec 2026, with the comic and flow
+  chart pages of the Canva check as the picture: "tambah komik page 2, dan flowchart (create soalan dan tindakan sendiri dari
+  context), tambah heatmap (create sendiri jadual 3 jalur)"). Before, the writer was told the heatmap and flow chart were
+  optional, and almost every set came back as plain numbered pages; the comic page came only from a `comic_carousel` slot.
+  Now `HOUSE_RULES` asks for the HEATMAP and the FLOW CHART ALWAYS: the writer picks the table's 3 rows and 3 columns and the
+  chart's 3 questions from the story's own context, while every fact in a cell or an action is still the SOURCE's. The
+  timeline stays optional (it needs exactly 3 dates, which cannot be made up). `process_idea` gives every ws.regulab carousel
+  in a house look (teal, green, black) its comic page job (`carousel_page`), as a `comic_carousel` slot always did; Semasa's own
+  looks keep the slot's choice. A comic page that cannot be drawn leaves the carousel standing, as before. This is for drafts
+  written from now on: a draft already written keeps its pages.
+  **Drafts already written get them through `rerender --enrich`** (Wan, same day: "Merge, add to existing";
+  `backend/semasa/enrich.py`, the Redraw workflow's `enrich` input). For each ws.regulab DRAFT carousel (never a single card,
+  never an approved post: those words are Wan's approved words) the writer adds the missing heatmap and/or flow chart from the
+  draft's OWN slides, caption and citation, inserted before the SUMBER page. A page of the wrong shape, or one bringing in a
+  figure or date the draft does not carry, is refused and the draft is left exactly as it was. A carousel with no comic page
+  gets its comic job (`carousel_page`); one that already has a comic keeps it ("Leave comics as is"). Status, slot and
+  caption never change, the old slides go to `versions`, and the flags are scanned again. The artwork is NOT redrawn here:
+  once the comics are drawn, `--canva --only <ids>` draws the sets in Canva, keeping the old artwork whenever Canva cannot.
+  `canva_render.figures` compares figures without the trailing full stop or comma the pattern swallows ("2028." at the end
+  of a sentence is "2028" in a table cell), for the shortener's check too; "5%" stays "5%".
 

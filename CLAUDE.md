@@ -428,4 +428,7 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   never shows. Canva pages had been dropping the writer's definitions since they began. The cover (all three templates) is
   centred: label, title (800 wide), lead (700 wide, `fit.cover_lead`), the short rule under the title at the centre, and a
   smaller circle (160) in the corner. Test: `tests/test_canva_render.py`.
+  A numbered page's title that numbers itself ("01 | Kira sebagai ramuan", "2. ...", "03 - ...") loses that number
+  (`OWN_NUMBER`), because the page prints its own large 01 beside it (the first sample after #438). Only a number followed by
+  a separator goes: "4-MBC" and "3 perubahan" stay.
 

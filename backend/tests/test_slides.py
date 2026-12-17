@@ -276,7 +276,7 @@ class FakeLLM:
     def configured(self):
         return True
 
-    def chat_json(self, system, user, max_tokens=0, model=None):
+    def chat_json(self, system, user, max_tokens=0, model=None, **kw):
         self.seen.append((system, user))
         return self.out
 

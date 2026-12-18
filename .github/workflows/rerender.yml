@@ -38,6 +38,10 @@ on:
         description: "Instead: draw every draft's carousel and single card again in Canva only (old artwork kept when Canva cannot)"
         type: boolean
         default: false
+      plain:
+        description: "Instead: rewrite draft carousels' captions and pages in plain words (words only; then run canva)"
+        type: boolean
+        default: false
       enrich:
         description: "Instead: add the missing heatmap, flow chart and comic page to every draft carousel (words only; then run canva)"
         type: boolean
@@ -136,6 +140,7 @@ jobs:
           THREADS: ${{ inputs.threads }}
           CANVA: ${{ inputs.canva }}
           ENRICH: ${{ inputs.enrich }}
+          PLAIN: ${{ inputs.plain }}
           SEND_NOW: ${{ inputs.send_now }}
           CHANNEL: ${{ inputs.channel }}
         run: |
@@ -148,6 +153,7 @@ jobs:
           if [ "$THREADS" = "true" ]; then args="$args --threads"; fi
           if [ "$CANVA" = "true" ]; then args="$args --canva"; fi
           if [ "$ENRICH" = "true" ]; then args="$args --enrich"; fi
+          if [ "$PLAIN" = "true" ]; then args="$args --plain"; fi
           if [ -n "$SEND_NOW" ]; then
             python -m semasa.rerender --send-now "$SEND_NOW" --channel "$CHANNEL"
             exit $?

@@ -493,3 +493,15 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   that page counted as a difference for ever, so a correct redraw could never clear the flag; `compliance.drawn_words` /
   `drawnWords` leave it out of the comparison. Three shared cases in `rules/cases.json`.
 
+
+## MBOT CPD reader (18 Dec 2026)
+
+- Wan: CPD sessions from MBOT's Facebook page onto his calendar, then "you will report to me not semasa". `backend/semasa/mbot_cpd.py`
+  reads facebook.com/LembagaTeknologisMalaysia with its own throwaway Facebook login, `PW_STORAGE_STATE_FB_B64`
+  (`python ops/instagram_login.py facebook`), else the sweep's `PW_STORAGE_STATE_B64` (which on 18 Dec 2026 held no signed-in
+  Facebook session, so only the newest post showed: the report then says `complete: false` with a warning), flags each post `cpd` /
+  `session` (its words and the text Facebook reads off its picture), and writes ONE JSON file. `mbot-cpd.yml` (daily 08:05 MYT)
+  commits it to `mbot/mbot_cpd.json` on the branch `data/mbot-cpd` (`[skip ci]`). Wan's own check outside Semasa reads it there.
+- It writes nothing to Semasa: no database row, feed, brain entry, post or Telegram message (`test_mbot_cpd.py` checks the
+  imports). A failed read still commits the file with `ok: false` and the reason, and the run then fails so the watchdog sees it.
+- LinkedIn is not read: it shows a logged-out reader one post and then a robot check.

@@ -1207,6 +1207,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
                                  bank=bank, hint=hint, style_block=writing_styles.block(style, stream=stream), story=story)
     fmt = format_of(idea)
     system += copywriting.block(copywriting.kind_of(idea, stream, fmt))
+    system += compliance.ORIGINAL_TERMS
     # the mode of this post (Wan, 10 Nov 2026): Wan's own pick on the idea, else chosen from the content and rotated with the
     # modes used lately, the same way a film's is; it changes the arrangement of the facts, never the voice or a rule
     mode = str((idea.get("brief") or {}).get("mode") or "") if isinstance(idea.get("brief"), dict) else ""
@@ -1591,7 +1592,8 @@ def revise_one(store: Any, llm: LLM, post: dict[str, Any], settings: dict[str, A
         except Exception:  # noqa: BLE001 - the revision still works, with the default style
             idea = {}
     bank = hook_bank.pick(store, idea, settings)
-    system += (antislop.prompt_block() + compliance.avoid_line(indo_extra) + writer_block(settings.get("writer"), stream)
+    system += (antislop.prompt_block() + compliance.avoid_line(indo_extra) + compliance.ORIGINAL_TERMS
+               + writer_block(settings.get("writer"), stream)
                + writing_styles.block(writing_styles.pick(store, idea, settings), stream=stream)
                + copywriting.block(copywriting.kind_of(idea, stream))
                + hook_bank.block(None, stream, bank, hook_learning.hint(store, bank)))

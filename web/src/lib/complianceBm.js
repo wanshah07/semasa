@@ -42,6 +42,7 @@ export const MSG_BM = {
   "opens with 'Tahukah anda'": "dibuka dengan 'Tahukah anda'",
   "AI cliché opener": "pembuka klise AI",
   "government-memo BM": "BM gaya memo kerajaan",
+  "Malay-ised ingredient or scientific term: write the original name (chitosan, camphor)": "istilah bahan atau saintifik dalam bentuk Melayu: tulis nama asal (chitosan, camphor)",
   "AI tell: 'bukan sekadar X, malah Y'": "tanda AI: 'bukan sekadar X, malah Y'",
   "AI tell: 'not just X, it's Y'": "tanda AI: 'not just X, it's Y'",
   "AI tell: a chatbot closer": "tanda AI: penutup gaya chatbot",

@@ -33,7 +33,9 @@ MALAY_RULE = (
     "LANGUAGE. Every word of this comic, the title, every bubble and the source line, is in natural Malaysian Malay (Bahasa "
     "Malaysia), never English and never Bahasa Indonesia, whatever language the BRIEF is in: carry its meaning over. Official "
     "names (an Act, a guideline, an organisation, a product), clause numbers, dates and figures stay exactly as the BRIEF "
-    "writes them; every other word is Malay. No English words in a bubble except a name that has no Malay form.")
+    "writes them; every other word is Malay. No English words in a bubble except a name that has no Malay form, and an "
+    "ingredient, chemical, drug or scientific term, which keeps its original international name (chitosan, camphor, "
+    "polysaccharide, methyl salicylate: never kitosan, kamfor, polisakarida, metil salisilat; Wan, 17 Dec 2026).")
 SHORT_LIMIT = 80          # a bubble shortened because it was over the limit is brought to this
 FIT_LIMITS = (70, 55)     # bubbles shortened, in turn, to fit the space a drawing left above the people
 _FIGURE = re.compile(r"\d+(?:[.,/]\d+)*")

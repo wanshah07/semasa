@@ -494,6 +494,16 @@ def test_a_date_moved_off_the_end_of_a_sentence_is_still_the_same_figure():
     assert p.text["p1_body"].startswith("Semak setiap produk sebelum tarikh akhir 17 Nov 2028,")
 
 
+def test_a_table_opened_with_perkara_is_headed_by_that_row_whatever_its_columns_say():
+    heat = {"title": "Tiga bahan perisa larangan", "lead": "Jadual Kelapan.", "note": "Ya | Tidak",
+            "points": ["Perkara | Dalam Jadual | Boleh guna | Status", "Minyak kadena | Ya | Tidak | Dilarang",
+                       "Kokaina | Ya | Tidak | Dilarang", "Nitrobenzena | Ya | Tidak | Dilarang"]}
+    deck = [{"title": "Perisa", "points": []}, {"title": "Satu", "lead": "Satu ayat.", "points": []}, heat,
+            {"title": "SUMBER", "note": "Semak.", "points": []}]
+    p = cr.plan(deck, look="teal", eyebrow="", citation=CITE, strict=False)
+    assert "heat" in p.pages and p.text["heat_col2"] == "Boleh guna" and p.text["heat_row1"] == "Minyak kadena"
+
+
 def test_every_writer_is_told_to_keep_ingredient_and_scientific_terms_in_their_original_form():
     # Wan, 17 Dec 2026: "for term macam kitosan dan yang lain, tulis dalam original term 'chitosan'"
     from semasa import comic_writer, compliance, enrich

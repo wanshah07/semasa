@@ -1,6 +1,6 @@
 {
  "source": "https://www.facebook.com/LembagaTeknologisMalaysia",
- "read_at": "2026-12-18T14:25:35.414749+00:00",
+ "read_at": "2026-12-18T15:00:00.600076+00:00",
  "ok": true,
  "error": "",
  "complete": false,
@@ -15,5 +15,5 @@
    "session": false
   }
  ],
- "warning": "the saved login holds no signed-in Facebook session (c_user/xs), so Facebook showed only the page's newest post(s); save a fresh Facebook login as PW_STORAGE_STATE_B64 (ops/SOCIAL-LOGIN.md)"
+ "warning": "the saved login holds no signed-in Facebook session (c_user/xs), so Facebook showed only the page's newest post(s); save a throwaway Facebook login as PW_STORAGE_STATE_FB_B64 (python ops/instagram_login.py facebook)"
 }

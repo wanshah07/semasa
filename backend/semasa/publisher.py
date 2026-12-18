@@ -87,6 +87,8 @@ def scan_entry(m: dict[str, Any]) -> dict[str, Any]:
     if m.get("mode") == "slides":
         # a Design-tab artwork carries its own words; a post's carousel is a drawing of the post's slides
         entry["artwork" if meta.get("design") else "slides"] = meta.get("slides") or []
+        if meta.get("undrawn") and not meta.get("design"):
+            entry["undrawn"] = True
     return entry
 
 

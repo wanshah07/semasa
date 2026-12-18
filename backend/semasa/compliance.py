@@ -341,6 +341,12 @@ def slide_body(sl: dict[str, Any]) -> str:
     return "\n".join([sl.get("title") or "", *(sl.get("points") or []), *(sl.get(k) or "" for k in SLIDE_WORDS if k != "foot")])
 
 
+def drawn_words(raw: Any) -> list[Any]:
+    """The words a drawn set was drawn from, without the hook slide the renderer puts in front of a content first slide
+    (carousel.with_front_cover): that page is the renderer's, not a slide written here, so it never counts as a difference."""
+    return [s for s in raw if not (isinstance(s, dict) and s.get("front_cover"))] if isinstance(raw, list) else []
+
+
 def slides_key(raw: Any) -> str:
     """Comparable form of a slide list: equal keys mean the same words."""
     return json.dumps(normalise_slides(raw), ensure_ascii=False, separators=(",", ":"))
@@ -545,8 +551,9 @@ def scan(post: dict[str, Any], brand: dict[str, Any] | None = None,
     for k, m in enumerate(post.get("media") or []):
         if isinstance(m, dict) and "artwork" in m:
             artwork(normalise_slides(m["artwork"]), f"Design {k + 1}, slide")
-    drawn = [m.get("slides") for m in (post.get("media") or []) if isinstance(m, dict) and "slides" in m]
-    if any(slides_key(d) != slides_key(slides) for d in drawn):
+    drawn = [m for m in (post.get("media") or []) if isinstance(m, dict) and "slides" in m]
+    # `undrawn`: the words on the job were changed (enrich, Tulis semula bahasa mudah) and the pictures not drawn again yet
+    if any(m.get("undrawn") or slides_key(drawn_words(m.get("slides"))) != slides_key(slides) for m in drawn):
         add(True, "Slides", "the slide pictures carry different words from the slides written here. "
                             "Draw them again (Jana slaid) so what is sent is what was checked.")
     elif slides and not drawn:

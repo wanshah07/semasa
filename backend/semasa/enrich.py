@@ -41,7 +41,7 @@ with a key for each page in "want" and nothing else:
   6 words) and the action the carousel supports (at most 14 words).
 The rows, columns and questions are yours to choose. Every FACT in them must already be in the slides, caption or citation:
 never a new figure, date, status, rule, product or body. No asterisks, emoji, hashtags, URL or call to action.""" + \
-    compliance.ORIGINAL_TERMS
+    compliance.ORIGINAL_TERMS + compliance.PLAIN_VOICE
 
 
 def kinds(slides: list[dict[str, Any]]) -> set[str]:

@@ -111,6 +111,7 @@ def enrich_one(store: Any, llm: Any, post: dict[str, Any], media: dict[str, Any]
     meta = dict(media.get("meta") or {})
     if not want and compliance.normalise_slides(meta.get("slides")) != slides:
         meta["slides"] = slides         # a run stopped between the post and its carousel job: the job draws what the post says
+        meta["undrawn"] = True          # ...and its pictures still carry the old words until they are drawn again
     comic = not (meta.get("comic_page_job") or meta.get("comic_page_jobs"))
     added: list[str] = []
     if want:
@@ -145,6 +146,7 @@ def enrich_one(store: Any, llm: Any, post: dict[str, Any], media: dict[str, Any]
         if not got:
             return "not changed: the post is no longer a draft"
         meta["slides"] = new
+        meta["undrawn"] = True
         added += want
     if comic:
         idea = (store.table(db.IDEAS).select("*").eq("id", post.get("idea_id")).limit(1).execute().data or [None])[0] \
@@ -292,7 +294,7 @@ def plain_one(store: Any, llm: Any, post: dict[str, Any], media: dict[str, Any],
             "slides": new, "flags": flags, "hard_flags": compliance.hard_count(flags),
             "versions": [*(now.get("versions") or []), {"slides": slides, "at": ideas.stamp(), "why": PLAIN_NOTE}][-20:],
         }).eq("id", post["id"]).eq("status", "draft").execute()
-        meta = {**(media.get("meta") or {}), "slides": new}
+        meta = {**(media.get("meta") or {}), "slides": new, "undrawn": True}     # pictures stay old until drawn again
         store.table(db.MEDIA).update({"meta": meta}).eq("id", media["id"]).execute()
     said.append(f"{changed} of {n} pages in plain words")
     return ", ".join(said)

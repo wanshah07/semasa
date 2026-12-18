@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Expand, ImageIcon, Layers, Loader2, Minimize2, Paintbrush, Palette, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { SLIDE_WORDS, isPromo, normaliseSlides, slidesKey } from "../lib/compliance";
+import { SLIDE_WORDS, isPromo, drawnWords, normaliseSlides, slidesKey } from "../lib/compliance";
 import { cardFromCaption, slidesFromCaption } from "../lib/cards/fromCaption";
 import { fixFullRows } from "../lib/fixFull";
 import { limitSlides, writtenCap } from "../lib/limitSlides";
@@ -57,7 +57,8 @@ export default function SlidesEditor({ post, rows, setRows, locked, jobs, attach
   const latest = jobs[0];
   const latestDone = jobs.find((j) => j.status === "done");
   const drawing = !!latest && (latest.status === "pending" || latest.status === "processing");      // one drawing at a time: a second costs a second set of pictures
-  const drawnStale = latestDone && slidesKey(latestDone.meta?.slides) !== slidesKey(fromRows(rows));
+  const drawnStale = latestDone && (!!latestDone.meta?.undrawn
+    || slidesKey(drawnWords(latestDone.meta?.slides)) !== slidesKey(fromRows(rows)));
   const set = (i, patch) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   // keep, change or remove the poster's small picture: the drawn set goes back to the worker with the choice (backend stickers.py)
   const sticker = async (patch) => {

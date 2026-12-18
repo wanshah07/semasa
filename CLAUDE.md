@@ -484,4 +484,12 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   keeps its number of points and keeps a title it had; any other page stays as it was. The footnote is never rewritten (it is
   the glossary's own wording). Old slides go to `versions`, the carousel job's slides follow, flags are scanned again. Words
   only: `--canva --only` draws them after.
+  **Stale artwork is checked against what was DRAWN, not what the job says** (18 Dec 2026, found after the plain rewrite of 21
+  drafts). Two faults made the "slide pictures carry different words" check wrong both ways: (1) `enrich` and `--plain` write
+  the new words onto the carousel job (so the next draw uses them) before anything is drawn, so a set Canva or a redraw then
+  failed to draw read as current; they now also set `meta.undrawn`, which `scan_entry`/`scanMedia` carry and the scan blocks
+  on, and a finished drawing (`media_generator`, the one `meta.update(slides=written, ...)`) clears it. (2) A drawing whose
+  first slide is content gets the renderer's own hook slide in front (`carousel.with_front_cover`, `front_cover: true`), and
+  that page counted as a difference for ever, so a correct redraw could never clear the flag; `compliance.drawn_words` /
+  `drawnWords` leave it out of the comparison. Three shared cases in `rules/cases.json`.
 

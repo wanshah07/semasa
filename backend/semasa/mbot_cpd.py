@@ -2,8 +2,10 @@
 
 Wan, a registered technologist (Ts.), wants every MBOT webinar or session that gives CPD points on his calendar. MBOT (Malaysia
 Board of Technologists, facebook.com/LembagaTeknologisMalaysia) announces them on Facebook and LinkedIn, not on its website.
-A logged-out browser sees only Facebook's login page, so this reads the page with the saved login Semasa already keeps for
-Facebook (the secret PW_STORAGE_STATE_B64, social_web.storage_state_path; ops/SOCIAL-LOGIN.md).
+A logged-out browser sees only Facebook's login page or the newest post, so this reads the page with a saved throwaway Facebook
+login: its own secret PW_STORAGE_STATE_FB_B64 when set (`python ops/instagram_login.py facebook`), else the sweep's
+PW_STORAGE_STATE_B64 (social_web.storage_state_path; ops/SOCIAL-LOGIN.md). On 18 Dec 2026 the sweep's secret held no signed-in
+Facebook session, so the reader saw one post: that is why it has a secret of its own.
 
 It reports to Wan, NOT to Semasa (Wan, 18 Dec 2026: "you will report to me not semasa"): nothing here writes to the database,
 the feed, the AI brain, Telegram or any post. It writes one JSON file (`--out`); the workflow mbot-cpd.yml commits that file to
@@ -22,6 +24,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -117,12 +120,29 @@ def read(page: Any, now: datetime) -> tuple[list[dict[str, Any]], str]:
     return sorted(posts.values(), key=lambda p: p["posted_at"], reverse=True), ""
 
 
+OWN_SECRET = "PW_STORAGE_STATE_FB_B64"
+
+
+def state_path() -> str | None:
+    """A Playwright storage-state file: the reader's own Facebook login when its secret holds one, else the sweep's."""
+    own, how = social_web._read_secret(OWN_SECRET)
+    cookies = [c for c in (own or {}).get("cookies") or [] if "facebook.com" in str(c.get("domain") or "")]
+    if not cookies:
+        log.info("%s: %s; using the sweep's saved login", OWN_SECRET, how if own is None else "no facebook cookie")
+        return social_web.storage_state_path()
+    log.info("%s: %d facebook cookie(s), session %s", OWN_SECRET, len(cookies), "present" if signed_in(cookies) else "MISSING")
+    fd, path = tempfile.mkstemp(suffix=".json", prefix="pwstate-")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump({"cookies": cookies, "origins": []}, fh)
+    return path
+
+
 def run(now: datetime) -> dict[str, Any]:
-    state = social_web.storage_state_path()
+    state = state_path()
     report: dict[str, Any] = {"source": f"{social_web.FB_BASE}/{HANDLE}", "read_at": now.isoformat(), "ok": False,
                               "error": "", "complete": False, "posts": []}
     if not state:
-        report["error"] = "no saved login (the secret PW_STORAGE_STATE_B64 is not set; see ops/SOCIAL-LOGIN.md)"
+        report["error"] = "no saved login (neither PW_STORAGE_STATE_FB_B64 nor PW_STORAGE_STATE_B64 is set; ops/SOCIAL-LOGIN.md)"
         return report
     try:
         from playwright.sync_api import sync_playwright
@@ -147,7 +167,8 @@ def run(now: datetime) -> dict[str, Any]:
     report.update(ok=not why, error=why, posts=posts, complete=session and not why)
     if not session and not why:
         report["warning"] = ("the saved login holds no signed-in Facebook session (c_user/xs), so Facebook showed only the "
-                             "page's newest post(s); save a fresh Facebook login as PW_STORAGE_STATE_B64 (ops/SOCIAL-LOGIN.md)")
+                             "page's newest post(s); save a throwaway Facebook login as PW_STORAGE_STATE_FB_B64 "
+                             "(python ops/instagram_login.py facebook)")
     return report
 
 

@@ -1,6 +1,6 @@
 name: MBOT CPD (for Wan)
 
-# Reads MBOT's Facebook page (facebook.com/LembagaTeknologisMalaysia) with Semasa's saved Facebook login and keeps its newest
+# Reads MBOT's Facebook page (facebook.com/LembagaTeknologisMalaysia) with a saved throwaway Facebook login and keeps its newest
 # posts, each flagged when it mentions CPD, in mbot/mbot_cpd.json on the branch data/mbot-cpd (backend/semasa/mbot_cpd.py).
 # Wan, 18 Dec 2026: "you will report to me not semasa": this writes NOTHING to Semasa (no database row, feed, post or Telegram).
 # Wan's own daily check reads the file from that branch, puts upcoming CPD sessions on his calendar and tells him.
@@ -9,8 +9,6 @@ on:
   schedule:
     - cron: "5 0 * * *"
   workflow_dispatch:
-  push:                           # TEMPORARY: one test run from the PR branch; removed before merge
-    branches: [mbot-cpd-reader]
 
 concurrency:
   group: mbot-cpd
@@ -41,7 +39,8 @@ jobs:
       - name: Read MBOT's page
         id: read
         env:
-          PW_STORAGE_STATE_B64: ${{ secrets.PW_STORAGE_STATE_B64 }}
+          PW_STORAGE_STATE_FB_B64: ${{ secrets.PW_STORAGE_STATE_FB_B64 }}   # the reader's own Facebook login, when set
+          PW_STORAGE_STATE_B64: ${{ secrets.PW_STORAGE_STATE_B64 }}         # else the sweep's
         run: |
           set +e
           python -m semasa.mbot_cpd --out "$RUNNER_TEMP/mbot_cpd.json"

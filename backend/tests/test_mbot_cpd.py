@@ -60,3 +60,23 @@ def test_a_session_needs_both_facebook_session_cookies():
     assert mbot_cpd.signed_in(fb) is True
     assert mbot_cpd.signed_in(fb[:1] + [{"name": "datr", "domain": ".facebook.com"}]) is False
     assert mbot_cpd.signed_in([{"name": "c_user", "domain": ".instagram.com"}, fb[1]]) is False
+
+
+def test_its_own_facebook_secret_is_used_when_it_holds_facebook_cookies(monkeypatch):
+    import base64
+
+    state = {"cookies": [{"name": "c_user", "value": "1", "domain": ".facebook.com", "path": "/"},
+                         {"name": "xs", "value": "2", "domain": ".facebook.com", "path": "/"},
+                         {"name": "sessionid", "value": "3", "domain": ".instagram.com", "path": "/"}]}
+    monkeypatch.setenv(mbot_cpd.OWN_SECRET, base64.b64encode(json.dumps(state).encode()).decode())
+    monkeypatch.setattr(mbot_cpd.social_web, "storage_state_path", lambda: "SWEEP")
+    path = mbot_cpd.state_path()
+    assert path != "SWEEP"
+    got = json.loads(open(path, encoding="utf-8").read())
+    assert [c["name"] for c in got["cookies"]] == ["c_user", "xs"]        # Facebook's cookies only
+
+
+def test_without_its_own_secret_the_sweeps_login_is_used(monkeypatch):
+    monkeypatch.delenv(mbot_cpd.OWN_SECRET, raising=False)
+    monkeypatch.setattr(mbot_cpd.social_web, "storage_state_path", lambda: "SWEEP")
+    assert mbot_cpd.state_path() == "SWEEP"

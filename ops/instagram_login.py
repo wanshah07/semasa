@@ -9,6 +9,10 @@ REDDIT ALONE (Wan, 24 Nov 2026: "yes set up reddit login"): `python instagram_lo
 and writes `secret-reddit.txt`, to be saved as the secret PW_STORAGE_STATE_REDDIT_B64. Reddit refuses the shared connection the sweep
 used (429 Too Many Requests on every run); with its own login the sweep reads Reddit as its own visitor. No other secret is touched.
 
+FACEBOOK ALONE (Wan, 18 Dec 2026, the MBOT CPD reader): `python instagram_login.py facebook` asks for a throwaway Facebook
+login only and writes `secret-facebook.txt`, to be saved as the secret PW_STORAGE_STATE_FB_B64. Only backend/semasa/mbot_cpd.py
+reads it; the sweep's own PW_STORAGE_STATE_B64 is not touched.
+
 Run it on your own computer (Windows PowerShell is fine), from any folder:
 
     python -m pip install playwright
@@ -35,7 +39,8 @@ ESSENTIAL = {"sessionid", "ds_user_id", "csrftoken", "mid", "ig_did", "c_user", 
              "reddit_session", "token_v2", "loid", "edgebucket", "csv"}
 # one platform on its own: the word after the file name -> (the file written, the GitHub secret it is saved as, where to log in)
 ALONE = {"instagram": ("secret-instagram.txt", "PW_STORAGE_STATE_IG_B64", "https://www.instagram.com/"),
-         "reddit": ("secret-reddit.txt", "PW_STORAGE_STATE_REDDIT_B64", "https://www.reddit.com/login/")}
+         "reddit": ("secret-reddit.txt", "PW_STORAGE_STATE_REDDIT_B64", "https://www.reddit.com/login/"),
+         "facebook": ("secret-facebook.txt", "PW_STORAGE_STATE_FB_B64", "https://www.facebook.com/login/")}
 
 
 def encoded(state: dict) -> str:

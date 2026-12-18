@@ -53,3 +53,10 @@ def test_the_reader_writes_nowhere_but_its_file():
     src = open(mbot_cpd.__file__, encoding="utf-8").read()
     for word in ("db.", "store", "supabase", "telegram", "brain", "intake"):
         assert f"import {word}" not in src and f"from .{word}" not in src
+
+
+def test_a_session_needs_both_facebook_session_cookies():
+    fb = [{"name": "c_user", "domain": ".facebook.com"}, {"name": "xs", "domain": ".facebook.com"}]
+    assert mbot_cpd.signed_in(fb) is True
+    assert mbot_cpd.signed_in(fb[:1] + [{"name": "datr", "domain": ".facebook.com"}]) is False
+    assert mbot_cpd.signed_in([{"name": "c_user", "domain": ".instagram.com"}, fb[1]]) is False

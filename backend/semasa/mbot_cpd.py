@@ -80,6 +80,16 @@ def to_post(raw: dict[str, Any], now: datetime) -> dict[str, Any] | None:
             "image_text": alt, **classify(got["text"], alt)}
 
 
+FB_SESSION = ("c_user", "xs")      # a signed-in Facebook session's two cookies: their NAMES are read, never the values
+
+
+def signed_in(cookies: list[dict[str, Any]]) -> bool:
+    """Whether the browser holds a signed-in Facebook session. Without one Facebook shows a page's newest post or two and no
+    more (social_web's note of 13 Nov 2026), so a report read that way is marked incomplete."""
+    names = {str(c.get("name")) for c in cookies if "facebook.com" in str(c.get("domain") or "")}
+    return all(n in names for n in FB_SESSION)
+
+
 def read(page: Any, now: datetime) -> tuple[list[dict[str, Any]], str]:
     """MBOT's newest posts, newest first, or ([], why) when Facebook would not show them."""
     try:
@@ -110,7 +120,7 @@ def read(page: Any, now: datetime) -> tuple[list[dict[str, Any]], str]:
 def run(now: datetime) -> dict[str, Any]:
     state = social_web.storage_state_path()
     report: dict[str, Any] = {"source": f"{social_web.FB_BASE}/{HANDLE}", "read_at": now.isoformat(), "ok": False,
-                              "error": "", "posts": []}
+                              "error": "", "complete": False, "posts": []}
     if not state:
         report["error"] = "no saved login (the secret PW_STORAGE_STATE_B64 is not set; see ops/SOCIAL-LOGIN.md)"
         return report
@@ -125,6 +135,7 @@ def run(now: datetime) -> dict[str, Any]:
             try:
                 ctx = browser.new_context(storage_state=state, locale="en-MY", timezone_id="UTC",
                                           viewport={"width": 1280, "height": 2400})
+                session = signed_in(ctx.cookies())
                 posts, why = read(ctx.new_page(), now)
             finally:
                 browser.close()
@@ -133,7 +144,10 @@ def run(now: datetime) -> dict[str, Any]:
             os.unlink(state)
         except OSError:
             pass
-    report.update(ok=not why, error=why, posts=posts)
+    report.update(ok=not why, error=why, posts=posts, complete=session and not why)
+    if not session and not why:
+        report["warning"] = ("the saved login holds no signed-in Facebook session (c_user/xs), so Facebook showed only the "
+                             "page's newest post(s); save a fresh Facebook login as PW_STORAGE_STATE_B64 (ops/SOCIAL-LOGIN.md)")
     return report
 
 
@@ -146,7 +160,8 @@ def main(argv: list[str] | None = None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     flagged = sum(1 for p in report["posts"] if p["cpd"])
-    log.info("MBOT: %d post(s), %d mention CPD; ok=%s %s", len(report["posts"]), flagged, report["ok"], report["error"])
+    log.info("MBOT: %d post(s), %d mention CPD; ok=%s complete=%s %s", len(report["posts"]), flagged, report["ok"],
+             report["complete"], report["error"] or report.get("warning", ""))
     return 0 if report["ok"] else 1
 
 

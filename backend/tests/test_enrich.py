@@ -148,6 +148,7 @@ def test_plain_rewrite_takes_each_page_that_keeps_its_facts_and_keeps_the_rest_a
     assert [x["title"] for x in post["slides"]] == [x["title"] for x in SLIDES]      # titles never rewritten
     assert post["versions"][-1]["slides"] == SLIDES and post["status"] == "draft"
     assert store.tables["media_generations"][0]["meta"]["slides"] == post["slides"]
+    assert store.tables["media_generations"][0]["meta"]["undrawn"] is True     # the pictures still carry the old words
     assert "3 of 4 pages" in res["lines"][0]
 
 

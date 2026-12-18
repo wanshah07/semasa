@@ -1009,6 +1009,7 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
         if revise:
             meta.pop("revise", None)
             meta.setdefault("revisions", []).append({"note": note, "at": datetime.now(UTC).isoformat()})
+        meta.pop("undrawn", None)                                 # the pictures now carry the words on the job
         meta.update(slides=written, slide_urls=urls, slide_paths=paths, sha256=sums, count=len(urls), look=look,
                     cover=cover, cover_v=(carousel.COVER_VERSION if cover else None), closing_logo=closing,
                     squeezed_from=(len(written) if joined else None), bg_used=ground_id,

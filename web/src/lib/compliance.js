@@ -247,13 +247,17 @@ export const EXPLAIN = (written) => `explain "${written}": add a footnote (Nota 
     Mirrors unexplained in backend/semasa/compliance.py. */
 export const unexplained = (body, defined) => glossaryUsed(body).filter(([e]) => !defined.has(e.id)).map(([, w]) => w);
 
+/** The words a drawn set was drawn from, without the hook slide the renderer puts in front (backend compliance.drawn_words). */
+export const drawnWords = (raw) => (Array.isArray(raw) ? raw.filter((s) => !(s && typeof s === "object" && s.front_cover)) : []);
+
 /** Comparable form of a slide list: equal keys mean the same words. */
 export const slidesKey = (raw) => JSON.stringify(normaliseSlides(raw));
 
 /** What the scan needs of one attached media row: its alt text and, for a drawn slide set, the words
     it was drawn from (the publisher builds the same entry: backend/semasa/publisher.py scan_entry). */
 export const scanMedia = (m) => (m.mode === "slides"
-  ? { alt: m.meta?.alt || "", [m.meta?.design ? "artwork" : "slides"]: m.meta?.slides || [] }
+  ? { alt: m.meta?.alt || "", [m.meta?.design ? "artwork" : "slides"]: m.meta?.slides || [],
+      ...(m.meta?.undrawn && !m.meta?.design ? { undrawn: true } : {}) }
   : { alt: m.meta?.alt || "" });
 
 /** -> [{hard, where, msg}]. Any hard flag blocks Approve and blocks the send. */
@@ -384,9 +388,9 @@ export function scan(post, brandIn = null, schedule = null, indoExtra = null) {
   (post.media || []).forEach((m, k) => {
     if (m && typeof m === "object" && "artwork" in m) artwork(normaliseSlides(m.artwork), `Design ${k + 1}, slide`);
   });
-  const drawn = (post.media || []).filter((m) => m && typeof m === "object" && "slides" in m).map((m) => m.slides);
+  const drawn = (post.media || []).filter((m) => m && typeof m === "object" && "slides" in m);
   const key = slidesKey(slides);
-  if (drawn.some((d) => slidesKey(d) !== key))
+  if (drawn.some((m) => m.undrawn || slidesKey(drawnWords(m.slides)) !== key))
     add(true, "Slides", "the slide pictures carry different words from the slides written here. Draw them again (Jana slaid) so what is sent is what was checked.");
   else if (slides.length && !drawn.length) add(false, "Slides", "written but not drawn yet. Only drawn slides are sent.");
 

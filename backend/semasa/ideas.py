@@ -1096,7 +1096,7 @@ def english_only(llm: LLM, system: str, user: str, out: dict[str, Any], shape: i
     bad = language.malay_fields(out)
     if not bad:
         return out, shape
-    again = llm.chat_json(system, user + language.english_ask(bad), max_tokens=max_tokens)
+    again = llm.chat_json(system, user + language.english_ask(bad), max_tokens=max_tokens, retries=0)
     got = None if story else (hook_bank.declared(again, stream, family, bank) if isinstance(again, dict) else None)
     if isinstance(again, dict) and again.get("fit") is not False and (story or got) and not language.malay_fields(again):
         return again, got
@@ -1112,7 +1112,7 @@ def shorter_hook(llm: LLM, hook: str, stream: str, words: int = 12) -> str:
     out = llm.chat_json(
         f"Shorten a social-media hook to at most {words} words. Keep its opening pattern and its meaning, add no fact, "
         f"no figure, no em dash and no underscores. Write it in {tongue}. Answer with ONE JSON object: {{\"hook\": \"...\"}}",
-        f"HOOK: {hook}", max_tokens=200)
+        f"HOOK: {hook}", max_tokens=200, retries=0)
     short = " ".join(str((out or {}).get("hook") or "").split()) if isinstance(out, dict) else ""
     if not short or "_" in short or len(short.split()) > words or (stream == "linkedin" and language.is_malay(short)):
         return ""
@@ -1155,7 +1155,7 @@ def same_event_written(store: Any, llm: LLM, idea: dict[str, Any], days: int = 1
         listing = "\n".join(f"{i}. {r.get('source_title')} | {str(r.get('source_summary') or '')[:160]}"
                             for i, r in enumerate(earlier, 1))
         out = llm.chat_json(SAME_EVENT_SYSTEM, f"NEW: {idea.get('source_title')} | "
-                            f"{str(idea.get('source_summary') or '')[:300]}\n\nEARLIER:\n{listing}", max_tokens=150)
+                            f"{str(idea.get('source_summary') or '')[:300]}\n\nEARLIER:\n{listing}", max_tokens=150, retries=0)
         n = int((out or {}).get("same_as") or 0) if isinstance(out, dict) else 0
     except Exception as exc:  # noqa: BLE001 - fail open
         log.info("same-event check skipped (%s)", str(exc)[:100])
@@ -1254,7 +1254,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
             **{k: v for k, v in brief0.items() if k != "partial_post_id"}, "post_id": earlier, "media_jobs": 0,
             "written_at": datetime.now(UTC).isoformat()}}).eq("id", idea["id"]).execute()
         return earlier
-    out = llm.chat_json(system, user, max_tokens=5000 if (want_slides or want_poster) else 3500)
+    out = llm.chat_json(system, user, max_tokens=5000 if (want_slides or want_poster) else 3500, retries=0)
     if not out:
         raise IdeaError("the writer did not answer (see the run log); press Cuba lagi")
     if out.get("fit") is False:
@@ -1263,7 +1263,8 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     shape = None if story else hook_bank.declared(out, stream, family, bank)
     if shape is not None and turn.assigned and shape not in turn.permitted:
         # not this post's turn (Wan, 20 Nov 2026): one more ask, then what the writer gave stands, so a post is never lost to it
-        again = llm.chat_json(system, user + turn.ask_again(), max_tokens=5000 if (want_slides or want_poster) else 3500)
+        again = llm.chat_json(system, user + turn.ask_again(), max_tokens=5000 if (want_slides or want_poster) else 3500,
+            retries=0)
         got = hook_bank.declared(again, stream, family, bank) if isinstance(again, dict) else None
         if again and again.get("fit") is not False and got in turn.permitted:
             out, shape = again, got
@@ -1272,7 +1273,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     if shape is None and not story:
         # every post leads with one of the hook shapes (Wan, 6 Nov 2026): one more ask, then the idea fails with a reason
         again = llm.chat_json(system, user + hook_bank.asks_again(stream, family, bank),
-                              max_tokens=5000 if (want_slides or want_poster) else 3500)
+                              max_tokens=5000 if (want_slides or want_poster) else 3500, retries=0)
         if again and again.get("fit") is not False and hook_bank.declared(again, stream, family, bank):
             out = again
             shape = hook_bank.declared(out, stream, family, bank)
@@ -1285,7 +1286,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         lacking = guidelines.missing(slides.normalise(quran.untrusted(out.get("slides"))))
         if lacking:
             # one more ask naming the form that is missing; the answer stands only when it has both and still has its citation
-            again = llm.chat_json(system, user + guidelines.ASK.format(what=" and ".join(lacking)), max_tokens=5000)
+            again = llm.chat_json(system, user + guidelines.ASK.format(what=" and ".join(lacking)), max_tokens=5000, retries=0)
             if isinstance(again, dict) and again.get("fit") is not False and str(again.get("citation") or "").strip() \
                     and not guidelines.missing(slides.normalise(quran.untrusted(again.get("slides")))) \
                     and (story or hook_bank.declared(again, stream, family, bank)) \
@@ -1296,7 +1297,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         # without one. One more ask, then the idea fails with a reason, like a hook with no shape. It sits after
         # english_only so the language recovery can never drop the citation it came in with.
         again = llm.chat_json(system, user + ASK_CITATION,
-                              max_tokens=5000 if (want_slides or want_poster) else 3500)
+                              max_tokens=5000 if (want_slides or want_poster) else 3500, retries=0)
         if isinstance(again, dict) and again.get("fit") is not False and str(again.get("citation") or "").strip() \
                 and (story or hook_bank.declared(again, stream, family, bank)):
             out = again
@@ -1310,7 +1311,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         # too brief (Wan, 21 Nov 2026): one more ask for more facts; the longer answer is used only when it is still on this
         # post's hook shape, so the post is never lost to it
         again = llm.chat_json(system, user + ask_longer(*short, stream),
-                              max_tokens=5000 if (want_slides or want_poster) else 3500)
+                              max_tokens=5000 if (want_slides or want_poster) else 3500, retries=0)
         if isinstance(again, dict) and again.get("fit") is not False:
             got = None if story else hook_bank.declared(again, stream, family, bank)
             more = normalise_text(again.get("text"), stream, lang)
@@ -1331,7 +1332,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         if readability.too_technical(before):
             plain["asked"] = True
             again = llm.chat_json(system, user + readability.ask_plainer(before),
-                                  max_tokens=5000 if (want_slides or want_poster) else 3500)
+                                  max_tokens=5000 if (want_slides or want_poster) else 3500, retries=0)
             if isinstance(again, dict) and again.get("fit") is not False:
                 got = hook_bank.declared(again, stream, family, bank)
                 easier = normalise_text(again.get("text"), stream, lang)
@@ -1602,11 +1603,11 @@ def revise_one(store: Any, llm: LLM, post: dict[str, Any], settings: dict[str, A
     caption = ((post.get("text") or {}).get(lang) or {}).get(plat) or ""
     user = REVISE_ASK % (str(post.get("revise_note") or "").strip()[:800], post.get("hook") or "", post.get("citation") or "",
                          lang, caption)
-    out = llm.chat_json(system, user, max_tokens=3500)
+    out = llm.chat_json(system, user, max_tokens=3500, retries=0)
     if not out:
         raise IdeaError("the writer did not answer (see the run log); ask again")
     if hook_bank.declared(out, stream, None, bank) is None:
-        again = llm.chat_json(system, user + hook_bank.asks_again(stream, None, bank), max_tokens=3500)
+        again = llm.chat_json(system, user + hook_bank.asks_again(stream, None, bank), max_tokens=3500, retries=0)
         if again and hook_bank.declared(again, stream, None, bank):
             out = again
         else:
@@ -1661,7 +1662,8 @@ def poster_for_post(llm: LLM, post: dict[str, Any], stream: str, lang: str) -> l
     tongue = "natural English" if stream == "linkedin" else "casual Malaysian Malay (never Bahasa Indonesia)"
     got: list[dict[str, Any]] = []
     try:
-        out = llm.chat_json(POSTER_FROM_CAPTION % tongue, f"HOOK: {hook}\n\nCAPTION:\n{caption[:3500]}", max_tokens=900)
+        out = llm.chat_json(POSTER_FROM_CAPTION % tongue, f"HOOK: {hook}\n\nCAPTION:\n{caption[:3500]}", max_tokens=900,
+                            retries=0)
         if isinstance(out, dict) and isinstance(out.get("poster"), dict):
             got = slides.normalise([out["poster"]])[:1]
     except Exception as exc:  # noqa: BLE001 - the words built from the caption below always stand in

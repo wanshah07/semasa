@@ -191,3 +191,137 @@ def run(store: Any, *, dry: bool = False, only: set[str] | None = None, llm: Any
                      f"{result['done']} draf ditambah halaman carta/komik, {result['failed']} tidak berubah",
                      detail={"lines": result["lines"][:40]})
     return result
+
+
+# --- plain words for drafts already written (Wan, 17 Dec 2026: "ayat untuk content semua kaku, kena improvekan bagi macam remaja
+# baru belajar atau orang bukan teknikal", then "Yes rewrite drafts") ------------------------------------------------------------
+
+PLAIN_NOTE = ("Tulis semula dalam BAHASA MUDAH untuk remaja yang baru belajar atau pemilik kedai yang tak pernah baca peraturan: "
+              "ayat pendek, satu idea satu ayat, tiada bahasa undang-undang dalam ayat, fakta sama. Kekalkan nama asal setiap "
+              "istilah (biocompatible, antimicrobial, chitosan derivative) dan terangkan maksudnya dalam ayat yang sama.")
+
+PLAIN_SLIDES = """You rewrite the words of a finished ws.regulab carousel so a 16-year-old who is just learning, or a shop owner
+who has never read a regulation, understands every page at once. You get JSON {"slides": [...]}: each page has "kind" (cover,
+point, time, heat, flow, end) and its words. Return JSON {"slides": [...]} with the SAME number of pages in the SAME order,
+each with the same "kind" and the same keys.
+- Say the same facts in plain Malaysian Malay. Never add a fact, a figure, a date or a name; never drop a figure or a name.
+- Every "title" stays EXACTLY as it is (Wan's trial, 17 Dec 2026: the titles came back worse); rewrite only "lead", "note" and
+  "points".
+- "cover": "lead" one sentence of at most 18 words.
+- "point": "lead" one paragraph of at most 32 words, in whole sentences; "points" stay [] when they were [].
+- A term keeps its original name and is explained in everyday words in the same sentence ("biocompatible, maksudnya selamat
+  bersentuhan dengan kulit"), never replaced by the explanation.
+- "time", "heat", "flow": keep every "points" item's shape exactly ("a | b", "a | b | c | d"; the heat table still opens with
+  "Perkara |"), keep each cell short (at most 3 words in a heat cell, at most 14 in a flow action), only make the words plainer.
+- No asterisks except the *one key word* a title already marks, no emoji, hashtags, URL or call to action.""" + \
+    compliance.ORIGINAL_TERMS + compliance.PLAIN_VOICE
+
+PLAIN_KEYS = ("title", "lead", "note", "points")
+
+
+def kind_label(i: int, n: int, slide: dict[str, Any]) -> str:
+    return "cover" if i == 0 else "end" if i == n - 1 else canva_render.kind_of(slide)
+
+
+def heat_tones(page: dict[str, Any]) -> list[str]:
+    """The colour Canva gives each cell of a heat table, row by row: a plain rewording must never change one."""
+    return [canva_render.tone(c) for p in page.get("points") or [] for c in canva_render.cells(p)[1:]]
+
+
+def plain_page(old: dict[str, Any], new: Any, kind: str) -> dict[str, Any]:
+    """The rewritten page when it keeps every fact and the shape Wan's template draws, else the page as it was. Its footnote
+    (the glossary's own definitions) and any other key are kept from the old page."""
+    if not isinstance(new, dict):
+        return old
+    page = {**old, **{k: new[k] for k in PLAIN_KEYS if k in new and k != "title"}}     # titles are never rewritten
+    page["points"] = [str(p).strip() for p in page.get("points") or [] if str(p).strip()]
+    for k in ("title", "lead", "note"):
+        if k in page and page[k] is not None:
+            page[k] = str(page[k]).strip()
+    before, after = compliance.slide_text(old), compliance.slide_text(page)
+    if canva_render.figures(after) != canva_render.figures(before):
+        return old
+    if canva_render.names(after) != canva_render.names(before):
+        return old
+    if kind not in ("cover", "end") and canva_render.kind_of(page) != canva_render.kind_of(old):
+        return old
+    if len(page["points"]) != len(old.get("points") or []):
+        return old
+    if kind == "heat" and not page["points"][0].casefold().startswith("perkara"):
+        return old
+    if kind == "heat" and heat_tones(page) != heat_tones(old):     # "Risiko ditolak" -> "Boleh ditolak" paints a bad cell green
+        return old
+    if kind != "cover" and kind != "end" and not str(page.get("title") or "").strip() and str(old.get("title") or "").strip():
+        return old
+    return page
+
+
+def plain_one(store: Any, llm: Any, post: dict[str, Any], media: dict[str, Any], settings: dict[str, Any]) -> str:
+    """The caption through the page's own Tulis semula (ideas.revise_one, which now carries BAHASA MUDAH), then every page of the
+    carousel in plain words, each page kept as it was when its rewrite loses or adds a fact. Words only: no artwork is drawn."""
+    said: list[str] = []
+    store.table(db.POSTS).update({"revise_state": "working", "revise_note": PLAIN_NOTE, "revise_error": None}) \
+        .eq("id", post["id"]).eq("status", "draft").execute()
+    try:
+        ideas.revise_one(store, llm, {**post, "revise_state": "working", "revise_note": PLAIN_NOTE}, settings)
+        said.append("caption")
+    except Exception as exc:  # noqa: BLE001 - the caption stays as it was; the pages are still tried
+        store.table(db.POSTS).update({"revise_state": None, "revise_note": None}).eq("id", post["id"]).execute()
+        said.append(f"caption kept ({str(exc)[:80]})")
+    now = (store.table(db.POSTS).select("*").eq("id", post["id"]).limit(1).execute().data or [post])[0]
+    slides = compliance.normalise_slides(now.get("slides"))
+    n = len(slides)
+    ask = {"slides": [{"kind": kind_label(i, n, s), **{k: s.get(k) for k in PLAIN_KEYS if s.get(k) is not None}}
+                      for i, s in enumerate(slides)]}
+    try:
+        out = llm.chat_json(PLAIN_SLIDES, json.dumps(ask, ensure_ascii=False), max_tokens=3500, retries=0)
+    except Exception as exc:  # noqa: BLE001
+        return ", ".join([*said, f"pages kept (the writer did not answer: {str(exc)[:80]})"])
+    got = (out or {}).get("slides") if isinstance(out, dict) else None
+    if not isinstance(got, list) or len(got) != n:
+        return ", ".join([*said, "pages kept (the writer changed the number of pages)"])
+    new = [plain_page(s, got[i], kind_label(i, n, s)) for i, s in enumerate(slides)]
+    changed = sum(1 for a, b in zip(slides, new, strict=True) if a != b)
+    if changed:
+        reg = (settings.get("brand") or {}).get("regulab") or {}
+        shown = [publisher.scan_entry(m) for m in publisher.media_for(store, list(now.get("media_ids") or []))
+                 if m.get("status") == "done"]
+        flags = compliance.scan({**now, "slides": new, "media": shown}, brand=reg, schedule=reg.get("schedule"),
+                                indo_extra=(settings.get("bahasa") or {}).get("indo"))
+        store.table(db.POSTS).update({
+            "slides": new, "flags": flags, "hard_flags": compliance.hard_count(flags),
+            "versions": [*(now.get("versions") or []), {"slides": slides, "at": ideas.stamp(), "why": PLAIN_NOTE}][-20:],
+        }).eq("id", post["id"]).eq("status", "draft").execute()
+        meta = {**(media.get("meta") or {}), "slides": new}
+        store.table(db.MEDIA).update({"meta": meta}).eq("id", media["id"]).execute()
+    said.append(f"{changed} of {n} pages in plain words")
+    return ", ".join(said)
+
+
+def run_plain(store: Any, *, dry: bool = False, only: set[str] | None = None, llm: Any = None) -> dict[str, Any]:
+    todo = candidates(store, only)
+    result: dict[str, Any] = {"candidates": len(todo), "done": 0, "failed": 0, "lines": []}
+    if dry:
+        result["lines"] = [f"{c['post']['date']} {c['post']['id']}: would rewrite the caption and "
+                           f"{len(c['post'].get('slides') or [])} pages" for c in todo]
+        return result
+    if llm is None:
+        from . import ai_config
+        from .config import LLMSettings
+        from .llm import LLM
+        llm = LLM(ai_config.llm_for(store, LLMSettings.load(), job="ideas"))
+    settings = ideas.load_settings(store)
+    for c in todo:
+        post = c["post"]
+        try:
+            line = plain_one(store, llm, post, c["media"], settings)
+        except Exception as exc:  # noqa: BLE001 - one draft never stops the rest
+            line = f"not changed: {str(exc)[:160]}"
+        ok = not line.startswith("not changed")
+        result["done" if ok else "failed"] += 1
+        result["lines"].append(f"{post['date']} {post['id']}: {line}")
+    if result["done"] or result["failed"]:
+        db.log_event(store, "info", "post", "post.plain",
+                     f"{result['done']} draf ditulis semula dalam bahasa mudah, {result['failed']} tidak berubah",
+                     detail={"lines": result["lines"][:40]})
+    return result

@@ -451,4 +451,11 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   once the comics are drawn, `--canva --only <ids>` draws the sets in Canva, keeping the old artwork whenever Canva cannot.
   `canva_render.figures` compares figures without the trailing full stop or comma the pattern swallows ("2028." at the end
   of a sentence is "2028" in a table cell), for the shortener's check too; "5%" stays "5%".
+  **A table opened with "Perkara" is headed by that row, whatever its columns say.** The heatmap's head row was found by
+  tone alone, so a column named "Boleh guna" or "Jika patuh" read as a status, the table counted four rows and Canva refused
+  the whole set (2 of the 21 tables added to the drafts on 17 Dec 2026, fixed by hand the same day). Both writers are told to
+  open with "Perkara | ...". The 21 enriched drafts were also read one by one: 11 tables and 4 flow chart actions were
+  rewritten from each draft's own words (a "Kelulusan: Ya" against the draft's own "bukan kelulusan regulatori", a
+  "cukup selamat" the RIFM source never said, "Dilarang" where the draft said "risiko komen auditor") or cut to fit a box.
+  The writer's charts are a first draft: they are on drafts, which Wan approves page by page.
 

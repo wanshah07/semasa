@@ -163,7 +163,8 @@ ORIGINAL_TERMS = (
     "original international form (the INCI name, or the English one), never Malay-ised: chitosan (not kitosan), polysaccharide "
     "(not polisakarida), camphor (not kamfor), methyl salicylate (not metil salisilat), cade oil (not minyak kadena), "
     "genotoxic (not genotoksik), biocompatible, antimicrobial, derivative, probiotic culture. A Latin name stays as written. "
-    "The sentence around it stays Malaysian Malay; everyday words (kimia, mineral, vitamin, bakteria) stay Malay.")
+    "Only the term changes, never the language of the post: in a Malay post the sentence around it stays Malaysian Malay and "
+    "everyday words (kimia, mineral, vitamin, bakteria) stay Malay; an English post stays English.")
 
 
 # Plain words for a beginner (Wan, 17 Dec 2026: "ayat untuk content semua kaku, kena improvekan bagi macam remaja baru belajar

@@ -430,8 +430,8 @@ def test_an_abbreviation_the_shortener_brings_in_goes_in_that_pages_footnote():
 @pytest.mark.parametrize("answer", [
     {"fields": {"p1_title": "Patuhi UU kosmetik"}},                                        # no meaning given
     {"fields": {"p1_title": "Patuhi UU kosmetik"}, "abbrev": {"UU": "undang-undang negeri"}},   # a meaning the text never had
-    {"fields": {"p1_title": "Patuhi undang kosmetik"}},                                    # a word cut
-    {"fields": {"p1_title": "Ikut undang-undang kosmetik"}},                               # a word changed
+    {"fields": {"p1_title": "Patuhi undang-undang NPRA"}},                                 # a name the text never had
+    {"fields": {"p1_title": "Patuhi undang-undang 2028"}},                                 # a figure the text never had
     {"fields": {"p1_title": "Patuhi UU, dlm kosmetik"}, "abbrev": {"UU": "undang-undang"}},  # chat shorthand
 ])
 def test_a_shortening_that_cuts_changes_or_leaves_an_abbreviation_unexplained_is_refused(answer):
@@ -515,3 +515,24 @@ def test_every_writer_is_told_to_keep_ingredient_and_scientific_terms_in_their_o
     clean = compliance.scan({"stream": "regulab", "lang": "bm", "platforms": ["instagram"],
                              "text": {"bm": {"instagram": "Chitosan dan polysaccharide dalam formula."}}, "slides": []})
     assert not any("Malay-ised" in f["msg"] for f in clean)
+
+
+def test_the_shortener_may_reword_into_plain_sentences_but_never_lose_a_name_or_a_figure():
+    # Wan, 17 Dec 2026: "ayat untuk content semua kaku, kena improvekan bagi macam remaja baru belajar atau orang bukan
+    # teknikal": dropping words only left notes ("Notifikasi sebelum jual pasaran."), so plain rewording is allowed
+    p = law_plan()
+    cr.fit(p, FakeLLM({"fields": {"p1_title": "Ikut undang-undang dulu"}}))
+    assert p.text["p1_title"] == "Ikut undang-undang dulu"
+    q = law_plan()
+    q.text["p1_body"] = ("NPRA kata semua pengeluar yang menjual produk kosmetik di Malaysia mesti membuat notifikasi melalui "
+                         "QUEST3+ sebelum produk itu boleh dijual di pasaran pada 19 Jan 2026 dan seterusnya. ") * 2
+    with pytest.raises(cr.Skip, match="p1_body"):
+        cr.fit(q, FakeLLM({"fields": {"p1_body": "Buat notifikasi dulu, baru jual. Mula 19 Jan 2026, semua pengeluar kosmetik "
+                                                 "kena ikut, tak kira produk kecil atau besar."}}))   # NPRA and QUEST3+ lost
+    assert "plainer" in " ".join(cr.FIT.split()) and "whole, natural sentences" in " ".join(cr.FIT.split())
+
+
+def test_every_ws_regulab_writer_is_told_to_write_plainly():
+    from semasa import comic_writer, compliance, enrich
+    assert "BAHASA MUDAH" in compliance.PLAIN_VOICE and "hendaklah" in compliance.PLAIN_VOICE
+    assert compliance.PLAIN_VOICE in enrich.ENRICH and "shop counter" in comic_writer.MALAY_RULE

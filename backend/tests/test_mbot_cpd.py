@@ -1,0 +1,55 @@
+"""MBOT CPD reader (18 Dec 2026): posts from MBOT's Facebook page, flagged for CPD, written to a file for Wan and nowhere else."""
+
+import json
+from datetime import UTC, datetime
+
+from semasa import mbot_cpd
+
+NOW = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+LINK = "https://www.facebook.com/LembagaTeknologisMalaysia/posts/pfbid0abc123"
+
+
+def raw(message, alts=(), when="2d", href=LINK):
+    return {"text": f"Malaysia Board Of Technologists {message}", "message": message, "lines": message, "href": href,
+            "when": when, "alts": list(alts)}
+
+
+def test_cpd_and_session_are_flagged_from_words_or_the_poster():
+    assert mbot_cpd.classify("Jom sertai webinar ini, 5 mata CPD", "") == {"cpd": True, "session": True}
+    assert mbot_cpd.classify("Tahniah kepada penerima anugerah", "") == {"cpd": False, "session": False}
+    assert mbot_cpd.classify("Daftar sekarang!", "May be an image of text that says 'CPD POINTS: 3'")["cpd"] is True
+    assert mbot_cpd.classify("Opening hours update", "")["cpd"] is False
+    assert mbot_cpd.classify("PCPDX ruling", "")["cpd"] is False        # CPD as a word, not inside another one
+
+
+def test_a_post_keeps_its_link_time_words_and_poster_text():
+    poster = ["May be an image of text that says 'WEBINAR 23 DEC'"]
+    p = mbot_cpd.to_post(raw("Webinar: AI in manufacturing. 2 CPD points. Register now.", poster), NOW)
+    assert p["permalink"] == LINK and p["id"] == "pfbid0abc123"
+    assert p["posted_at"] == "2026-12-16T12:00:00+00:00"
+    assert "2 CPD points" in p["text"] and "WEBINAR 23 DEC" in p["image_text"]
+    assert p["cpd"] and p["session"]
+
+
+def test_a_poster_with_a_short_caption_is_kept_by_its_picture_text():
+    p = mbot_cpd.to_post(raw("Jom!", ["May be an image of text that says 'BENGKEL TVET, 10 CPD, 8 JAN 2027'"]), NOW)
+    assert p is not None and p["text"] == "Jom!" and p["cpd"]
+
+
+def test_a_block_with_no_link_or_no_words_is_not_a_post():
+    assert mbot_cpd.to_post(raw("Webinar with 2 CPD points this Friday", href=""), NOW) is None
+    assert mbot_cpd.to_post(raw("Hi"), NOW) is None
+
+
+def test_with_no_saved_login_the_report_says_so_and_reads_nothing(monkeypatch, tmp_path):
+    monkeypatch.setattr(mbot_cpd.social_web, "storage_state_path", lambda: None)
+    out = tmp_path / "r.json"
+    assert mbot_cpd.main(["--out", str(out)]) == 1
+    got = json.loads(out.read_text())
+    assert got["ok"] is False and "PW_STORAGE_STATE_B64" in got["error"] and got["posts"] == []
+
+
+def test_the_reader_writes_nowhere_but_its_file():
+    src = open(mbot_cpd.__file__, encoding="utf-8").read()
+    for word in ("db.", "store", "supabase", "telegram", "brain", "intake"):
+        assert f"import {word}" not in src and f"from .{word}" not in src

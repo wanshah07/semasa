@@ -509,6 +509,7 @@ def test_every_writer_is_told_to_keep_ingredient_and_scientific_terms_in_their_o
     from semasa import comic_writer, compliance, enrich
     for told in (compliance.ORIGINAL_TERMS, enrich.ENRICH, comic_writer.MALAY_RULE, cr.FIT):
         assert "chitosan" in told and "kitosan" in told
+    assert "an English post stays English" in compliance.ORIGINAL_TERMS     # LinkedIn's writer gets it too, and writes English
     flags = compliance.scan({"stream": "regulab", "lang": "bm", "platforms": ["instagram"],
                              "text": {"bm": {"instagram": "Kitosan dan polisakarida dalam formula."}}, "slides": []})
     assert any("Malay-ised" in f["msg"] and not f["hard"] for f in flags)

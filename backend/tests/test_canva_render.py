@@ -502,3 +502,16 @@ def test_a_table_opened_with_perkara_is_headed_by_that_row_whatever_its_columns_
             {"title": "SUMBER", "note": "Semak.", "points": []}]
     p = cr.plan(deck, look="teal", eyebrow="", citation=CITE, strict=False)
     assert "heat" in p.pages and p.text["heat_col2"] == "Boleh guna" and p.text["heat_row1"] == "Minyak kadena"
+
+
+def test_every_writer_is_told_to_keep_ingredient_and_scientific_terms_in_their_original_form():
+    # Wan, 17 Dec 2026: "for term macam kitosan dan yang lain, tulis dalam original term 'chitosan'"
+    from semasa import comic_writer, compliance, enrich
+    for told in (compliance.ORIGINAL_TERMS, enrich.ENRICH, comic_writer.MALAY_RULE, cr.FIT):
+        assert "chitosan" in told and "kitosan" in told
+    flags = compliance.scan({"stream": "regulab", "lang": "bm", "platforms": ["instagram"],
+                             "text": {"bm": {"instagram": "Kitosan dan polisakarida dalam formula."}}, "slides": []})
+    assert any("Malay-ised" in f["msg"] and not f["hard"] for f in flags)
+    clean = compliance.scan({"stream": "regulab", "lang": "bm", "platforms": ["instagram"],
+                             "text": {"bm": {"instagram": "Chitosan dan polysaccharide dalam formula."}}, "slides": []})
+    assert not any("Malay-ised" in f["msg"] for f in clean)

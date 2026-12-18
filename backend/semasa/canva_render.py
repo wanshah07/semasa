@@ -401,7 +401,8 @@ FIT = """You shorten the words on a ws.regulab Canva artwork so each piece fits 
 {"text": "...", "max_chars": n}}}. Return JSON {"fields": {name: "the shorter text"}, "abbrev": {"SHORT": "the words it stands
 for"}} with EVERY name you were given, each at most its max_chars characters and not much shorter than that.
 Shorten by DROPPING words only: every word you return must already be in that field's text, spelled the same. Never cut a word,
-never change or translate one, never add one. Same language as given: Bahasa Malaysia stays Malaysian Malay, never Indonesian.
+never change or translate one, never add one (an ingredient or scientific term keeps its original form: chitosan, never
+kitosan). Same language as given: Bahasa Malaysia stays Malaysian Malay, never Indonesian.
 Keep every figure, date, clause or entry number, product name and regulator exactly as written: drop words, never facts.
 What you return must still read as a whole phrase that says the same thing: a title stays a title a reader understands on its
 own, never two leftover words. No asterisks, emoji, hashtags, URL or call to action.

@@ -271,7 +271,8 @@
    "flags": "",
    "label": "AI tell: a clause in ALL CAPS",
    "tell": true
-  }
+  },
+  {"re": "\\b(kitosan|polisakarida|hemiselulosa|kamfor|metil salisilat|nitrobenzena|kokaina|minyak kadena|genotoksik|genotoksisiti|biokompatibel|antimikrob|hidrokuinon|niasinamida|gliserin|asid hialuronik|asid salisilik|asid glikolik|asid laktik|fenoksietanol|tokoferol|pantenol)\\b", "flags": "i", "label": "Malay-ised ingredient or scientific term: write the original name (chitosan, camphor)"}
  ],
  "social_src": {
   "re": "\\b(reddit|subreddit|youtube|tiktok|redd\\.it|r/[a-z0-9_]{3,}|youtu\\.be|facebook\\.com|fb\\.com|instagram\\.com|threads\\.net|x\\.com|twitter\\.com)\\b",

@@ -1,19 +1,8 @@
 {
  "source": "https://www.facebook.com/LembagaTeknologisMalaysia",
- "read_at": "2026-12-18T15:00:00.600076+00:00",
- "ok": true,
- "error": "",
+ "read_at": "2026-12-19T04:55:21.696351+00:00",
+ "ok": false,
+ "error": "Facebook asked for a login (the saved login in PW_STORAGE_STATE_B64 has expired or was refused)",
  "complete": false,
- "posts": [
-  {
-   "id": "2971348586575424",
-   "permalink": "https://www.facebook.com/reel/2971348586575424/",
-   "posted_at": "2026-12-18T12:00:00+00:00",
-   "text": "The latest podcast episode is officially out now!\nLeadership is not just about driving results. It’s about creating the right environment for people to thrive and giving them a clear understanding of what success looks like.\nBut here's the catch: there is no one-size-fits-all formula for leadership. Every organisation is different and great leaders know how to adapt their approach to bring out the best in their people.\nTune in to \n https://youtu.be/ObnJcyiXahk\nDo check it out, give it a listen and feel free to share it with your network!\n#MBOT #technologist #technician #podcast #techietalk #technology #techtalk #ExecutiveLeadership #TechLeadership #LeadershipJourney",
-   "image_text": "",
-   "cpd": false,
-   "session": false
-  }
- ],
- "warning": "the saved login holds no signed-in Facebook session (c_user/xs), so Facebook showed only the page's newest post(s); save a throwaway Facebook login as PW_STORAGE_STATE_FB_B64 (python ops/instagram_login.py facebook)"
+ "posts": []
 }

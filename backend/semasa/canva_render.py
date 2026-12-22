@@ -168,22 +168,32 @@ def figures(text: Any) -> set[str]:
 BIG_FIGURE = re.compile(r"^[~≈<>+\-]?\s*(RM\s?)?\d[\d.,]*\s*(%|x|×|k)?$", re.I)     # studio.js RE_HOUSE_FIG
 
 
+STRAY_STAR = re.compile(r"\*(?=\w)|(?<=\w)\*")      # an unpaired marker left on a word ("*Upload Label Utama")
+
+
 def plain(text: Any) -> str:
     """The words as Canva prints them: the writer's *emphasis* markers taken out (a text box cannot colour one word), spaces
     tidied. A lone asterisk is text and stays."""
-    return " ".join(EMPH.sub(r"\1", str(text or "")).split())
+    return " ".join(STRAY_STAR.sub("", EMPH.sub(r"\1", str(text or ""))).split())
 
 
 def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str, comic: dict[str, Any] | None = None,
-         has_ground: bool = False, has_sticker: bool = False, strict: bool = True) -> Plan:
-    """The Canva pages and every field's words for a written carousel. Raises Skip when the set does not fit Wan's pages;
+         has_ground: bool = False, has_sticker: bool = False, strict: bool = True, sumber: bool = True,
+         inserted: int = 0, appended: int = 0) -> Plan:
+    """`sumber=False` leaves Wan's SUMBER page out (22 Dec 2026): a last slide that is only a closing line is not drawn, and one
+    with points is a page like the others. `inserted` pages are put after the cover and `appended` after the last page by the
+    caller, and the page numbers count them.
+
+    The Canva pages and every field's words for a written carousel. Raises Skip when the set does not fit Wan's pages;
     with strict=False a word too long for its box is left for `fit` to shorten instead."""
     if look not in LOOKS:
         raise Skip(f"{look} has no Canva template")
     if len(slides) < 3:
         raise Skip("a Canva carousel needs a cover, at least one page and the SUMBER page")
     first, last, middle = slides[0], slides[-1], slides[1:-1]
-    if last.get("points"):
+    if not sumber:
+        middle = slides[1:] if last.get("points") else middle
+    elif last.get("points"):
         raise Skip("the last slide has points; the SUMBER page carries one closing line only")
     lang = "en" if any(str(s.get("foot") or "").lstrip().lower().startswith("definition") for s in slides) else "bm"
     out = Plan(look=look, pages=["cover"], lang=lang)
@@ -259,17 +269,18 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
                  flow_note=str(s.get("note") or ""))
         for i, row in enumerate(cells(p) for p in s["points"]):
             t[f"flow_q{i + 1}"], t[f"flow_a{i + 1}"], t[f"flow_yes{i + 1}"] = row[0], row[1], "YA"
-    out.pages.append("end")
-    t.update(end_label=LABELS["end"], end_title=str(last.get("note") or last.get("title") or "").strip(),
-             end_source=str(citation or "").strip())
+    if sumber:
+        out.pages.append("end")
+        t.update(end_label=LABELS["end"], end_title=str(last.get("note") or last.get("title") or "").strip(),
+                 end_source=str(citation or "").strip())
     if has_ground:
-        out.pictures.update(cover_bg="ground", end_bg="ground")
+        out.pictures.update(cover_bg="ground", **({"end_bg": "ground"} if sumber else {}))
     out.pictures["cover_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
     order = list(SPEC["pages"])
     out.pages.sort(key=order.index)
-    total = len(out.pages)
+    total = len(out.pages) + inserted + appended
     for n, page in enumerate(out.pages, 1):
-        t[f"{page}_pager"] = f"{n:02d} / {total:02d}"
+        t[f"{page}_pager"] = f"{n + (inserted if n > 1 else 0):02d} / {total:02d}"
     return _done(out, strict)
 
 

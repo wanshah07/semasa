@@ -45,11 +45,13 @@ _ENGLISH_HINT = re.compile(r"\b(the|of|and|for|under|act|agreement|guidelines?|r
 _SOURCE_LABEL = re.compile(r"^\s*(sumber|source|rujukan)\s*:", re.I)
 
 SHAPE = """THE PAGE. Exactly 4 panels, read top left, top right, bottom left, bottom right.
-- Panel 1 raises the question or the wrong belief, the way a real person would say it. Panels 2 and 3 work it out. Panel 4
-  lands on the answer the BRIEF gives. It never ends on an invitation, an offer or a call to action.
-- Each panel has 1 or 2 speech bubbles. Each character speaks at most once in a panel. A bubble has at most {chars}
-  characters, spaces included, and you should aim for 60: a long bubble leaves no room above the heads and the comic is
-  refused (five of eight post comics on 7 Dec 2026). Never write a bubble past 80. Natural spoken sentences, one thought a bubble.
+- A QUESTION AND ANSWER comic (Wan, 22 Dec 2026: "do comic like Q&A"): EVERY panel has exactly 2 bubbles, first A asks one
+  real question (it ends with "?"), then B answers it directly. Panel 1 asks the story's main question, panels 2 and 3 ask the
+  follow-ups a shop owner would ask about the BRIEF's own subject, panel 4 asks what to do and B gives the answer the BRIEF
+  gives. No filler ("Faham.", "Betul.", "Okey, baik."), no small talk, nothing off the subject. It never ends on an
+  invitation, an offer or a call to action.
+- A bubble has at most {chars} characters, spaces included, and you should aim for 45: two bubbles share each panel, and a
+  long one leaves no room above the heads and the comic is refused. Never write a bubble past 60. One short spoken sentence.
 - No narrator boxes, no sound effects, no thought bubbles. A name of an instrument, a clause number or a figure appears in a
   bubble only if the BRIEF gives it, copied exactly as the BRIEF writes it. If the BRIEF gives no figure, the comic has none.
 - "title": the poster's headline above the comic: the question or the wrong belief in at most 9 words and {title}
@@ -171,6 +173,15 @@ def unsourced_figures(script: dict[str, Any], given: str) -> list[str]:
         if token not in known and not all(part in known for part in re.split(r"[.,/]", token)) and token not in out:
             out.append(token)
     return out
+
+
+def qa_problem(written: dict[str, Any]) -> str:
+    """"" when every panel is one question from A then one answer from B, else what is wrong, in words the writer can act on."""
+    for n, panel in enumerate(written.get("panels") or [], 1):
+        lines = panel.get("lines") or []
+        if [str(x.get("who")) for x in lines] != ["A", "B"] or not str(lines[0].get("text") or "").rstrip().endswith("?"):
+            return f'panel {n} must be exactly two bubbles: A asks a question ending with "?", then B answers it'
+    return ""
 
 
 def system_prompt(stream: str, series: dict[str, Any]) -> str:

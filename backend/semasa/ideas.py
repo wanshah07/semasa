@@ -477,19 +477,22 @@ what each cell or action says must be what the SOURCE says or plainly follows fr
    "DD Mon YYYY | what happens" (the date alone before the "|", at most 8 words after it), "note" one line of at most 14 words.
 3. ONE TO FOUR NUMBERED PAGES (01 to 04): "title" at most 22 characters (one line, no number in it: the page prints its own),
    the facts in "lead" as one paragraph of at most 32 words, "points": [] (none).
-4. HEATMAP, ALWAYS (Wan, 17 Dec 2026: "tambah heatmap, create sendiri jadual 3 jalur"): a 3 by 3 table you build from the
-   story. Pick 3 things the story compares (products, ingredients, parties, cases, label items...) as the rows and 3 sides of
-   them as the columns (years, stages, who must act, before and after, what is allowed...). "title" at most 30 characters,
+4. HEATMAP, ONLY WHEN THE STORY NEEDS ONE (Wan, 22 Dec 2026: "flowchart, heatmap appear when needed"): only when the SOURCE
+   really compares 3 things across 3 sides. Otherwise leave this page out; never invent rows or cells to fill it. When it is
+   needed, a 3 by 3 table from the story. Pick 3 things the story compares (products, ingredients, parties, cases, label
+   items...) as the rows and 3 sides of them as the columns (years, stages, who must act, before and after, what is
+   allowed...). "title" at most 30 characters,
    "lead" one line of at most 14 words, "points" exactly 4: first the column heads "Perkara | col | col | col" (at most 3
    words each), then 3 rows "item | cell | cell | cell" (item at most 3 words, each cell at most 3 words). A cell that is
    allowed, required or done starts with "Boleh", "Ya" or "Wajib"; one that is not starts with "Tidak" or "Dilarang"; any
    other cell is a short fact. "note" the two legend lines as "what Boleh/Ya means | what Tidak means".
-5. FLOW CHART, ALWAYS (Wan, 17 Dec 2026: "create soalan dan tindakan sendiri dari context"): "title" "Apa perlu buat
+5. FLOW CHART, ONLY WHEN THE STORY NEEDS ONE: only when the reader has a real decision to make (yes/no checks that lead to
+   different actions). Otherwise leave it out. When it is needed: "title" "Apa perlu buat
    sekarang?", "lead" the first check the reader makes, at most 10 words, "points" exactly 3, each "Question? | Action": three
    questions a reader in this story would ask about their own product or business (at most 6 words each), each with the
    action the SOURCE supports (at most 14 words). "note" one closing line of at most 10 words.
-6. LAST: the SUMBER page: "title" the one takeaway in at most 6 words, "points": [] (none). The source line is drawn from the
-   citation.
+6. LAST: the closing line: "title" the one takeaway in at most 6 words, "points": [] (none). It is not drawn as a page (the
+   follow card ends the set); the citation goes in the caption.
 Never two pages of the same chart."""
 
 HOUSE_POSTER_RULES = """

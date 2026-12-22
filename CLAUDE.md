@@ -512,3 +512,12 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   `post.reject_reason`); a site with 3 "weak source" / "off topic" rejections in 30 days is written from after the others
   of its rank (`demote_cold`), never blocked. **`api-credit.yml` must carry `TELEGRAM_BOT_TOKEN`**: without it the
   low-credit alert was dropped silently from 14 to 22 Dec.
+- **The house carousel as Wan settled it on 22 Dec 2026** ("all draft use first attachment, last slide use format like second
+  attachment, remove second like slide like third attachment, make sure all fit the size ... do comic like Q&A"): cover, comic,
+  pages, a chart only when the story needs one, then the follow card. **No SUMBER page** (`canva_render.plan(sumber=False)`;
+  the closing line stays in the words, undrawn, and the citation is then only on the post's fields). **The comic is its own
+  whole 1080x1080 page** (`comic.frame_square`, lettered by Semasa): Canva's comic page laid caption boxes over the bubbles,
+  and the 4:5 poster could not sit in a square set. Carousel comics are Q&A (`comic_writer.qa_problem`: A asks, B answers,
+  every panel). The round is still counted but drawn **teal** (`house_cycle.DRAWN_LOOK`). Canva sets now mark their cover
+  (`meta.cover`): without it Instagram refused every Canva carousel.
+

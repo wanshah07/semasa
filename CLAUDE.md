@@ -505,3 +505,10 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
 - It writes nothing to Semasa: no database row, feed, brain entry, post or Telegram message (`test_mbot_cpd.py` checks the
   imports). A failed read still commits the file with `ok: false` and the reason, and the run then fails so the watchdog sees it.
 - LinkedIn is not read: it shows a logged-out reader one post and then a robot check.
+- **Rejections are remembered past the 72 hour purge, and Telegram asks why** (22 Dec 2026). `archive.purge_rejected`
+  deleted the rows autofill read its "never again" memory from, so every rejection (story, address, the "2 kali ditolak"
+  document block) was forgotten after three days. `reject_memory.remember` writes `post.reject_memory` to `semasa_log`
+  before the delete and `autofill` reads it back. Under "Ditolak" the bot offers one-tap reasons (`rr:<code>:<post>`,
+  `post.reject_reason`); a site with 3 "weak source" / "off topic" rejections in 30 days is written from after the others
+  of its rank (`demote_cold`), never blocked. **`api-credit.yml` must carry `TELEGRAM_BOT_TOKEN`**: without it the
+  low-credit alert was dropped silently from 14 to 22 Dec.

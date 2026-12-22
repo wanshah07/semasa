@@ -59,4 +59,6 @@ jobs:
           KIOSAPI_USER_ID: ${{ secrets.KIOSAPI_USER_ID }}
           LLM_ALLOWED_HOSTS: ${{ vars.LLM_ALLOWED_HOSTS }}
           LLM_FALLBACK_ALLOWED_HOSTS: ${{ vars.LLM_FALLBACK_ALLOWED_HOSTS }}
+          # the low-credit alert (credit_alert.py) is sent from this run; without it every alert was dropped unsaid
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: python -m semasa.api_status --credit-only

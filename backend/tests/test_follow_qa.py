@@ -51,3 +51,56 @@ def test_a_stray_asterisk_never_reaches_canva_and_the_round_is_drawn_teal():
     assert cr.plain("*Upload Label Utama") == "Upload Label Utama" and cr.plain("5 * 3 = 15") == "5 * 3 = 15"
     for house in ("green", "black"):
         assert house_cycle.brief_for(house_cycle.Turn(house=house, frame=house, place=1))["look"] == "teal"
+
+
+def test_an_old_comic_is_framed_square_from_its_kept_drawing(monkeypatch):
+    """A comic with no square page (drawn before 22 Dec 2026) is framed from its drawing: nothing is drawn again, and the page
+    ends on the footer. A drawing without its words is left as the poster."""
+    import io
+
+    from PIL import Image
+
+    from semasa import house_frame, media_generator
+
+    def jpg(size, colour):
+        out = io.BytesIO()
+        Image.new("RGB", size, colour).save(out, "JPEG")
+        return out.getvalue()
+
+    files = {"art.jpg": jpg((1254, 1254), (200, 30, 30)), "poster.jpg": jpg((1080, 1350), (30, 30, 200))}
+
+    class Bucket:
+        def download(self, path):
+            return files[path]
+
+    class Query:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def select(self, *a):
+            return self
+
+        def in_(self, *a):
+            return self
+
+        def execute(self):
+            return type("R", (), {"data": self.rows})()
+
+    def store(wordless):
+        row = {"id": "c1", "status": "done", "error": None, "meta": {
+            "slide_paths": ["poster.jpg"],
+            "comic": {"art": {"path": "art.jpg", "wordless": wordless}, "script": {"title": "Boleh ke jual lagi?"},
+                      "episode_line": "Siri Kak Lin Tanya · Episod 1"}}}
+        return type("S", (), {"table": lambda self, name: Query([row]),
+                              "storage": type("T", (), {"from_": lambda self, b: Bucket()})()})()
+
+    state, pics, _ = media_generator.comic_page_state(store(False), {"meta": {"comic_page_job": "c1", "stream": "regulab"}})
+    page = Image.open(io.BytesIO(pics[0])).convert("RGB")
+    assert state == "ready" and page.size == (1080, 1080)
+    r, g, b = page.getpixel((540, 560))
+    assert r > 150 and g < 80 and b < 80                                    # the drawing, not the poster
+    foot = page.getpixel((5, 1080 - house_frame.FOOT_H // 2))
+    assert all(abs(x - y) < 24 for x, y in zip(foot, house_frame.FOOT_FILL, strict=True))
+    _, pics, _ = media_generator.comic_page_state(store(True), {"meta": {"comic_page_job": "c1", "stream": "regulab"}})
+    r, g, b = Image.open(io.BytesIO(pics[0])).convert("RGB").getpixel((540, 560))
+    assert b > 150 and r < 80                                               # no words on the drawing: the poster stands

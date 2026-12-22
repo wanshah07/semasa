@@ -545,3 +545,11 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   from the 2020 edition plus the typed changes and audits it against the OCR. **Before quoting a JAKIM rule, look for a later
   circular** (halal.gov.my, Pekeliling). Left out: definitions, officers' and panel's rules, addresses. A post is not checked
   against the bank: Wan chose not to block FAQ answers that carry no clause.
+- **Hermes's picture posts are made here, not by Hermes** (Wan, 22 Dec 2026: "can you make hermes post same like semasa?"). Its brief
+  told it to use "the import route", which took only MP4s, so it wrote, drew and posted ws.regulab by itself, unchecked. Now it sends
+  FACTS plus the authority's own address to `semasa-import-post` (same `smi_` keys as the video import, no SQL to run), which writes
+  one ordinary `semasa_ideas` row (`brief.via = "import"`, `auto: true`): the writer, `house_only`, Canva, the check, Telegram and
+  Wan's Approve all apply unchanged. A caption or picture is refused (`facts_only`), so is a news or social address (`not_official`).
+  The id is made from key + story, so the same story twice is one row. Switch and limits: `settings.post_import`
+  (`enabled`, `max_per_hour` 6, `max_per_day` 12). `docs/HERMES_CONTENT_BRIEF.md` is the standing instruction, `docs/POST-IMPORT.md`
+  the request. A session cannot reach Hermes: Wan pastes the message from the page (Video, Import from outside). Films are unchanged.

@@ -367,6 +367,27 @@ def test_a_tap_on_an_older_preview_never_decides_the_newer_version():
     assert st.tables[db.POSTS][0]["status"] == "approved", "the newest preview's button works"
 
 
+def test_a_rejection_asks_why_and_keeps_the_answer():
+    st = store(**{db.POSTS: [post("p1", idea_id="i1")], db.IDEAS: [{"id": "i1", "source_url": "https://en.wikipedia.org/x",
+                                                                    "source_title": "Eris", "source_summary": ""}],
+                  tb.SENT: [{"post_id": "p1", "version": "2026-11-07T10:00:00.123456+00:00", "chat_id": CHAT,
+                             "message_id": 700}],
+                  tb.INBOX: [tap(1, "no:p1")], db.LOG: []})
+    bot = Bot()
+    tb.run(st, bot=bot, now=NOW, webhook=False, push=False)
+    asked = [m for m in bot.sent() if "Kenapa?" in m["text"]]
+    assert asked and "rr:src:p1" in str(asked[0]["reply_markup"])
+    st.tables[tb.INBOX].append(tap(2, "rr:topic:p1", message_id=701))
+    tb.run(st, bot=bot, now=NOW, webhook=False, push=False)
+    kept = [r for r in st.tables[db.LOG] if r["event"] == "post.reject_reason"]
+    assert kept[0]["detail"]["reason"] == "topic" and kept[0]["detail"]["source_url"] == "https://en.wikipedia.org/x"
+    # restored in the meantime: nothing is kept
+    st.tables[db.POSTS][0]["status"] = "draft"
+    st.tables[tb.INBOX].append(tap(3, "rr:src:p1", message_id=702))
+    tb.run(st, bot=bot, now=NOW, webhook=False, push=False)
+    assert len([r for r in st.tables[db.LOG] if r["event"] == "post.reject_reason"]) == 1
+
+
 def test_a_double_tap_on_an_idea_button_makes_one_idea(monkeypatch):
     monkeypatch.setattr(tb, "page_title", lambda url: "NPRA: notis")
     st = store(**{tb.INBOX: [msg(1, "https://www.npra.gov.my/notis/9")]})

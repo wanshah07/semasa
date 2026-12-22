@@ -22,10 +22,11 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime, timedelta
+from itertools import groupby
 from typing import Any
 from urllib.parse import urlparse
 
-from . import buffer_queue, db, evergreen, guidelines, history, house_cycle, idea_failures, irsyad
+from . import buffer_queue, db, evergreen, guidelines, history, house_cycle, idea_failures, irsyad, reject_memory
 from .ideas import ANY_DAY_DOMAINS, FAQ_SOURCE, MYT
 from .log import get_logger
 
@@ -609,6 +610,7 @@ def rejected_stories(store: Any) -> list[tuple[str, str]]:
         for chunk in db._in_filter_chunks(sorted(set(ids))):
             out += [(str(r.get("source_title") or ""), str(r.get("source_summary") or "")) for r in
                     (store.table(db.IDEAS).select("source_title,source_summary").in_("id", chunk).execute().data or [])]
+        out += [(str(m.get("title") or ""), str(m.get("summary") or "")) for m in reject_memory.remembered(store)]
         return [x for x in out if x[0]]
     except Exception as exc:  # noqa: BLE001
         log.info("rejected stories not read: %s", str(exc)[:100])
@@ -648,6 +650,11 @@ def rejected_docs(store: Any) -> set[str]:
             if doc:
                 tally = bad if r.get("status") == "rejected" else good
                 tally[doc] = tally.get(doc, 0) + 1
+        live = {r.get("idea_id") for r in rows}
+        for m in reject_memory.remembered(store):              # rejected posts the purge has since deleted
+            doc = doc_of(m.get("source_url"))
+            if doc and m.get("idea_id") not in live:
+                bad[doc] = bad.get(doc, 0) + 1
         out = {d for d, n in bad.items() if n >= REJECT_BLOCK}
         cfg = (store.table(db.SETTINGS).select("value").eq("key", "autofill").execute().data or [{}])[0].get("value") or {}
         out |= {str(d) for d in (cfg.get("block_docs") or [])}
@@ -672,6 +679,8 @@ def rejected_source_match(store: Any, idea: dict[str, Any]) -> str:
             for chunk in db._in_filter_chunks(ids):
                 if (store.table(db.IDEAS).select("id").in_("id", chunk).eq("source_url", url).limit(1).execute().data or []):
                     return "this source was already written and Wan rejected it"
+            if any(m.get("source_url") == url and m.get("idea_id") != idea.get("id") for m in reject_memory.remembered(store)):
+                return "this source was already written and Wan rejected it"
             doc = doc_of(url)
             if doc and doc in rejected_docs(store):
                 return f"Wan rejected pages of this document ({doc})"
@@ -978,6 +987,16 @@ def rank_candidates(pool: list[dict[str, Any]], now: datetime | None = None) -> 
         # an FAQ answer before a social post; inside the angle bank, its turn before its age
         return (tier(item), int(item.get("section") in UNOFFICIAL_SECTIONS), said, turns.get(id(item), 0), age)
     return sorted(pool, key=key)
+
+
+def demote_cold(pool: list[dict[str, Any]], cold: set[str]) -> list[dict[str, Any]]:
+    """Items from a site Wan keeps rejecting (reject_memory.cold_hosts) after the others of the same rank, never across ranks."""
+    if not cold:
+        return pool
+    out: list[dict[str, Any]] = []
+    for _, group in groupby(pool, key=lambda x: (tier(x), x.get("section") in UNOFFICIAL_SECTIONS)):
+        out += sorted(group, key=lambda x: reject_memory.host_of(x.get("url")) in cold)      # stable: the order within stands
+    return out
 
 
 def comic_item(pool: list[dict[str, Any]], stream: str, allow: list[str] | None, day: str,
@@ -1454,6 +1473,7 @@ def run(store: Any, settings: dict[str, Any], now: datetime | None = None) -> st
         # what has earned views is preferred inside its tier, two turns to one, never moved out of it (14 Dec 2026)
         pool = topic_learning.favour(pool, topic_learning.good_groups(store),
                                      lambda x: (tier(x), x.get("section") in UNOFFICIAL_SECTIONS))
+        pool = demote_cold(pool, reject_memory.cold_hosts(store, now))
         hist = DayExtras(store, cfg["history"], cfg["evergreen"], cfg["blocked"])
         seen = {"pool": len(pool), "faq": sum(1 for x in pool if x.get("section") == "faq")}
         focus = Focus.load(store, cfg)

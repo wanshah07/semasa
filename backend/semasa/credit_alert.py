@@ -113,6 +113,8 @@ def run(store: Any, now: datetime | None = None, notify: Any = None) -> list[str
     told = rollforward.tell(store, "💳 Amaran kredit AI\n" + "\n".join(lines), notify)
     if told:
         _save(store, {**state, "gateways": gateways, "writers": writers})
+    else:                                                # loud in the run log: silence here hid it for eight days
+        log.warning("credit alert NOT delivered on Telegram (TELEGRAM_BOT_TOKEN or the linked chat): %s", " | ".join(lines))
     return lines if told else []
 
 

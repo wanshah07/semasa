@@ -180,6 +180,7 @@ def _run(llm, monkeypatch, brief=None):
     return store, pid
 
 
+@pytest.mark.usefixtures("any_look")
 def test_a_drgd_idea_is_told_the_two_fixed_slides_and_a_set_that_has_both_is_kept_as_written(monkeypatch):
     llm = Seq(_answer([COVER, PLAIN, FLOW, NUM, LAST]))
     store, _ = _run(llm, monkeypatch)
@@ -641,6 +642,7 @@ def test_a_cut_excerpt_ends_on_a_sentence_and_its_last_page_is_the_last_one_kept
     assert guidelines.excerpt(early, 0, 4, limit=130)["text"].endswith("b" * 50), "a sentence end that would throw most of it away is not used"
 
 
+@pytest.mark.usefixtures("any_look")
 def test_what_the_idea_was_made_for_stays_on_it_after_the_draft(monkeypatch):
     llm = Seq(_answer([COVER, PLAIN, FLOW, NUM, LAST]))
     store, _ = _run(llm, monkeypatch, brief={"guideline": True, "guideline_name": "DRGD", "history_date": "2026-12-07", "faq_id": "f9",
@@ -677,6 +679,7 @@ def test_a_comic_carousel_slot_asks_for_a_carousel_with_a_comic_first_and_takes_
     assert made["brief"]["slot_format"] == "comic_carousel" and ideas.format_of(made) == "carousel"
 
 
+@pytest.mark.usefixtures("any_look")
 def test_a_comic_first_carousel_makes_its_comic_page_a_separate_job_the_carousel_waits_for(monkeypatch):
     llm = Seq(_answer([COVER, FLOW, NUM, LAST]))
     store, pid = _run(llm, monkeypatch, brief={"guideline": True, "guideline_name": "NPRA, DRGD", "comic_first": True})
@@ -760,6 +763,7 @@ def test_a_comic_first_idea_with_two_pages_makes_two_linked_comic_jobs_and_a_cas
     assert all(c["meta"]["carousel_page"] is True and "A CASE STUDY" in c["meta"]["brief"] for c in comics)
 
 
+@pytest.mark.usefixtures("any_look")
 def test_every_house_style_carousel_opens_with_a_comic_and_draws_charts_only_when_needed(monkeypatch):
     # Wan, 17 Dec 2026: "tambah komik page 2, dan flowchart (create soalan dan tindakan sendiri dari context), tambah heatmap
     # (create sendiri jadual 3 jalur)"

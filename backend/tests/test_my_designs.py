@@ -1,4 +1,6 @@
 """My designs: a saved look with no words, carried on a job as a snapshot, chosen by the idea or by the default."""
+import pytest
+
 from semasa import ideas, my_designs
 
 ERA = {"id": "ab12cd", "name": "Biru", "look": "era", "cover": "e_hook", "middle": "e_check", "single": "e_stat",
@@ -71,6 +73,7 @@ def test_settings_are_read_and_a_missing_or_failed_read_is_just_off():
     assert my_designs.load(_Store("garbage", None)) == ([], "")
 
 
+@pytest.mark.usefixtures("any_look")
 def test_for_idea_reads_the_look_from_the_idea_brief():
     store = _Store([ERA, GRID], "ab12cd")
     assert my_designs.for_idea(store, {"brief": {}})[0] == "era"                       # nothing chosen: the default

@@ -185,6 +185,7 @@ def test_a_writer_that_will_not_take_its_turn_still_gets_the_post_written(offlin
     assert any(p["id"] == pid for p in store.tables["semasa_posts"]), "rotation never costs a post"
 
 
+@pytest.mark.usefixtures("any_look")
 def test_a_poster_with_no_look_takes_the_next_look_in_the_turn_and_a_chosen_look_is_kept(offline):
     llm = Seq({**GOOD, "hook_shape": 4, "poster": {"title": "Notifikasi", "points": ["Satu"]}})
     store = _store([{"hook_shape": 4, "look": "hand"}])
@@ -204,6 +205,7 @@ DIARI = [{"title": "Notifikasi bukan kelulusan", "points": [], "lead": "Ramai te
           "note": "Itu sahaja."}]
 
 
+@pytest.mark.usefixtures("any_look")
 def test_a_diari_carousel_reaches_the_job_as_journal_never_as_classic(offline):
     # found on the first real run (23 Nov 2026): my_designs.choose turned every look it did not know into "classic", so the
     # Diari Wan picked, and every automatic turn of it, was drawn as Semasa's own look
@@ -223,6 +225,7 @@ def test_an_automatic_turn_of_the_house_style_reaches_the_job_marked_so_it_can_g
     assert job["meta"]["look"] == "teal" and job["meta"]["look_auto"] is True
 
 
+@pytest.mark.usefixtures("any_look")
 def test_a_threads_carousel_is_written_to_the_threads_page_limits(offline):
     # Codex review on #325: the writer was given "as many slides as the story needs", and threads_slides.check refuses a
     # set outside 2 to 5 pages, so a long story made a failed media job

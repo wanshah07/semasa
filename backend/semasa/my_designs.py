@@ -88,7 +88,9 @@ def choose(designs: list[dict[str, Any]], default_id: str, look: str) -> tuple[s
 def for_idea(store: Any, idea: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
     """The look an idea was written with. An idea whose brief names a look (even "classic") keeps it; one that says nothing
     (older ideas, ideas made elsewhere) takes the default design when one is set."""
-    from .ideas import look_of
+    from .ideas import house_only, look_of
+    if house_only(idea):
+        return look_of(idea), None          # ws.regulab is drawn in the house format only (22 Dec 2026)
     designs, default_id = load(store)
     brief = idea.get("brief") if isinstance(idea.get("brief"), dict) else {}
     return choose(designs, default_id, look_of(idea) if brief.get("look") else "")

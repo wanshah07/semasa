@@ -241,3 +241,10 @@ def _numbered_hooks_unless_storyline(request, monkeypatch):
     from semasa import storyline
     monkeypatch.setattr(storyline, "hooks_on", lambda settings: True)
 
+
+
+@pytest.fixture
+def any_look(monkeypatch):
+    """The other designs, as they work when ws.regulab is not held to the house format (ideas.HOUSE_ONLY)."""
+    from semasa import ideas
+    monkeypatch.setattr(ideas, "HOUSE_ONLY", False)

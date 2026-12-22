@@ -529,3 +529,12 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   `house_frame.footer` pastes `rules/brand/house-footer.png`, the band cut from a Canva-drawn page, on the follow card, the comic
   pages and every page Semasa draws for ws.regulab. A ws.regulab carousel's captions carry `Sumber:` / `Source:`
   (`ideas.with_source`, `glossary.source_line`; kept when a caption is trimmed), with no address and no private bank label.
+- **Every new ws.regulab carousel, poster and card is in the house format** (Wan, 22 Dec 2026: "Make sure all draft use the
+  format"). From 18 to 22 Dec, 34 of 59 carousels missed Canva and were drawn by Semasa instead. `ideas.house_only` makes
+  `look_of` answer teal whatever look the idea names (guideline posts asked for the Line map; Telegram and the page let Diari
+  or Classic be picked), so Telegram asks the topic at once. LinkedIn, another version of a draft (`brief.from_post`) and a
+  redraw from the editor keep their look. The writer gets **one** set of page rules (`house_slides_rules` drops the bullets
+  HOUSE_RULES answers differently). `canva_render.fit` tells the writer why an answer was refused, `settle` runs a long
+  paragraph on to a second page between sentences, and a table that is not 3 by 3 becomes a numbered page. What still misses is
+  tried again hourly on DRAFTS (`rerender.retry_missed`: `canva_only`, so no picture is bought; 4 tries, then
+  `post.format_missed` in the log). A redraw keeps `front_cover`: without it the publisher read the set as different words.

@@ -650,18 +650,40 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
                 pass
             return "missing", [], f"comic page {n} was not drawn in time"
         cm = comic.get("meta") or {}
-        square = ((cm.get("comic") or {}).get("page_square") or {}).get("path")
+        drawn = cm.get("comic") or {}
+        square = (drawn.get("page_square") or {}).get("path")
         paths = [square] if square else [x for x in (cm.get("slide_paths") or []) if x]
+        regulab = str(meta.get("stream") or "regulab") == "regulab"
         if comic.get("status") != "done" or not paths:
             return "missing", [], f"comic page {n}: {str(comic.get('error') or 'not drawn')[:160]}"
         try:
             data = store.storage.from_(db.GENERATED_BUCKET).download(paths[0])
-            if square and str(meta.get("stream") or "regulab") == "regulab":
+            if square and regulab:
                 data = house_frame.refooted(data)      # a square framed before the Canva band was used gets it now
-            pics.append(data if square else comic_page.squared(data))
+            if not square:
+                data = (regulab and _square_from_art(store, drawn)) or comic_page.squared(data)
+            pics.append(data)
         except Exception as exc:  # noqa: BLE001
             return "missing", [], f"comic page {n} could not be read ({str(exc)[:80]})"
     return "ready", pics, ""
+
+
+def _square_from_art(store: Any, drawn: dict[str, Any]) -> bytes | None:
+    """A comic drawn before the square page existed, framed now from its kept drawing, so its page carries the same header and
+    footer as the set and nothing is drawn again (Wan, 22 Dec 2026). None when it cannot be: no kept drawing, a drawing whose
+    words Semasa printed on the poster only, or a frame that fails; the old poster then goes on a square page as before."""
+    from . import comic as comic_page
+    art = drawn.get("art") or {}
+    script = drawn.get("script")
+    if not art.get("path") or art.get("wordless") is not False or not isinstance(script, dict):
+        return None
+    try:
+        picture = store.storage.from_(db.GENERATED_BUCKET).download(art["path"])
+        return comic_page.frame_square(picture, script, episode=str(drawn.get("episode_line") or ""),
+                                       theme=str(drawn.get("frame") or "teal"))
+    except Exception as exc:  # noqa: BLE001 - the poster as drawn still tells the story
+        log.info("comic page not reframed (%s)", str(exc)[:120])
+        return None
 
 
 def _canva_looks() -> tuple[str, ...]:

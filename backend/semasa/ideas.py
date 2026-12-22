@@ -443,6 +443,19 @@ instead of one slide for each, and write every slide in short, plain, complete s
 }
 
 
+def house_slides_rules(rules: str) -> str:
+    """The carousel rules without the bullets HOUSE_RULES answers differently. Both were sent (Wan, 22 Dec 2026: 34 of 59
+    carousels missed the Canva format): "3 to 4 points" and an 8 word title in one, "points: []" and a 22 character title in the
+    other, and the writer mostly followed the first."""
+    keep, skip = [], False
+    for line in rules.split("\n"):
+        if line.startswith("- "):
+            skip = line.startswith(("- Slide 1 is the cover", "- Each middle slide is a FULL card"))
+        if not skip:
+            keep.append(line)
+    return "\n".join(keep)
+
+
 # The Journal look (Wan, 23 Nov 2026): a hand-inked picture fills the middle of every slide, so a slide has room for a headline, a
 # lead and one italic line, and no list of points. The set reads as one story (illustrated.py draws a picture per slide).
 JOURNAL_RULES = """
@@ -1235,7 +1248,8 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     want_slides = fmt == "carousel"
     want_poster = fmt in ("poster", "card")      # a single card is written like a poster and drawn as one card
     if want_slides:
-        system += SLIDES_RULES.get(stream, SLIDES_RULES["regulab"])
+        rules = SLIDES_RULES.get(stream, SLIDES_RULES["regulab"])
+        system += house_slides_rules(rules) if look_of(idea) in HOUSE_LOOKS else rules
         if look_of(idea) == "journal":
             system += JOURNAL_RULES
         elif look_of(idea) == "threads":
@@ -1714,8 +1728,8 @@ def poster_from_caption(hook: str, caption: str, llm: LLM | None, stream: str) -
 
 def poster_job_for_draft(store: Any, post: dict[str, Any], words: list[dict[str, Any]]) -> dict[str, Any]:
     """The Design job that draws a poster for a draft that has none, in the look the Semasa rotation gives it."""
-    idea = {"id": post.get("idea_id"), "brief": {}, "created_by": post.get("created_by")}
     stream = post.get("stream") or "regulab"
+    idea = {"id": post.get("idea_id"), "brief": {}, "created_by": post.get("created_by"), "stream": stream}
     idea["brief"] = {"look": rotation.next_look(store, stream, None, carousel=False), "format": "poster"}
     return poster_job(idea, post, post["id"], words, bg=slide_ground(stream, False), chosen=(look_of(idea), None))
 
@@ -1874,12 +1888,27 @@ HOUSE_LOOKS = ("teal", "green", "black")
 POSTER_DEFAULT_LOOK = "teal"
 
 
+HOUSE_ONLY = True
+
+
+def house_only(idea: dict[str, Any]) -> bool:
+    """A ws.regulab carousel, poster or card is written and drawn in the house format whatever look its idea names (Wan, 22 Dec
+    2026: "Make sure all draft use the format"). Guideline posts asked for the Line map and picks from the page for Diari or
+    Classic, so those drafts came out in other designs. Another version of an existing draft, asked for in a chosen look
+    (brief.from_post), keeps that look, and a finished draft can still be redrawn in another one from its editor."""
+    brief = idea.get("brief") if isinstance(idea.get("brief"), dict) else {}
+    return (HOUSE_ONLY and (idea.get("stream") or "regulab") == "regulab" and not brief.get("from_post")
+            and format_of(idea) in ("carousel", "poster", "card"))
+
+
 def look_of(idea: dict[str, Any]) -> str:
     """The carousel look chosen on the idea, carried in its brief ({"look": ...}) until the bot writes the draft:
     Semasa's own drawing ("classic"), Threads-style text + picture, or one of ws.regulab Studio's designs.
     No choice is the default look ("teal", the house style), a poster or card included (drawn as the Canva fact card), which
     never takes Diari (it draws a picture on every slide: a poster has one); a name nobody knows is
     "classic", the drawing that never needs a picture or the browser."""
+    if house_only(idea):
+        return DEFAULT_LOOK
     brief = (idea.get("brief") or {}) if isinstance(idea.get("brief"), dict) else {}
     raw = brief.get("look")
     one_picture = format_of(idea) in ("poster", "card")

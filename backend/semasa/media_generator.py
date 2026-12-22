@@ -782,6 +782,9 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
         log.info("%s: no comic page (%s); the carousel is drawn without it", row_id, comic_why)
     try:
         items = slides.normalise(meta.get("slides"))
+        raw = meta.get("slides")
+        if items and isinstance(raw, list) and raw and isinstance(raw[0], dict) and raw[0].get("front_cover"):
+            items[0]["front_cover"] = True      # normalise drops it, and a redraw then read as different words (22 Dec 2026)
         stream = meta.get("stream") or "regulab"
         kind = str(meta.get("design") or "")
         style = meta.get("style_ref") if isinstance(meta.get("style_ref"), dict) else {}

@@ -356,6 +356,45 @@ def run_canva(store: Any, *, dry: bool = False, only: set[str] | None = None, se
     return result
 
 
+MISSED_PER_RUN, MISSED_TRIES = 2, 4
+
+
+def retry_missed(store: Any, settings: Any = None, llm: Any = None) -> dict[str, int]:
+    """Drafts Canva could not hold when they were made (meta.canva_fallback) are tried again, a couple an hour and
+    MISSED_TRIES times each, until they are in Wan's format (22 Dec 2026: "Make sure all draft use the format"). Drafts only;
+    `canva_only` means no picture is bought, and a try that fails leaves the draft as it was."""
+    from . import canva_render
+    counts = {"done": 0, "failed": 0}
+    todo = [c for c in canva_candidates(store) if (c["media"].get("meta") or {}).get("canva_fallback")
+            and int((c["media"].get("meta") or {}).get("canva_tries") or 0) < MISSED_TRIES][:MISSED_PER_RUN]
+    if not todo or not canva_render.ready(store):
+        return counts
+    if settings is None:
+        from .media_generator import MediaSettings
+        settings = MediaSettings.load()
+    if llm is None:
+        from . import ai_config
+        from .config import LLMSettings
+        from .llm import LLM
+        llm = LLM(ai_config.llm_for(store, LLMSettings.load(), job="ideas"))
+    for c in todo:
+        media, post = c["media"], c["post"]
+        meta = {**(media.get("meta") or {})}
+        meta["canva_tries"] = int(meta.get("canva_tries") or 0) + 1
+        try:
+            outcome = redraw_canva(store, {**media, "meta": meta}, settings, llm)      # a failure puts this meta back, counted
+        except Exception as exc:  # noqa: BLE001 - one draft never stops the next
+            _restore(store, {**media, "meta": meta})
+            outcome = f"failed: {str(exc)[:160]}"
+        counts["done" if outcome == "done" else "failed"] += 1
+        log.info("format retry %s/%s on %s: %s", meta["canva_tries"], MISSED_TRIES, str(post["id"])[:8], outcome)
+        if outcome != "done" and meta["canva_tries"] >= MISSED_TRIES:
+            db.log_event(store, "warning", "post", "post.format_missed",
+                         f"Draf {str(post.get('hook') or '')[:80]} masih bukan format Canva selepas {MISSED_TRIES} cubaan",
+                         detail={"post_id": post["id"], "why": outcome[:300]})
+    return counts
+
+
 def need_redraw(store: Any, now: datetime | None = None) -> int:
     """How many posts a redraw would touch right now (the Telegram /redraw line and the Semasa count)."""
     return len({c["post"]["id"] for c in candidates(store, now or datetime.now(UTC))})
@@ -535,6 +574,7 @@ def main() -> int:
     if args.requests:
         res = run_requests(store)
         print(f"redraw requests: {res}")
+        print(f"format retries: {retry_missed(store)}")
         return 0
     if args.send_now:
         clients = publisher.make_clients(publisher.load_settings(store))

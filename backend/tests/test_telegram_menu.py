@@ -410,23 +410,19 @@ def test_a_linkedin_idea_and_a_ws_regulab_idea_are_queued_for_the_writer_and_lis
     assert st.tables[db.POSTS] == menu_store().tables[db.POSTS], "an idea is not a post"
 
 
-def test_a_poster_and_a_carousel_ask_for_the_look_first_and_the_idea_carries_it():
-    st, bot = menu_store(**{tb.INBOX: [tap(1, "a:poster")]}), Bot()
+def test_a_poster_and_a_carousel_ask_for_the_topic_at_once_and_are_in_the_house_format():
+    # Wan, 22 Dec 2026: "Make sure all draft use the format": there is no design left to choose for a new post
+    st, bot = menu_store(**{tb.INBOX: [tap(1, "a:poster"), msg(2, "3 perkara sebelum notifikasi kosmetik")]}), Bot()
     run(st, bot)
-    looks = [b["callback_data"] for row in bot.sent()[0]["reply_markup"]["inline_keyboard"] for b in row]
-    assert looks[:len(menu.LOOKS["poster"])] == [f"a:lk:poster:{k}" for k in menu.LOOKS["poster"]]
-    st.tables[tb.INBOX] += [tap(2, "a:lk:poster:neon"), msg(3, "3 perkara sebelum notifikasi kosmetik")]
-    run(st, bot)
-    assert "Neon" in bot.sent()[1]["text"]
+    assert "Teal" in bot.sent()[0]["text"]
     idea = st.tables[db.IDEAS][0]
-    brief = idea["brief"]
-    assert (brief["format"], brief["look"], idea["make_slides"], idea["stream"]) == ("poster", "neon", False, "regulab")
-    assert ideas.look_of(idea) == "neon" and ideas.format_of(idea) == "poster"
-    st.tables[tb.INBOX] += [tap(4, "a:karusel"), tap(5, "a:lk:carousel:era"), msg(6, "https://www.npra.gov.my/x direktif baharu")]
+    assert (idea["brief"]["format"], idea["make_slides"], idea["stream"]) == ("poster", False, "regulab")
+    assert ideas.look_of(idea) == "teal" and ideas.format_of(idea) == "poster"
+    # a button on an old message still names another design: the post is in the house format all the same
+    st.tables[tb.INBOX] += [tap(4, "a:lk:carousel:era"), msg(5, "https://www.npra.gov.my/x direktif baharu")]
     run(st, bot)
     idea = st.tables[db.IDEAS][1]
-    assert idea["make_slides"] is True and idea["brief"]["look"] == "era" and "format" not in idea["brief"]
-    assert ideas.look_of(idea) == "era" and ideas.format_of(idea) == "carousel"
+    assert idea["make_slides"] is True and idea["brief"]["look"] == "teal" and "format" not in idea["brief"]
     st.tables[tb.INBOX].append(tap(7, "a:lk:poster:nothing"))
     run(st, bot)
     assert len(st.tables[db.IDEAS]) == 2 and chat_state(st)["pending"] is None, "a look nobody knows asks nothing"

@@ -48,6 +48,7 @@ from . import telegram_tools as tt
 from .log import get_logger
 
 log = get_logger("semasa.telegram_bot")
+HOUSE_LOOK = "teal"          # ideas.DEFAULT_LOOK, the look every new ws.regulab post is drawn in (ideas.house_only)
 
 TG = "https://api.telegram.org/bot{token}/{method}"
 INBOX = "semasa_telegram_inbox"
@@ -920,6 +921,7 @@ def handle_action(store: Any, bot: Bot, link: dict[str, Any], chat: int, mid: in
         asks = menu.LOOK_KINDS.get(kind)
         if not asks or look not in menu.LOOKS.get(kind, []):
             return handle_menu(store, bot, link, chat, mid, "p:design")
+        look = HOUSE_LOOK                            # an old message's button: a new post is in the house format (22 Dec 2026)
         cat.ask(store, asks, look)
         text_, buttons = cat.prompt_reply(asks, lang, look)
         bot.send(chat, text_, buttons)
@@ -969,9 +971,12 @@ def handle_action(store: Any, bot: Bot, link: dict[str, Any], chat: int, mid: in
         bot.send(chat, text_, buttons)
         return f"menu asks {spec[1]}" + (f" ({spec[2]})" if spec[2] else "")
     if what == "looks":
-        text_, buttons = menu.looks_menu(spec[1], lang)
+        # no design to choose any more: every new ws.regulab post is in the house format, so the topic is asked at once
+        asks = menu.LOOK_KINDS[spec[1]]
+        cat.ask(store, asks, HOUSE_LOOK)
+        text_, buttons = cat.prompt_reply(asks, lang, HOUSE_LOOK)
         bot.send(chat, text_, buttons)
-        return f"menu looks ({spec[1]})"
+        return f"menu asks {asks} ({HOUSE_LOOK})"
     text_, buttons = cat.model_reply(store)          # model
     bot.send(chat, text_, buttons)
     return "menu model"

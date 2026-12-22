@@ -634,6 +634,7 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
         found = {r["id"]: r for r in (store.table(db.MEDIA).select("id,status,error,meta").in_("id", ids).execute().data or [])}
     except Exception as exc:  # noqa: BLE001 - a look-up that fails never blocks the carousel
         return "missing", [], f"the comic could not be looked up ({str(exc)[:80]})"
+    from . import comic as comic_page
     pics: list[bytes] = []
     for n, job in enumerate(ids, 1):
         comic = found.get(job)
@@ -647,11 +648,14 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
             except (TypeError, ValueError):
                 pass
             return "missing", [], f"comic page {n} was not drawn in time"
-        paths = [x for x in ((comic.get("meta") or {}).get("slide_paths") or []) if x]
+        cm = comic.get("meta") or {}
+        square = ((cm.get("comic") or {}).get("page_square") or {}).get("path")
+        paths = [square] if square else [x for x in (cm.get("slide_paths") or []) if x]
         if comic.get("status") != "done" or not paths:
             return "missing", [], f"comic page {n}: {str(comic.get('error') or 'not drawn')[:160]}"
         try:
-            pics.append(store.storage.from_(db.GENERATED_BUCKET).download(paths[0]))
+            data = store.storage.from_(db.GENERATED_BUCKET).download(paths[0])
+            pics.append(data if square else comic_page.squared(data))
         except Exception as exc:  # noqa: BLE001
             return "missing", [], f"comic page {n} could not be read ({str(exc)[:80]})"
     return "ready", pics, ""
@@ -687,9 +691,6 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
     from . import canva_render, stickers
     row_id = row["id"]
     try:
-        comic, comic_art = canva_render.comic_source(store, row) if comic_pics else (None, None)
-        if comic_pics and not comic_art:
-            raise canva_render.Skip("the comic's drawing could not be read for the Canva comic page")
         # a Canva-only redraw (rerender --canva) spends no picture credit: the post's kept sticker or none, never a new one
         sticker = None if meta.get("canva_only") and not meta.get("sticker_url") else stickers.ensure(store, s, row_id, meta)
         citation = str(meta.get("citation") or "")
@@ -697,12 +698,18 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
             plan = canva_render.plan_card(written[0], look=look, eyebrow=eyebrow, citation=citation,
                                           has_ground=bool(ground), has_sticker=bool(sticker), strict=False)
         else:
-            plan = canva_render.plan(written, look=look, eyebrow=eyebrow, citation=citation, comic=comic,
+            # Wan, 22 Dec 2026: no SUMBER page, the follow card closes the set, and the comic is its own whole square page
+            plan = canva_render.plan(written, look=look, eyebrow=eyebrow, citation=citation, sumber=False,
+                                     inserted=len(comic_pics), appended=1,
                                      has_ground=bool(ground), has_sticker=bool(sticker), strict=False)
         # Canva does not shrink type: a word too long for its box is shortened by the writer first, or Semasa draws it
         canva_render.fit(plan, llm)
-        pics = canva_render.render(canva_render.Canva(store), plan, ground=ground, sticker=sticker, comic_art=comic_art,
+        pics = canva_render.render(canva_render.Canva(store), plan, ground=ground, sticker=sticker, comic_art=None,
                                    title=f"Semasa {row_id} ({look})")
+        if not kind:
+            from . import carousel
+            total = len(pics) + len(comic_pics) + 1
+            pics = [pics[0], *comic_pics, *pics[1:], carousel.follow_jpeg(total - 1, total)]
         meta.pop("canva_fallback", None)
         meta["canva"] = {"pages": plan.pages, "look": look, "at": datetime.now(UTC).isoformat(),
                          **({"shortened": {n: plan.text[n] for n in plan.shortened}} if plan.shortened else {})}
@@ -967,7 +974,9 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
             # a small picture with a transparent background on the poster and the slides (Wan, 22 Nov 2026), where it fits
             from . import stickers
             pics = stickers.on_slides(pics, stickers.ensure(store, s, row_id, meta))
-        cover = False
+        cover = bool(canva_pics) and not kind         # Wan's Canva page 1 IS the branded cover (Instagram asks for one)
+        if canva_pics and not kind:
+            meta["comic_pages"] = len(comic_pics)
         if cover_words and not canva_pics and (len(pics) >= 2 or hook_item is not None):
             # picture 1 is the branded cover: logo, a SHORT title and the hook's illustration as a transparent cut-out. It is
             # what Instagram's profile grid shows for the post, and the first slide (the long hook) follows it as page one.
@@ -995,8 +1004,10 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
             meta["comic_pages"] = len(comic_pics)
         closing = not kind and not canva_pics and carousel.has_logo_card(stream, len(pics))
         if closing:
-            pics = [*pics, carousel.closing_jpeg(len(pics), len(pics) + 1, ground=ground, size=size,
-                                                 theme=carousel.theme_of(look))]
+            from PIL import Image
+            edge = Image.open(io.BytesIO(pics[0])).size       # the follow card is the size of the pages before it
+            pics = [*pics, carousel.follow_jpeg(len(pics), len(pics) + 1, size=edge)]
+        closing = closing or (bool(canva_pics) and not kind)
         day = datetime.now(UTC).strftime("%Y/%m")
         stamp = datetime.now(UTC).strftime("%d%H%M%S")      # a redraw is a new file, never an hour-old cached one
         before = [x for x in (meta.get("slide_paths") or []) if x]

@@ -368,7 +368,8 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
                 c["story"] = [dict(x) for x in story]
                 written = dict(story[0])
             else:
-                written = comic_writer.write(llm, str(meta["brief"]), stream, series, source=source, note=note, brand=reg)
+                written = comic_writer.write(llm, str(meta["brief"]), stream, series, source=source, note=note, brand=reg,
+                                             check=comic_writer.qa_problem if meta.get("carousel_page") else None)
             cit = written.pop("citation", "")
             c.update(script=written, written_by=getattr(llm, "last_model", "") or None)
             c.pop("revise", None)
@@ -418,8 +419,10 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
             fitted["raw"] = short
             return comic_writer.assemble(short, series, stream, source)
 
+        # a carousel's comic page is lettered by Semasa ("art"): the picture maker's own bubbles are what came out cut off
+        mode = "art" if meta.get("carousel_page") else str(c.get("words_mode") or "auto")
         picture, words = make(script, style, draw, _reader(llm) if read == "auto" else read,
-                              mode=str(c.get("words_mode") or "auto"), keep=kept, fit=fit if raw else None)
+                              mode=mode, keep=kept, fit=fit if raw else None)
         if words.get("script") is not None:
             script = words.pop("script")          # the words now on the picture: the post and the poster use the same ones
             c["script"] = fitted.get("raw") or raw
@@ -440,6 +443,12 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
         old_art = ((meta.get("comic") or {}).get("art") or {}).get("path") if isinstance(meta.get("comic"), dict) else None
         path = f"{day}/{row_id}-{stamp}-comic.jpg"                 # a redraw is a new file, never an hour-old cached one
         url = db.upload_generated(store, path, poster, "image/jpeg")
+        stored = meta.get("comic") if isinstance(meta.get("comic"), dict) else {}
+        old_page = (stored.get("page_square") or {}).get("path")
+        if meta.get("carousel_page"):
+            square = comic.frame_square(picture, script, episode=line, theme=str(c.get("frame") or "teal"))
+            sq_path = f"{day}/{row_id}-{stamp}-comic-square.jpg"
+            c["page_square"] = {"path": sq_path, "url": db.upload_generated(store, sq_path, square, "image/jpeg")}
         if kept and kept.get("art") is not None:
             # the square picture the film is cut into panels from, stored once so a failed film never draws the comic again
             art_path = f"{day}/{row_id}-{stamp}-comic-art.jpg"
@@ -454,7 +463,9 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
         db.finish_media(store, row_id, status="done", generated_media_url=url, provider=used.get("maker") or "semasa",
                         model=used.get("model") or "comic-v1", error=None, meta=meta)
         new_art = (c.get("art") or {}).get("path")
-        mg._drop_files(store, row_id, [x for x in before if x != path] + ([old_art] if old_art and old_art != new_art else []))
+        new_page = (c.get("page_square") or {}).get("path")
+        mg._drop_files(store, row_id, [x for x in before if x != path] + ([old_art] if old_art and old_art != new_art else [])
+                       + ([old_page] if old_page and old_page != new_page else []))
         if row.get("post_id") and not meta.get("carousel_page"):      # a carousel's comic page is the carousel job's to place
             db.attach_media_to_draft(store, row["post_id"], row_id)
         log.info("%s: comic drawn (%s episode %s, words %s, %d drawing(s))", row_id, series["id"], episode,

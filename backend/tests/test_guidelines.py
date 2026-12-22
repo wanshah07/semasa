@@ -760,7 +760,7 @@ def test_a_comic_first_idea_with_two_pages_makes_two_linked_comic_jobs_and_a_cas
     assert all(c["meta"]["carousel_page"] is True and "A CASE STUDY" in c["meta"]["brief"] for c in comics)
 
 
-def test_every_house_style_carousel_opens_with_a_comic_and_is_told_to_draw_a_heatmap_and_a_flow_chart(monkeypatch):
+def test_every_house_style_carousel_opens_with_a_comic_and_draws_charts_only_when_needed(monkeypatch):
     # Wan, 17 Dec 2026: "tambah komik page 2, dan flowchart (create soalan dan tindakan sendiri dari context), tambah heatmap
     # (create sendiri jadual 3 jalur)"
     for look in ideas.HOUSE_LOOKS:
@@ -772,7 +772,8 @@ def test_every_house_style_carousel_opens_with_a_comic_and_is_told_to_draw_a_hea
         assert len(comic) == 1 and comic[0]["meta"]["carousel_page"] is True, look
         assert carousel["meta"]["comic_page_job"] == comic[0]["id"], look
         flat = " ".join(llm.seen[0][0].split())
-        assert "HEATMAP, ALWAYS" in flat and "FLOW CHART, ALWAYS" in flat and "optional HEATMAP" not in flat, look
+        # Wan, 22 Dec 2026: "for flowchart, heatmap appear when needed"
+        assert "HEATMAP, ONLY WHEN THE STORY NEEDS ONE" in flat and "FLOW CHART, ONLY WHEN THE STORY NEEDS ONE" in flat, look
         assert "BAHASA MUDAH" in flat and "TECHNICAL TERMS IN THEIR ORIGINAL FORM" in flat, look     # Wan, 17 Dec 2026
     own, _ = _run(Seq(_answer([COVER, FLOW, NUM, LAST])), monkeypatch, brief={"look": "classic"})
     assert not any(j["meta"].get("design") == "comic" for j in own.tables["media_generations"]), "Semasa's own looks: no comic"

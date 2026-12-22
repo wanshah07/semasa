@@ -220,6 +220,8 @@ def closing_card(index: int, total: int, *, ground: bytes | None = None, size: t
         y += lh
     y += line_gap
     _centred(d, FOLLOW_EN, body, w // 2, y, muted)
+    from . import house_frame as hf
+    hf.footer(canvas)
     return canvas
 
 

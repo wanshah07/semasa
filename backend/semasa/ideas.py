@@ -472,7 +472,9 @@ HOUSE LOOK (Wan's Canva carousel, filled by Canva: every box is a fixed size and
 lengths). Write the set in THIS order. Every FACT comes from the SOURCE: never invent a date, a figure, a status or a rule.
 The questions of the flow chart and the rows and columns of the heatmap are yours to choose from the story's own context;
 what each cell or action says must be what the SOURCE says or plainly follows from it.
-1. COVER: "title" the hook in at most 30 characters (two short lines), "lead" one sentence of at most 18 words, no points.
+1. COVER: "title" the hook ALONE, at most 30 characters (two short lines): one whole, natural question or statement a
+   stranger understands without anything under it ("Vitamin lebih had, boleh ke?", never the clipped "Tambah vitamin lebih
+   had?"). Pick a shorter idea rather than cut words out. No "lead" (the cover has no subtext), no points.
 2. optional TIMELINE, only when the story has exactly 3 dates: "title" at most 40 characters, "points" exactly 3, each
    "DD Mon YYYY | what happens" (the date alone before the "|", at most 8 words after it), "note" one line of at most 14 words.
 3. ONE TO FOUR NUMBERED PAGES (01 to 04): "title" at most 22 characters (one line, no number in it: the page prints its own),
@@ -947,6 +949,16 @@ def caption_definitions(caption: str, feet: list[tuple[str, str]], lang: str, na
     return glossary.place_in_caption(caption, paragraph)
 
 
+def with_source(text: dict[str, dict[str, str]], citation: Any, stream: str,
+                slides: Any) -> dict[str, dict[str, str]]:
+    """Every caption of a ws.regulab carousel with its source line (Wan, 22 Dec 2026): the Canva set ends on the follow card,
+    so the source is no longer on the artwork. Other posts are returned as they are."""
+    if stream != "regulab" or not slides:
+        return text
+    return {lg: ({p: glossary.place_source(c, glossary.source_line(str(citation or ""), lg)) for p, c in inner.items()}
+                 if isinstance(inner, dict) else inner) for lg, inner in (text or {}).items()}
+
+
 def with_definitions(text: dict[str, dict[str, str]], slide_lists: list[list[dict[str, Any]]], stream: str,
                      lang: str) -> dict[str, dict[str, str]]:
     """Every caption of the post ({lang: {platform: caption}}) with its Definisi paragraph. A Threads chain takes two terms (the
@@ -1418,7 +1430,8 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     if poster:
         poster = clean_feet(poster, lang)
     drawn_words = [x for x in (post.get("slides"), poster) if x]
-    post["text"] = fit_captions(with_definitions(post["text"], drawn_words, stream, lang), stream)
+    text = with_definitions(post["text"], drawn_words, stream, lang)
+    post["text"] = fit_captions(with_source(text, post.get("citation"), stream, post.get("slides")), stream)
     text = post["text"]
     reg = brand.get("regulab") or {}
     if kept:
@@ -1621,7 +1634,9 @@ def revise_one(store: Any, llm: LLM, post: dict[str, Any], settings: dict[str, A
     if not text.get(lang):
         raise IdeaError(f"the writer returned no {lang.upper()} caption; the post is unchanged")
     # the slides stay as they are, so their footnotes are what the rewritten caption's Definisi paragraph is built from
-    text = caption_fit.fit_text(with_definitions(text, [post.get("slides") or []], stream, lang), stream)
+    text = with_definitions(text, [post.get("slides") or []], stream, lang)
+    citation = str(out.get("citation") or post.get("citation") or "")
+    text = caption_fit.fit_text(with_source(text, citation, stream, post.get("slides")), stream)
     before = {k: post.get(k) for k in ("hook", "text", "citation")}
     update: dict[str, Any] = {
         "text": text, "hook": str(out.get("hook") or post.get("hook") or "")[:300],

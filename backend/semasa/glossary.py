@@ -216,6 +216,32 @@ def place_in_caption(caption: str, paragraph: str) -> str:
     return "\n\n".join([*paras[:cut], paragraph, *paras[cut:]])
 
 
+# the caption's source line: the Canva set has no SUMBER page, so the caption is where the source shows (Wan, 22 Dec 2026)
+SOURCE_HEAD = re.compile(r"^\s*(?:sumber|source)\s*:", re.I)
+_OWN_FAQ = re.compile(r"\bWan['’]s FAQ\b(?:\s*:[^;]*)?", re.I)         # the bank's own label is not a public source name
+_URL = re.compile(r"(?:https?://|www\.)\S+", re.I)
+
+
+def source_line(citation: str, lang: str) -> str:
+    """"Sumber: ..." ("Source: ..." in English) from a post's citation, with no address in it. "" when there is nothing."""
+    text = _OWN_FAQ.sub("Soalan lazim (FAQ)", _URL.sub("", str(citation or "")))
+    text = " ".join(text.replace("()", "").split()).strip(" ;,.")           # "( https://... )" leaves empty brackets
+    return f"{'Source' if lang == 'en' else 'Sumber'}: {text}" if text else ""
+
+
+def place_source(caption: str, line: str) -> str:
+    """The caption with its one source line after the body and the Definisi paragraph, before the follow line and hashtags."""
+    if not line:
+        return caption
+    paras = [p.strip() for p in re.split(r"\n\s*\n", str(caption or "").strip()) if p.strip() and not SOURCE_HEAD.match(p)]
+    if not paras:
+        return caption
+    cut = len(paras)
+    while cut > 1 and (_TAGS_ONLY.match(paras[cut - 1]) or (_FOLLOW.search(paras[cut - 1]) and len(paras[cut - 1]) <= 200)):
+        cut -= 1
+    return "\n\n".join([*paras[:cut], line, *paras[cut:]])
+
+
 def prompt_block(lang: str) -> str:
     """The glossary as a block for a writer's prompt: every entry with the exact wording it must use."""
     rows = []

@@ -646,6 +646,63 @@ def frame_house(comic: Image.Image, script: dict[str, Any], *, episode: str, str
     return buf.getvalue()
 
 
+SQUARE = 1080
+SQUARE_HEAD = 186
+
+
+def frame_square(comic: Image.Image | bytes, script: dict[str, Any], *, episode: str = "", theme: str = "teal") -> bytes:
+    """A carousel's comic page, 1080 x 1080 like every other page of the set (Wan, 22 Dec 2026: "make sure all fit the size ...
+    comic ... not cut off"): the logo, the episode, the title, the whole comic (never cropped) and the footer. The 4:5 poster
+    cannot sit in a square carousel without being cut."""
+    from . import house_frame as hf
+    if isinstance(comic, bytes):
+        comic = Image.open(io.BytesIO(comic)).convert("RGB")
+    colour = FRAME_THEMES.get(theme, FRAME_THEMES["teal"])
+    page = Image.new("RGB", (SQUARE, SQUARE), (242, 242, 244))
+    d = ImageDraw.Draw(page)
+    logo = brand_mark(LOGO_H, False)
+    page.paste(logo, (60, 34), logo)
+    episode = _flat(episode)
+    if episode:
+        got = fit_text(episode, str(hf.SANS_BOLD), range(20, 11, -1), SQUARE - 180 - logo.width, 30, 1, 1.2)
+        if got:
+            d.text((SQUARE - 60, 34 + LOGO_H // 2), got[1][0], font=got[0], fill=colour, anchor="rm")
+    title = _flat(script.get("title"))
+    if title:
+        got = (fit_text(title, str(hf.SERIF_ITALIC), range(48, 29, -2), SQUARE - 120, 100, 2, 1.05)
+               or fit_text(title, str(hf.SERIF_ITALIC), range(30, 19, -1), SQUARE - 120, 100, 3, 1.05))
+        if not got:
+            raise ComicError("the title is too long for the comic page: shorten it")
+        font, rows, lh = got
+        y = 80 + (100 - len(rows) * lh) // 2
+        for row in rows:
+            d.text((SQUARE // 2, y), row, font=font, fill=colour, anchor="ma")
+            y += lh
+    side = SQUARE - SQUARE_HEAD - hf.FOOT_H - 12
+    page.paste(comic.resize((side, side), Image.LANCZOS), ((SQUARE - side) // 2, SQUARE_HEAD))
+    hf.footer(page, "regulab")
+    buf = io.BytesIO()
+    page.save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
+def squared(picture: bytes) -> bytes:
+    """A picture padded onto a square page, never cropped. A square one, and one that cannot be read, comes back as it is."""
+    try:
+        im = Image.open(io.BytesIO(picture)).convert("RGB")
+    except (OSError, ValueError):
+        return picture
+    if im.width == im.height:
+        return picture
+    side = max(im.size)
+    page = Image.new("RGB", (side, side), (242, 242, 244))
+    page.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
+    page = page.resize((SQUARE, SQUARE), Image.LANCZOS)
+    buf = io.BytesIO()
+    page.save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
 def frame(comic: Image.Image | bytes, script: dict[str, Any], *, episode: str = "", stream: str | None = None,
           website: str = "", theme: str = "") -> bytes:
     """The 4:5 poster as JPEG bytes: the series and episode, the title, the square comic, the source. All of it is printed

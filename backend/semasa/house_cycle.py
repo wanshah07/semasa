@@ -131,8 +131,11 @@ def shape(turn: Turn, slot_fmt: str) -> str:
     return "comic_carousel" if slot_fmt == "comic_carousel" else "carousel"
 
 
+DRAWN_LOOK = "teal"      # Wan, 22 Dec 2026: "all draft use first attachment" (the Teal Canva set); the round is still counted
+
+
 def brief_for(turn: Turn) -> dict[str, Any]:
     """What the idea's brief carries for its turn. `house` marks the post as the cycle's (the ledger reads it back)."""
     if turn.kaklin:
-        return {"house": KAKLIN, "house_place": turn.place, "comic": {"series": SERIES, "frame": turn.frame}}
-    return {"house": turn.house, "house_place": turn.place, "look": turn.house}
+        return {"house": KAKLIN, "house_place": turn.place, "comic": {"series": SERIES, "frame": DRAWN_LOOK}}
+    return {"house": turn.house, "house_place": turn.place, "look": DRAWN_LOOK}

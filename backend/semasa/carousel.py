@@ -185,7 +185,7 @@ def _centred(d: ImageDraw.ImageDraw, text: str, font: Any, cx: int, y: int, fill
 
 
 def closing_card(index: int, total: int, *, ground: bytes | None = None, size: tuple[int, int] | None = None,
-                 theme: str = "") -> Image.Image:
+                 theme: str = "", counter: bool = True) -> Image.Image:
     """The last picture, one standard format (Wan, 22 Nov 2026): the logo large in the middle, a short rule, the tagline
     "Follow untuk tip regulatori yang senang faham." big and "Follow us for more" small under it, with the page count the other
     slides carry. No logo in the corner. On a photograph ground the logo is knocked out in white, as on the other slides'."""
@@ -199,8 +199,9 @@ def closing_card(index: int, total: int, *, ground: bytes | None = None, size: t
                           else (slides.INK, slides.MUTED, slides.ACCENT))
     d = ImageDraw.Draw(canvas)
     small = slides._font(slides.BODY_BOLD, 24)
-    counter = f"{index + 1}/{total}"
-    d.text((w - slides.MARGIN - small.getlength(counter), slides.MARGIN), counter, font=small, fill=muted)
+    if counter:
+        page_no = f"{index + 1}/{total}"
+        d.text((w - slides.MARGIN - small.getlength(page_no), slides.MARGIN), page_no, font=small, fill=muted)
 
     logo = _logo(round(w * 0.78), white=on_ground)
     big, body = slides._font(slides.DISPLAY, 66), slides._font(slides.BODY, 32)
@@ -220,10 +221,17 @@ def closing_card(index: int, total: int, *, ground: bytes | None = None, size: t
     return canvas
 
 
+def follow_jpeg(index: int, total: int, *, size: tuple[int, int] = (1080, 1080)) -> bytes:
+    """The last page of a ws.regulab carousel (Wan, 22 Dec 2026, with the picture): the logo, the follow line on plain paper,
+    no page count, the same size as the pages before it."""
+    return closing_jpeg(index, total, size=size, counter=False)
+
+
 def closing_jpeg(index: int, total: int, *, ground: bytes | None = None, size: tuple[int, int] | None = None,
-                 quality: int = 90, theme: str = "") -> bytes:
+                 quality: int = 90, theme: str = "", counter: bool = True) -> bytes:
     buf = io.BytesIO()
-    closing_card(index, total, ground=ground, size=size, theme=theme).save(buf, "JPEG", quality=quality, optimize=True,
+    closing_card(index, total, ground=ground, size=size, theme=theme,
+                 counter=counter).save(buf, "JPEG", quality=quality, optimize=True,
                                                                         progressive=True)
     return buf.getvalue()
 

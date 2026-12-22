@@ -160,6 +160,7 @@ def test_a_browser_that_would_not_start_is_tried_again(monkeypatch):
     assert store.tables["media_generations"][0]["status"] == "pending"
 
 
+@pytest.mark.usefixtures("any_look")
 def test_the_idea_carries_its_look_to_the_slide_job():
     idea = {"id": "i1", "created_by": "u", "brief": {"look": "grid"}}
     post = {"slides": SLIDES, "stream": "regulab", "citation": "", "domain": "kosmetik", "angle": None}

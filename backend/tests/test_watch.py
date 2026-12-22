@@ -171,6 +171,7 @@ def test_an_idea_from_a_regulator_cites_the_regulator_and_a_news_idea_hides_its_
     assert "ISSUER: PubMed" in paper
 
 
+@pytest.mark.usefixtures("any_look")
 def test_an_idea_can_ask_for_a_carousel_or_a_poster():
     assert ideas.format_of({"make_slides": True}) == "carousel"
     assert ideas.format_of({"brief": {"format": "poster"}}) == "poster"

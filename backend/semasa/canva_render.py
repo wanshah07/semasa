@@ -101,6 +101,31 @@ def kind_of(slide: dict[str, Any]) -> str:
     return "point"
 
 
+def table_parts(slide: dict[str, Any]) -> tuple[list[str] | None, list[list[str]]]:
+    """A heat table's head (None when it has none) and its rows. The writer opens the table with "Perkara | col | col | col"
+    (ideas.HOUSE_RULES, enrich.ENRICH): that row is the head whatever its columns say. A column named "Boleh guna" read as a
+    status made a fourth row, and Canva refused the whole set (17 Dec 2026, two of the 21 tables added to the drafts)."""
+    rows = [cells(p) for p in slide["points"]]
+    lead = rows[0][0].strip().casefold() if rows and rows[0] else ""
+    head = rows[0] if lead in ("perkara", "item") or not any(tone(c) != "neutral" for c in rows[0][1:]) else None
+    return head, rows[1:] if head else rows
+
+
+def table_fits(slide: dict[str, Any]) -> bool:
+    head, body = table_parts(slide)
+    return len(body) == 3 and all(len(r) == 4 for r in body) and (not head or len(head) == 4)
+
+
+def as_words(slide: dict[str, Any]) -> dict[str, Any]:
+    """A table Wan's 3 by 3 page cannot hold, as a numbered page: each row a sentence, "Item: column cell, column cell"."""
+    head, body = table_parts(slide)
+    said = []
+    for r in body:
+        cols = (head or [])[1:] + [""] * len(r)
+        said.append(f"{r[0]}: " + ", ".join(f"{h.lower()} {c}".strip() for h, c in zip(cols, r[1:], strict=False)))
+    return {**slide, "points": said, "note": ""}
+
+
 def body_of(slide: dict[str, Any]) -> str:
     """A numbered page's paragraph: the lead, then each point as its own sentence (a "Heading | detail" point reads as
     "Heading: detail")."""
@@ -222,6 +247,8 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
             points.append(s)                                 # a second chart of one kind is a numbered page
         else:
             seen[k] = s
+    if "heat" in seen and not table_fits(seen["heat"]):
+        points.append(as_words(seen.pop("heat")))
     if not points and not seen:
         raise Skip("no page between the cover and SUMBER")
     if len(points) > MAX_POINTS:
@@ -243,15 +270,7 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
         out.pictures[f"p{i}_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
     if "heat" in seen:
         s = seen["heat"]
-        rows = [cells(p) for p in s["points"]]
-        # the writer opens the table with "Perkara | col | col | col" (ideas.HOUSE_RULES, enrich.ENRICH): that row is the head
-        # whatever its columns say. A column named "Boleh guna" or "Jika patuh" read as a status made a fourth row, and Canva
-        # refused the whole set (17 Dec 2026, two of the 21 tables added to the drafts)
-        lead_cell = rows[0][0].strip().casefold() if rows and rows[0] else ""
-        head = rows[0] if lead_cell in ("perkara", "item") or not any(tone(c) != "neutral" for c in rows[0][1:]) else None
-        body = rows[1:] if head else rows
-        if len(body) != 3 or any(len(r) != 4 for r in body) or (head and len(head) != 4):
-            raise Skip("the heatmap in Wan's template is 3 rows by 3 columns")
+        head, body = table_parts(s)
         out.pages.append("heat")
         t.update(heat_label=LABELS["heat"], heat_title=str(s.get("title") or ""), heat_lead=str(s.get("lead") or ""))
         for c in range(3):
@@ -427,7 +446,8 @@ action. Never use chat shorthand (no dlm, yg, utk, dgn, tdk, kpd, drpd, sbg, spt
 One exception, and only on the numbered pages (names p1_ to p6_): you may replace words of that text with their usual
 capital-letter abbreviation (undang-undang -> UU, Kementerian Kesihatan Malaysia -> KKM) when it saves room. Every
 abbreviation you bring in goes in "abbrev" with the exact words it stands for; it is printed as a footnote on that page.
-"abbrev": {} when you bring in none."""
+"abbrev": {} when you bring in none.
+A field may carry "refused": your last answer for it and why it could not be used. Fix exactly that."""
 
 # fields the shortener never touches (Wan, 17 Dec 2026: "tighten the shortener"): a label is the code's own, a source is the
 # citation and must stay whole, a footnote is a definition, pager and number are figures. Too long: Semasa draws the set.
@@ -519,11 +539,71 @@ def accept(p: Plan, name: str, old: str, new: str, max_chars: int, abbrev: dict[
     return pairs
 
 
-def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
+def why_refused(p: Plan, name: str, old: str, new: str, max_chars: int) -> str:
+    """What the writer is told about a shortening that cannot be used, so the next answer is not the same one."""
+    if not new:
+        return "no answer was given for it"
+    if len(new) >= len(old):
+        return "it is not shorter"
+    if len(new) < MIN_SHARE * max_chars:
+        return f"too little is left; use about {max_chars} characters"
+    if lost := sorted(figures(old) - figures(new)):
+        return "these figures must stay: " + ", ".join(lost)
+    if extra := sorted(figures(new) - figures(old)):
+        return "these figures are not in the text: " + ", ".join(extra)
+    if lost := sorted(names(old) - names(new)):
+        return "these names must stay: " + ", ".join(lost)
+    if extra := sorted(names(new) - names(old)):
+        return "these names or abbreviations are not allowed here: " + ", ".join(extra)
+    return "it uses chat shorthand or an unexplained abbreviation"
+
+
+def settle(p: Plan) -> Plan:
+    """What the writer could not shorten and a page can carry without losing a word: a numbered page's paragraph too long for
+    its box runs on to a second page, split between sentences (Wan, 22 Dec 2026: "Make sure all draft use the format"). The
+    plan is returned as it is when the pages would pass the template's MAX_POINTS or one sentence alone is too long."""
+    kind, size, width, most, spacing = SPEC["fit"]["p_body"]
+    old = [k for k in p.pages if re.fullmatch(r"p\d", k)]
+    pages: list[tuple[str, str, list[tuple[str, str]]]] = []
+    for k in old:
+        chunks, cur = [], ""
+        for sentence in SENTENCE.split(p.text[f"{k}_body"]):
+            trial = f"{cur} {sentence}".strip()
+            if cur and lines_of(trial, kind, size, width, spacing) > most:
+                chunks.append(cur)
+                cur = sentence
+            else:
+                cur = trial
+        chunks.append(cur)
+        if any(lines_of(c, kind, size, width, spacing) > most for c in chunks):
+            return p
+        pages += [(p.text[f"{k}_title"], c, p.feet.get(k, []) if i == 0 else []) for i, c in enumerate(chunks)]
+    if len(pages) == len(old) or len(pages) > MAX_POINTS:
+        return p
+    added = len(pages) - len(old)
+    picture = p.pictures.get(f"{old[0]}_pic", "blank")
+    p.pages = [k for k in p.pages if k not in old] + [f"p{i}" for i in range(1, len(pages) + 1)]
+    p.pages.sort(key=list(SPEC["pages"]).index)
+    p.feet = {k: v for k, v in p.feet.items() if k not in old}
+    for i, (title, body, feet) in enumerate(pages, 1):
+        p.feet[f"p{i}"] = feet
+        p.text.update({f"p{i}_num": f"{i:02d}", f"p{i}_title": title, f"p{i}_body": body, f"p{i}_foot": foot_text(feet, p.lang)})
+        p.pictures[f"p{i}_pic"] = picture
+    total = int(p.text["cover_pager"].split("/")[1]) + added
+    start = next((int(p.text[f"{k}_pager"].split("/")[0]) for k in p.pages[1:] if p.text.get(f"{k}_pager")), 2)
+    first = min(start, *(int(p.text[f"{k}_pager"].split("/")[0]) for k in old if p.text.get(f"{k}_pager")))
+    p.text["cover_pager"] = f"01 / {total:02d}"
+    for n, k in enumerate(p.pages[1:], first):
+        p.text[f"{k}_pager"] = f"{n:02d} / {total:02d}"
+    return p
+
+
+def fit(p: Plan, llm: Any, rounds: int = 4) -> Plan:
     """The plan with every over-long field shortened by the writer until it fits its box (Wan, 16 Dec 2026: Canva does not
     shrink type, and the first three live carousels all fell back because a title or a body ran past its box). `accept` holds
     the rules a shortening must pass; one that fails is refused and the field stays as written. Raises Skip when anything still
     does not fit, and Semasa draws the set."""
+    refused: dict[str, dict[str, str]] = {}
     for _ in range(rounds):
         over = {n: v for n, v in over_long(p).items() if not KEEP_WHOLE.search(n)}
         if not over or len(over) < len(over_long(p)):
@@ -531,11 +611,13 @@ def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
         if not llm or not getattr(llm, "configured", False):
             break
         room = {n: room_for(n, p.text[n]) for n in over}
-        ask = {"fields": {n: {"text": p.text[n], "max_chars": room[n]} for n in over}}
+        ask = {"fields": {n: {"text": p.text[n], "max_chars": room[n], **({"refused": refused[n]} if n in refused else {})}
+                          for n in over}}
         try:
             # retries=0 (17 Dec 2026): a thinking model that answers nothing spent the whole 300 s budget on its own retries,
-            # so the next model in the chain was never asked and three carousels fell back for want of an answer
-            out = llm.chat_json(FIT, json.dumps(ask, ensure_ascii=False), max_tokens=1600, retries=0)
+            # so the next model in the chain was never asked and three carousels fell back for want of an answer. 6000: the
+            # 1600 it had went on thinking alone (22 Dec 2026)
+            out = llm.chat_json(FIT, json.dumps(ask, ensure_ascii=False), max_tokens=6000, retries=0)
         except Exception as exc:  # noqa: BLE001 - check() below says what is still too long
             log.info("canva words not shortened: %s", str(exc)[:120])
             break
@@ -548,8 +630,10 @@ def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
             new = plain(got.get(n))
             pairs = accept(p, n, p.text[n], new, room[n], abbrev)
             if pairs is None:
-                log.info("canva: shortening of %s refused: %r", n, new[:80])
+                refused[n] = {"answer": new, "why": why_refused(p, n, p.text[n], new, room[n])}
+                log.info("canva: shortening of %s refused (%s): %r", n, refused[n]["why"], new[:80])
                 continue
+            refused.pop(n, None)
             p.text[n] = new
             if n not in p.shortened:
                 p.shortened.append(n)
@@ -558,6 +642,8 @@ def fit(p: Plan, llm: Any, rounds: int = 2) -> Plan:
                 known = {t.casefold() for t, _ in p.feet.get(page, [])}
                 p.feet[page] = p.feet.get(page, []) + [x for x in pairs if x[0].casefold() not in known]
                 p.text[f"{page}_foot"] = foot_text(p.feet[page], p.lang)
+    if p.kit == "carousel":
+        settle(p)
     check(p)
     return p
 

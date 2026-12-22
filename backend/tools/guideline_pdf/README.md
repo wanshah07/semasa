@@ -12,6 +12,7 @@ by hand, on a machine that has the PDFs; they are not part of the worker and the
 | `bands.py PDF PAGE...` | A DESIGNED table with no rules (the KKM food labelling book): rows are the shaded bands, columns are the edges of the shaded cells. |
 | `build_food.py TABDIR PDF OUT.json` | Assembles the food book: every page by position, the nutrition appendices band by band, page 111 written from the page image. |
 | `ocr_audit.py PDF FIRST LAST OUT.json` | For each page, the numbers OCR reads on the page IMAGE that the text layer does not hold. |
+| `build_mpphm.py OLD.pdf OCR.txt OUT.json` | JAKIM's halal manual as AMENDED (Pekeliling 1/2026, in force 1 April 2026), which exists only as a scan: the 2020 edition's clean text laid on the amended pages, each changed clause and each table typed from the page image, then every page compared with the OCR word by word (needs `pdftotext`; the OCR is `tesseract -l msa` of the circular's pages, each after a line `=====PG <printed page>`). |
 
 What the audit of the food book found (192 pages, 5 Dec 2026):
 - **Page 111 (sodium, Lampiran 5): four figures are printed on the page and are NOT in the PDF's text layer** (0.06g, 0.04g,

@@ -538,3 +538,10 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   paragraph on to a second page between sentences, and a table that is not 3 by 3 becomes a numbered page. What still misses is
   tried again hourly on DRAFTS (`rerender.retry_missed`: `canva_only`, so no picture is bought; 4 tries, then
   `post.format_missed` in the log). A redraw keeps `front_cover`: without it the publisher read the set as different words.
+- **JAKIM's halal manual in the bank is the AMENDED one** (Wan, 22 Dec 2026: "Add manual only"). Pekeliling Pensijilan Halal
+  Malaysia Bil. 1/2026 replaced parts of the MPPHM (Domestik) 2020 from **1 April 2026**, and it is easy to quote the old text: a
+  post said halal labels must be in Malay, when 17(6)(i) now takes Malay and/or English. `mpphm-2020-pindaan-2026` is 64 topics
+  (bank 684 rows, the 620 before it unchanged); the circular is a scan, so `tools/guideline_pdf/build_mpphm.py` builds the text
+  from the 2020 edition plus the typed changes and audits it against the OCR. **Before quoting a JAKIM rule, look for a later
+  circular** (halal.gov.my, Pekeliling). Left out: definitions, officers' and panel's rules, addresses. A post is not checked
+  against the bank: Wan chose not to block FAQ answers that carry no clause.

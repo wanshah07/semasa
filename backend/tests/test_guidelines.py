@@ -537,7 +537,7 @@ def test_the_bank_holds_the_table_figures_with_their_rows_and_no_mirrored_text()
     assert "Senna : tidak melebihi 0.5g bagi" in food and "g5.0" not in food and "ihibelem" not in food, "page 175 was mirrored"
     assert not [w for w in ("sukgnubmem", "nakitnaggnem", "naatakrep", "esortxedylop") if w in food]
     assert "Vitamin C 1,750 miligram" in rows["guide://fsq-pelabelan-2023#akuan-4-p104"]
-    assert len(rows) == 620
+    assert len(rows) == 684
 
 
 def test_a_numbered_sentence_after_the_last_heading_of_an_annex_part_is_not_a_section():
@@ -781,3 +781,69 @@ def test_every_house_style_carousel_opens_with_a_comic_and_draws_charts_only_whe
         assert "BAHASA MUDAH" in flat and "TECHNICAL TERMS IN THEIR ORIGINAL FORM" in flat, look     # Wan, 17 Dec 2026
     own, _ = _run(Seq(_answer([COVER, FLOW, NUM, LAST])), monkeypatch, brief={"look": "classic"})
     assert not any(j["meta"].get("design") == "comic" for j in own.tables["media_generations"]), "Semasa's own looks: no comic"
+
+
+# ---- JAKIM's halal manual as amended (in force 1 April 2026) ------------------------------------------------------------------------
+def _mpphm_rows():
+    import json
+    return {r["url"].split("#")[1]: r for r in json.loads(BANK.read_text(encoding="utf-8"))["rows"]
+            if r["raw"]["doc"] == "mpphm-2020-pindaan-2026"}
+
+
+def _flat(row):
+    return " ".join(row["summary"].split())
+
+
+def test_the_halal_manual_in_the_bank_is_the_amended_one_not_the_2020_text():
+    """Every changed clause, word for word as Pekeliling 1/2026 prints it; and the 2020 wording it replaced is gone everywhere."""
+    rows = _mpphm_rows()
+    assert set(rows) == {t[0] for t in guidelines.DOCS["mpphm-2020-pindaan-2026"].topics}, "every topic was found and kept"
+    for topic, words in (
+        ("pemakaian", "Standard ISO/IEC, OIC/SMIIC atau mana-mana standard lain"),
+        ("label", "bagi pasaran Malaysia hendaklah menggunakan Bahasa Melayu dan/ atau Bahasa Inggeris"),
+        ("simpan", "Kontrak bagi kawalan halal hendaklah diwujudkan sekiranya penyimpanan"),
+        ("angkut", "Kontrak bagi kawalan halal hendaklah diwujudkan sekiranya pengangkutan"),
+        ("latihan", "hendaklah terhad kepada latihan secara dalaman (in-house training) bagi kakitangan syarikat sahaja"),
+        ("rekod", "rekod berkaitan aduan pensijilan tersedia apabila diminta"),
+        ("skim-premis-katering", "Minimum dua (2) orang pekerja Muslim warganegara dan berjawatan tetap"),
+        ("skim-gunaan", "MS2738:2023 Halal Consumable Goods: General Requirements"),
+        ("ncr-serius", "perpindahan atau penutupan sepenuhnya operasi premis tanpa makluman"),
+        ("sijil-guna", "(6) Pemegang SPHM hendaklah membuat salinan lengkap SPHM"),
+        ("sampel", "makmal yang diakreditasi di bawah ISO/IEC 17025"),
+        ("isphm", "(a) Audit segera: Proses segera"),
+        ("nama-iringan", "DILARANG | DIBENARKAN Carbonara | Beef Carbonara"),
+    ):
+        assert words in _flat(rows[topic]), topic
+    every = " ".join(_flat(r) for r in rows.values())
+    for gone in ("terjemahannya dalam mana-mana bahasa lain", "Makmal-makmal Panel Halal", "Fast track", "Kelulusan segera",
+                 "Perjanjian Pensijilan Halal Malaysia", "MS 2594:2015", "Ramen | Carbonara Ramen", "organisasi atau individu yang berdaftar"):
+        assert gone not in every, gone
+    assert all(r["raw"]["cite"].startswith("JAKIM, Manual Prosedur") and "1 April 2026, Klausa " in r["raw"]["cite"]
+               and not r["raw"]["truncated"] for r in rows.values())
+    assert rows["label"]["raw"]["cite"].endswith("Klausa 17(6), hlm 22 hingga 23")
+
+
+def test_the_halal_fee_tables_keep_each_fee_on_its_own_row():
+    rows = _mpphm_rows()
+    for row in ("Mikro | Nilai perolehan tahunan kurang daripada RM300,000.00 | 100", "Besar | Nilai perolehan tahunan melebihi RM50 Juta | 1,000",
+                "Lain-lain Negara | 10,000"):
+        assert row in rows["fi-produk"]["summary"], row
+    assert "Besar | Nilai perolehan tahunan melebihi RM5 Juta | 700" in rows["fi-premis"]["summary"]
+    assert "Sederhana | Kambing, biri-biri atau rusa | 500 – 700 ekor | 400" in rows["fi-lain"]["summary"]
+
+
+def test_the_manual_builder_refuses_a_change_whose_old_words_are_not_there_once(monkeypatch):
+    """An edit that no longer matches must stop the build: a silent miss would publish the 2020 rule as the 2026 one."""
+    import importlib.util
+    path = BANK.parents[1] / "backend" / "tools" / "guideline_pdf" / "build_mpphm.py"
+    spec = importlib.util.spec_from_file_location("build_mpphm", path)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    monkeypatch.setattr(tool, "EDITS", {1: [("old rule", "new rule")]})
+    pages = {1: "the old rule"}
+    tool.apply_edits(pages)
+    assert pages == {1: "the new rule"}
+    for text in ("nothing here", "old rule and old rule"):
+        with pytest.raises(SystemExit):
+            tool.apply_edits({1: text})
+    assert tool.audit({5: "label in Malay only"}, {5: "label in Malay and English"}) == ["hlm 5: built [only] scan [and english]"]

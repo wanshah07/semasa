@@ -57,6 +57,9 @@ SETTINGS_KEY = "canva_render"
 POLL_S, POLL_MAX = 2.0, 90                        # a job is polled every 2 s for at most 3 minutes
 LOCK, LEASE_S, EARLY_S = "lock:", 90, 120         # a refresh holds the sign-in row for 90 s; a token is renewed 2 min early
 SAFETY = 1.04                                     # Montserrat stands in for Canva Sans in the fit check: 4% to spare
+# Canva sets a quoted headline wider than the stand-in measures it: "'hospital grade' ke?" passed at 794 of 800 and Canva
+# wrapped it, so the cover's third line ran through the template's divider (22 Dec 2026). Room kept per quote mark, in type size.
+QUOTE_ROOM = 0.1
 
 DATE = re.compile(r"^\s*(\d{1,2}\s+[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|(19|20)\d{2})\s*$")
 FLOW = re.compile(r"carta alir|langkah|apa (perlu|patut|harus) (buat|dibuat|dilakukan)|flow ?chart|\bsteps?\b|what to do",
@@ -349,7 +352,8 @@ def lines_of(text: str, kind: str, size: int, width: int, spacing: float = 0) ->
     scale = SAFETY if kind != "serif" else 1.0
 
     def w(s: str) -> float:
-        return f.getlength(s) * scale + len(s) * spacing * size
+        quotes = sum(s.count(q) for q in "'\"‘’“”") if kind == "serif" else 0
+        return f.getlength(s) * scale + len(s) * spacing * size + quotes * QUOTE_ROOM * size
 
     n, cur = 0, ""
     for para in str(text or "").split("\n"):

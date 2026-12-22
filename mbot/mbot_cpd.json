@@ -1,8 +1,19 @@
 {
  "source": "https://www.facebook.com/LembagaTeknologisMalaysia",
- "read_at": "2026-12-22T06:32:52.096807+00:00",
- "ok": false,
- "error": "Facebook asked for a login (the saved login in PW_STORAGE_STATE_B64 has expired or was refused)",
+ "read_at": "2026-12-22T15:44:22.732987+00:00",
+ "ok": true,
+ "error": "",
  "complete": false,
- "posts": []
+ "posts": [
+  {
+   "id": "1845093890058711",
+   "permalink": "https://www.facebook.com/LembagaTeknologisMalaysia/videos/1845093890058711/",
+   "posted_at": "2026-12-22T06:30:00+00:00",
+   "text": "Beyond Breakdown: AI and Predictive Maintenance in the Maritime Industry",
+   "image_text": "",
+   "cpd": false,
+   "session": false
+  }
+ ],
+ "warning": "the saved login holds no signed-in Facebook session (c_user/xs), so Facebook showed only the page's newest post(s); save a throwaway Facebook login as PW_STORAGE_STATE_FB_B64 (python ops/instagram_login.py facebook)"
 }

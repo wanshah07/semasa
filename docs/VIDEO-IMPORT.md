@@ -2,11 +2,12 @@
 
 For Nous Hermes, Nexabot, huashu-motion or any agent that makes a video outside Semasa. Semasa checks the file and the caption and
 makes a **draft** post on the next free slot. It never approves, schedules or posts: Wan's Approve click (page or Telegram) is the
-only gate. After he approves, the publisher posts it as it posts any film.
+only gate. After he approves, the publisher posts it as it posts any film. A story for a carousel or a poster goes to the other
+address, as facts: [`POST-IMPORT.md`](POST-IMPORT.md).
 
 ## Get a key
 
-Wan makes it in Semasa: **Video → Motion → Import video from outside → Make a key**. The key (`smi_…`) is shown once. Only its
+Wan makes it in Semasa: **Video → Motion → Import from outside: videos and stories → Make a key**. The key (`smi_…`) is shown once. Only its
 sha256 is stored, so a lost key is replaced, never recovered. A key can be revoked at any time. The address is shown on the same card:
 `https://<project>.supabase.co/functions/v1/semasa-import-video`.
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Clipboard, KeyRound, Loader2, Trash2, UploadCloud } from "lucide-react";
-import { IMPORT_COLUMNS, TOKEN_COLUMNS, curlExample, endpointUrl, importStatus, tokenRows } from "../lib/videoImport";
+import { IMPORT_COLUMNS, TOKEN_COLUMNS, agentMessage, curlExample, endpointUrl, importStatus, postEndpointUrl, tokenRows } from "../lib/videoImport";
 import { stampMYT, timeAgo } from "../lib/format";
 import { useLang } from "../lib/i18n";
 import { errText, supabase } from "../lib/SupabaseClient";
@@ -67,7 +67,7 @@ export default function VideoImportCard({ onToast, go }) {
 
   return (
     <details className="mt-6 rounded-card border border-line/80 bg-surface p-4" data-video-import>
-      <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><UploadCloud size={14} /> {t("Import video dari luar", "Import a video from outside")}
+      <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><UploadCloud size={14} /> {t("Import dari luar: video dan cerita", "Import from outside: videos and stories")}
         <span className="font-normal text-muted">{t("(Hermes, Nexabot, huashu-motion)", "(Hermes, Nexabot, huashu-motion)")}</span></summary>
       <p className="mt-2 max-w-3xl text-[12px] text-muted">{t(
         "Ejen luar menghantar MP4 siap ke satu alamat dengan kunci yang anda buat di sini. Semasa menyemak fail dan kapsyen (peraturan yang sama seperti post lain), kemudian membuat DRAF post di slot kosong seterusnya. Kapsyen yang melanggar peraturan tetap menjadi draf, dengan bendera yang menghalang Lulus sehingga anda betulkan. Tiada apa-apa diluluskan atau disiarkan oleh import: post menunggu Lulus anda, di sini atau di Telegram.",
@@ -82,6 +82,17 @@ export default function VideoImportCard({ onToast, go }) {
           <Button type="button" size="sm" variant="ghost" onClick={() => copy(endpoint, t("Alamat disalin.", "Address copied."))} aria-label={t("Salin alamat", "Copy the address")}><Clipboard size={12} /></Button>
         </div>
         <p className="mt-1 text-muted">{t("Fail sehingga 50 MB (multipart atau badan mentah), 15 MiB dalam JSON, atau pautan https awam. Panjang sehingga 90 s.", "Files up to 50 MB (multipart or a raw body), 15 MiB inside JSON, or a public https link. Up to 90 s long.")}</p>
+      </div>
+
+      <div className="mt-4 text-[12px]" data-post-import>
+        <Label>{t("Alamat untuk cerita (carousel, poster, komik)", "The address for stories (carousel, poster, comic)")}</Label>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="break-all rounded-tile bg-surface-2 px-2 py-1" data-post-endpoint>{postEndpointUrl(base)}</code>
+          <Button type="button" size="sm" variant="soft" onClick={() => copy(agentMessage(base), t("Arahan untuk Hermes disalin.", "The instruction for Hermes is copied."))} data-agent-message><Clipboard size={12} /> {t("Salin arahan untuk Hermes", "Copy the instruction for Hermes")}</Button>
+        </div>
+        <p className="mt-1 max-w-3xl text-muted">{t(
+          "Ejen menghantar fakta dan pautan rasmi sahaja, dengan kunci yang sama. Semasa yang tulis, lukis dalam format rumah dan semak, kemudian draf masuk ke Telegram untuk kelulusan anda.",
+          "The agent sends only the facts and the official link, with the same key. Semasa writes it, draws it in the house format and checks it, then the draft reaches you on Telegram to approve.")}</p>
       </div>
 
       <form onSubmit={make} className="mt-4 flex flex-wrap items-end gap-2">

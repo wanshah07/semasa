@@ -195,6 +195,8 @@ def closing_card(index: int, total: int, *, ground: bytes | None = None, size: t
         return house_closing(index, total, ground=ground, size=size, theme=theme)      # the Canva layout (16 Dec 2026)
     w, h = size or slides.SIZES["regulab"]
     canvas, on_ground = slides.background((w, h), ground)
+    if not counter and not ground:
+        canvas = Image.new("RGB", (w, h), slides.PAPER)     # Wan's follow card: plain paper, no corner rule (22 Dec 2026)
     ink, muted, accent = ((slides.ON_GROUND_INK, slides.ON_GROUND_MUTED, slides.ON_GROUND_ACCENT) if on_ground
                           else (slides.INK, slides.MUTED, slides.ACCENT))
     d = ImageDraw.Draw(canvas)

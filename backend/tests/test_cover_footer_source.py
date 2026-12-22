@@ -22,6 +22,16 @@ def test_the_cover_carries_the_hook_and_no_subtext():
     assert "cover_title" not in canva_render.over_long(p)      # two lines in Wan's box
 
 
+def test_a_quoted_hook_that_canva_wraps_is_counted_as_three_lines():
+    spec = canva_render.SPEC["fit"]["cover_title"]
+    kind, size, width, most, spacing = spec
+    lines = lambda t: canva_render.lines_of(t, kind, size, width, spacing)      # noqa: E731
+    assert lines("Boleh tulis 'hospital grade' ke?") == 3        # as Canva drew it
+    for fine in ("Boleh claim 'hospital grade'?", "Jangan tulis 'active ingredient'!", "Vitamin lebih had, boleh ke?",
+                 "FEFO atau FIFO, nak guna mana?", "Dua saiz, kena upload dua?"):
+        assert lines(fine) <= most, fine                        # as Canva drew them
+
+
 def test_the_follow_card_ends_on_the_canva_footer():
     card = Image.open(io.BytesIO(carousel.follow_jpeg(6, 7))).convert("RGB")
     band = Image.open(house_frame.BAND).convert("RGB")

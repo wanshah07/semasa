@@ -13,7 +13,8 @@ name: Deploy functions
 # Three exceptions are deployed --no-verify-jwt because their callers carry no Supabase login and each has a secret as its gate:
 # semasa-telegram (Telegram's webhook), semasa-pulse (the database clock, supabase/075_api_pulse.sql) and semasa-import-video
 # (an outside agent sending a finished MP4: its gate is a bearer token Wan makes on the page, only the sha256 of which is kept,
-# supabase/087_video_import.sql). It needs no secret of its own here.
+# supabase/087_video_import.sql). It needs no secret of its own here. semasa-import-post (the facts of a
+# story, 22 Dec 2026) is deployed the same way and is guarded by the same keys.
 
 on:
   push:
@@ -97,7 +98,7 @@ jobs:
             # Supabase login: a secret is each one's gate (semasa-telegram/index.ts, semasa-pulse/index.ts,
             # semasa-import-video/index.ts, remember/index.ts, recall/index.ts; the pulse still checks an uploader's
             # JWT itself when one is sent)
-            case "$name" in semasa-telegram|semasa-pulse|semasa-import-video|remember|recall|canva-oauth) extra="--no-verify-jwt" ;; *) extra="" ;; esac
+            case "$name" in semasa-telegram|semasa-pulse|semasa-import-video|remember|recall|canva-oauth|semasa-import-post) extra="--no-verify-jwt" ;; *) extra="" ;; esac
             supabase functions deploy "$name" --project-ref "$PROJECT_REF" --use-api --yes $extra
             echo "::endgroup::"
           done

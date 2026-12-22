@@ -5,11 +5,27 @@
    check again, and nothing says an import was approved: it is a DRAFT until Wan's own Approve click. */
 
 export const FUNCTION_NAME = "semasa-import-video";
+export const POST_FUNCTION = "semasa-import-post";                  // the facts of a story, written and drawn here (docs/POST-IMPORT.md)
 export const TOKEN_COLUMNS = "id,label,created_at,last_used_at,revoked_at";           // never the hash: the page cannot read it
 export const IMPORT_COLUMNS = "id,status,source,token_label,error,note,post_id,created_at,updated_at";
 
 /** The address the agent posts to, from the project's address. */
 export const endpointUrl = (base) => `${String(base || "").replace(/\/+$/, "")}/functions/v1/${FUNCTION_NAME}`;
+
+/** The address a story's facts are posted to, and the one message Wan pastes into the agent so it uses it. No key is in it. */
+export const postEndpointUrl = (base) => `${String(base || "").replace(/\/+$/, "")}/functions/v1/${POST_FUNCTION}`;
+const DOCS = "https://raw.githubusercontent.com/wanshah07/semasa/main/docs/";
+export function agentMessage(base) {
+  return [
+    "New standing instruction for ws.regulab posts. It replaces the content brief you had.",
+    `1. Read ${DOCS}HERMES_CONTENT_BRIEF.md and ${DOCS}POST-IMPORT.md in full and save the block in the brief as your standing instruction.`,
+    "2. From now on you do not write or draw ws.regulab carousels, posters, cards or comics, and you do not post them yourself. Send the facts and the authority's own page; Semasa writes, draws and posts them after I approve.",
+    `3. The address is ${postEndpointUrl(base)} with the smi_ key you already use for videos. Never print the key.`,
+    "4. Find every scheduled job or skill of yours that posts ws.regulab pictures directly, list them to me, and wait for my yes before you change or stop any of them.",
+    "5. Send one real story as a test and tell me its title, source_url and id.",
+    "Films stay as they are.",
+  ].join("\n");
+}
 
 /** A ready curl example for an MP4 on disk. With no token (it is shown once, then gone) the placeholder is <token>. */
 export function curlExample(base, token) {

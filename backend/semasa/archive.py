@@ -19,7 +19,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import db, thumbs
+from . import db, reject_memory, thumbs
 from .log import get_logger
 
 log = get_logger("semasa.archive")
@@ -141,6 +141,7 @@ def purge_rejected(store: Any, now: datetime | None = None) -> str:
                     other = True
                 if not other:
                     dead.append(r)
+            reject_memory.remember(store, post["id"])     # the story stays rejected after the post is gone
             gone = store.table(db.POSTS).delete().eq("id", post["id"]).eq("status", "rejected") \
                 .lt("rejected_at", cutoff).execute().data or []
             if not gone:

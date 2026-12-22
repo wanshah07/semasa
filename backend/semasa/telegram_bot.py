@@ -41,7 +41,7 @@ from typing import Any
 
 import requests
 
-from . import art_guard, billing, caption_fit, compliance, db, motion_review, motion_skins, rollforward
+from . import art_guard, billing, caption_fit, compliance, db, motion_review, motion_skins, reject_memory, rollforward
 from . import telegram_catalogue as cat
 from . import telegram_menu as menu
 from . import telegram_tools as tt
@@ -847,7 +847,8 @@ def decide(store: Any, bot: Bot, link: dict[str, Any], chat: int, message_id: in
                      reply_to=message_id)
             return "approved" + (f" (moved from {moved_from} to {post.get('date')} {post.get('slot')})" if moved_from else "")
         else:
-            bot.send(chat, "❌ Ditolak.", reply_to=message_id)
+            bot.send(chat, "❌ Ditolak. Kenapa? (pilihan, bantu auto-isi belajar)", reject_memory.buttons(post_id),
+                     reply_to=message_id)
         return action + "d"
     if res == "changed":
         bot.drop_buttons(chat, message_id)
@@ -1075,6 +1076,18 @@ def handle_callback(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, A
         return "catalogue button"
     if kind in ("ok", "no"):
         return decide(store, bot, link, chat, mid, rest, "approve" if kind == "ok" else "reject", now)
+    if kind == reject_memory.PREFIX:
+        code, _, post_id = rest.partition(":")
+        got = store.table(db.POSTS).select("id,idea_id,hook,stream,domain,status").eq("id", post_id).execute().data or []
+        bot.drop_buttons(chat, mid)
+        if not got or got[0].get("status") != "rejected":         # restored since, or already purged
+            bot.send(chat, "Draf ini tidak lagi ditolak: sebab tidak disimpan.", reply_to=mid)
+            return "reason not kept"
+        label = reject_memory.record_reason(store, got[0], code)
+        if not label:
+            return "unknown reason"
+        bot.send(chat, f"📝 Dicatat: {label}.", reply_to=mid)
+        return f"reject reason {code}"
     if kind == "idea":
         choice, _, src = rest.partition(":")
         bot.drop_buttons(chat, mid)

@@ -268,7 +268,8 @@ def test_revise_rewrites_the_words_keeps_slides_and_history():
                    "slides": [{"title": "Jangan tukar", "points": []}]})
     assert ideas.revise_posts(store, llm) == "Revise: 1/1 rewritten"
     p = store.tables["semasa_posts"][0]
-    assert p["hook"] == "Baru" and p["text"]["bm"]["instagram"] == new
+    # a carousel's caption ends with its source line (22 Dec 2026)
+    assert p["hook"] == "Baru" and p["text"]["bm"]["instagram"] == new + "\n\nSumber: NPRA, Garis Panduan Kawalan Kosmetik"
     assert p["slides"] == [{"title": "Kekal", "points": [], "template": "g_title"}]      # designs and pictures kept
     assert p["versions"][0]["hook"] == "Lama" and p["versions"][0]["why"].startswith("Pendekkan")
     assert "slides" not in p["versions"][0]

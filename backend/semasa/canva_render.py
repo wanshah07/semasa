@@ -200,8 +200,7 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
     t = out.text
     t["cover_label"] = (eyebrow or "").upper()
     t["cover_title"] = str(first.get("title") or "").strip()
-    t["cover_lead"] = " ".join(x for x in [str(first.get("lead") or "").strip(), *[str(p) for p in first.get("points") or []]]
-                               if x).strip()
+    t["cover_lead"] = ""             # the hook alone on the cover (Wan, 22 Dec 2026: "no need subtext")
     if comic:
         out.pages.append("comic")
         t["comic_label"] = LABELS["comic"]
@@ -414,6 +413,9 @@ for"}} with EVERY name you were given, each at most its max_chars characters and
 Say the same thing in fewer, plainer words, for a 16-year-old who is just learning this or a shop owner who has never read a
 regulation (Wan, 17 Dec 2026: "ayat untuk content semua kaku"). Write whole, natural sentences, never notes: "Buat notifikasi
 dulu, baru jual." not "Notifikasi sebelum jual pasaran." A title stays a short phrase or question a reader understands alone.
+Never chop out the small words to fit ("Boleh tambah vitamin lebih dari had?", never "Tambah vitamin lebih had?"): say a
+simpler thing in a whole sentence instead. When plain Malay would be hard to follow, mix in the English word people actually
+say. A technical or trade term is written in English.
 Keep every figure, date, clause or entry number, product, ingredient and body name exactly as written, and add no fact,
 figure or name the text does not have. Same language as given: Bahasa Malaysia stays Malaysian Malay, never Indonesian; an
 ingredient or scientific term keeps its original form (chitosan, never kitosan). No asterisks, emoji, hashtags, URL or call to

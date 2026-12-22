@@ -31,7 +31,8 @@ _TAGS_ONLY = re.compile(r"^(?:\s*#[^\s#]+)+\s*$")
 _FOLLOW = re.compile(r"\b(follow|ikuti|ikut kami|ikut saya)\b", re.I)
 # the caption's definitions paragraph ("Definisi: term = meaning; ..." / "Definition: ...", glossary.py): kept with the follow
 # line and the hashtags when a caption is trimmed (Wan, 22 Nov 2026), and on the last post of a Threads chain
-_DEFS = re.compile(r"^\s*(?:definisi|definition)s?\s*:", re.I)
+# The source line ("Sumber: ...", glossary.place_source) is kept the same way: it is where a Canva set's source shows.
+_DEFS = re.compile(r"^\s*(?:definisi|definition|sumber|source)s?\s*:", re.I)
 DEFS_MAX = 700
 
 

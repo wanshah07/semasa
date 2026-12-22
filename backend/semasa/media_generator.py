@@ -635,6 +635,7 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
     except Exception as exc:  # noqa: BLE001 - a look-up that fails never blocks the carousel
         return "missing", [], f"the comic could not be looked up ({str(exc)[:80]})"
     from . import comic as comic_page
+    from . import house_frame
     pics: list[bytes] = []
     for n, job in enumerate(ids, 1):
         comic = found.get(job)
@@ -655,6 +656,8 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
             return "missing", [], f"comic page {n}: {str(comic.get('error') or 'not drawn')[:160]}"
         try:
             data = store.storage.from_(db.GENERATED_BUCKET).download(paths[0])
+            if square and str(meta.get("stream") or "regulab") == "regulab":
+                data = house_frame.refooted(data)      # a square framed before the Canva band was used gets it now
             pics.append(data if square else comic_page.squared(data))
         except Exception as exc:  # noqa: BLE001
             return "missing", [], f"comic page {n} could not be read ({str(exc)[:80]})"

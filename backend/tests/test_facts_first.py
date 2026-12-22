@@ -233,7 +233,8 @@ def test_a_carousel_draft_gets_clean_feet_and_one_definisi_paragraph_in_every_ca
     assert "foot" not in post["slides"][0] and "foot" not in post["slides"][2]
     for plat in ("instagram", "facebook", "threads"):
         paras = post["text"]["bm"][plat].split("\n\n")
-        assert paras[-1] == TAGS and paras[-2] == FOLLOW and paras[-3].startswith("Definisi: PIF = Fail maklumat"), plat
+        assert paras[-1] == TAGS and paras[-2] == FOLLOW and paras[-3].startswith("Sumber: "), plat     # 22 Dec 2026
+        assert paras[-4].startswith("Definisi: PIF = Fail maklumat"), plat
     assert not [f for f in post["flags"] if f["msg"].startswith("explain ")], "a post written this way raises no footnote warning"
     system = llm.seen[0][0]
     assert "FACTS FIRST" in system and "Definisi: <term> = <what it is, at most 14 words>" in system and "Fail maklumat dan bukti" in system

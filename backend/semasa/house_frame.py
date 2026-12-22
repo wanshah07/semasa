@@ -11,18 +11,20 @@ The three Canva carousels (Template 1 green, 2 teal, 3 black) share one frame, m
 
 The page's renderer draws the same frame (web/src/lib/cards/studio.js, HOUSE_F / houseFooter); this file is the worker's copy for
 the pictures drawn here: the brand cover, the logo card (carousel.py) and the Kak Lin poster (comic.py). LinkedIn keeps the band
-and nothing on it: that stream carries no ws.regulab identity (rule 7). The Canva footer's own icons cannot be exported from this
-Canva account, so the Facebook, Instagram and Threads marks are drawn.
+and nothing on it: that stream carries no ws.regulab identity (rule 7). The band itself is
+rules/brand/house-footer.png, cut from a page Canva drew; the drawn marks are only the fallback when that file is gone.
 """
 
 from __future__ import annotations
 
+import io
 from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
+BAND = ROOT / "rules" / "brand" / "house-footer.png"   # cut from a Canva-drawn page (22 Dec 2026)
 FONTS = ROOT / "web" / "public" / "cards" / "fonts"
 SERIF_ITALIC = FONTS / "Newsreader-italic-latin.woff2"      # the Canva headline's italic serif
 SANS_BOLD = FONTS / "OpenSans700-latin.woff2"
@@ -69,10 +71,15 @@ def _icons(d: ImageDraw.ImageDraw, x: int, cy: int, s: int) -> int:
 
 
 def footer(img: Image.Image, stream: str = "regulab") -> None:
-    """The footer band across the foot of `img`, in place."""
+    """The footer band across the foot of `img`, in place. ws.regulab gets Wan's Canva band itself (four channel marks), so a
+    page drawn here ends exactly as a Canva page does (Wan, 22 Dec 2026: "last page CTA wajib ada footer")."""
     w, h = img.size
     k = w / 1080
     fh = round(FOOT_H * k)
+    if stream != "linkedin" and BAND.exists():
+        with Image.open(BAND) as band:
+            img.paste(band.convert("RGB").resize((w, fh), Image.Resampling.LANCZOS), (0, h - fh))
+        return
     d = ImageDraw.Draw(img)
     d.rectangle([0, h - fh, w, h], fill=FOOT_FILL)
     if stream == "linkedin":
@@ -81,6 +88,20 @@ def footer(img: Image.Image, stream: str = "regulab") -> None:
     x = _icons(d, round(40 * k), cy, round(30 * k)) + round(14 * k)
     d.text((x, cy), HANDLE, font=sans(27 * k), fill=WHITE, anchor="lm")
     d.text((w - round(28 * k), cy), SITE, font=sans(24 * k), fill=WHITE, anchor="rm")
+
+
+def refooted(data: bytes) -> bytes:
+    """A finished ws.regulab page with today's footer band painted over its own; bytes that are not a picture come back as
+    they are (the page as stored is never lost for a footer)."""
+    try:
+        with Image.open(io.BytesIO(data)) as opened:
+            page = opened.convert("RGB")
+    except OSError:
+        return data
+    footer(page, "regulab")
+    out = io.BytesIO()
+    page.save(out, "JPEG", quality=92, optimize=True)
+    return out.getvalue()
 
 
 def pager(img: Image.Image, page: int, total: int, colour: tuple[int, int, int] = WHITE) -> None:

@@ -521,3 +521,11 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   every panel). The round is still counted but drawn **teal** (`house_cycle.DRAWN_LOOK`). Canva sets now mark their cover
   (`meta.cover`): without it Instagram refused every Canva carousel.
 
+- **The cover is the hook alone, the CTA page has the footer, and the caption names the source** (Wan, 22 Dec 2026: "for hook
+  cover page text, no need subtext ... make sure the hook dan ayat ... understandable bukan kaku atau terpotong ... last page CTA
+  wajib ada footer"). `canva_render.plan` sends `cover_lead` empty. The cover box holds **two lines, about 30 characters**: a
+  third line runs into the template's short divider (test autofill, 22 Dec 2026), so three lines need that divider out of the
+  three Brand Templates first. Writers and the Canva shortener may mix English into Malay and never chop small words out.
+  `house_frame.footer` pastes `rules/brand/house-footer.png`, the band cut from a Canva-drawn page, on the follow card, the comic
+  pages and every page Semasa draws for ws.regulab. A ws.regulab carousel's captions carry `Sumber:` / `Source:`
+  (`ideas.with_source`, `glossary.source_line`; kept when a caption is trimmed), with no address and no private bank label.

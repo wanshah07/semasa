@@ -83,6 +83,44 @@ def test_the_same_figure_written_two_ways(a, b):
     assert fc.figures(a) == fc.figures(b)
 
 
+# ---- what is never a fact (Wan, 23 Dec 2026: "angka 1 tu no need source, please fix and find way to avoid this happen again").
+# Each line below stood in a real draft that day.
+
+@pytest.mark.parametrize("line", [
+    "1 Hari 1 Ilmu Berfaedah", "1 Hari 1 Ilmu Berfaedah ✨", "1 Hari 1 Ilmu Berfaedah: Sertu & Sijil Halal Lama",
+    "Satu hari satu ilmu", "Siri Kak Lin Tanya · Episod 163", "Follow untuk tip regulatori yang senang faham.",
+    "Kosmetik 2 saiz: upload label semua?", "Ada 3 perkara kena letak pada label sampel:", "Beli bahan dari 6 pembekal.",
+    "Sah 2 tahun.", "Definisi: PIF = fail 10 tahun", "Dokumen rujukan: FAQ 7", "#kosmetik2027"])
+def test_a_slogan_a_count_or_a_question_never_needs_a_source(line):
+    listed = item(line, "not_in_source", why="Angka tiada.") if "Ilmu" in line or "Episod" in line else None
+    assert judged(f"{line}\n\nFi RM50.", *([listed] if listed else [])) == []
+
+
+@pytest.mark.parametrize("line,figure", [
+    ("Had 3% saja.", "3"), ("Simpan 5 tahun.", "5"), ("Bayar RM9.", "9"), ("Ikut Klausa 7.", "7"), ("Tukar sebelum 4 Mac.", "4"),
+    ("Denda 10,000 menanti.", "10000"), ("Ada 21 bahan dilarang.", "21"), ("Ikuti had 5% untuk krim.", "5"),
+    ("Siri nombor 4471 ditarik balik.", "4471")])
+def test_a_real_figure_is_still_caught(line, figure):
+    got = judged(line)
+    assert [g["level"] for g in got] == ["risk"] and figure in got[0]["why"]
+
+
+def test_a_count_the_model_itself_refuses_is_still_a_risk():
+    assert judged("Terhad kepada 10 ingredient.", item("Terhad kepada 10 ingredient", "not_in_source"))[0]["level"] == "risk"
+
+
+def test_a_short_line_standing_in_several_drafts_is_a_slogan_whatever_it_says():
+    def draft(n, line):
+        return {"id": f"p{n}", "idea_id": f"i{n}", "stream": "regulab", "lang": "bm", "hook": f"Hook {n}",
+                "text": {"bm": {"instagram": f"{line}\n\nHad 3% untuk produk {n}."}}}
+    label = "Jom Belajar 99 Saat 📚"
+    house = fc.standing([draft(1, label), draft(2, label), draft(3, label)])
+    assert house == {"jom belajar 99 saat"}
+    assert fc.standing([draft(1, label), draft(2, label), draft(2, label)]) == set(), "two ideas are not enough"
+    assert fc.judge({"items": []}, f"{label}\nFi RM50.", SOURCE, True, house) == []
+    assert "99" not in fc.statements(f"{label}\nFi RM50.", house)
+
+
 # ---- the run
 
 
@@ -102,6 +140,7 @@ def world(**kw):
     p = {
         **post("p1", hook="Had salicylic acid ialah 3%", idea_id="i1", media_ids=["m0"]),
         "fact_check": None,
+        "citation": "Soalan lazim (FAQ), NPRA",
         "decisions": [],
         "text": {"bm": {k: "Had salicylic acid ialah 3% untuk bilasan." for k in ("facebook", "instagram", "threads")}},
         **kw,
@@ -228,3 +267,15 @@ def test_nothing_in_the_worker_accepts_a_risk_by_itself():
 def test_before_the_column_exists_nothing_is_done():
     st = FakeStore(**{db.POSTS: [post("p1")]})
     assert "106" in fc.run(st, LLM(WRONG), now=NOW) and LINK
+
+
+@pytest.mark.parametrize("citation,blocks", [
+    ("Soalan lazim (FAQ), NPRA", True), ("Wan's FAQ: had bahan", True), ("", True),
+    ("NPRA, Guidelines for Control of Cosmetic Products in Malaysia (Second Edition), 3.1.6", False)])
+def test_an_faq_answer_never_blocks_a_post_that_cites_the_document_itself(citation, blocks):
+    st = world(citation=citation)
+    fc.run(st, LLM(WRONG), now=NOW)
+    p = st.tables[db.POSTS][0]
+    assert p["fact_check"]["items"][0]["level"] == ("risk" if blocks else "note")
+    assert bool([f for f in compliance.scan(p) if f["where"] == "Fact check" and f["hard"]]) is blocks
+    assert ("Dibanding dengan FAQ sahaja" in fc.summary(p)) is not blocks

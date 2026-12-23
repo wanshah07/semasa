@@ -728,6 +728,8 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
                                      inserted=len(comic_pics), appended=1,
                                      has_ground=bool(ground), has_sticker=bool(sticker), strict=False)
         # Canva does not shrink type: a word too long for its box is shortened by the writer first, or Semasa draws it
+        if was := meta.pop("canva_keep", None):
+            canva_render.reuse(plan, was)
         canva_render.fit(plan, llm)
         pics = canva_render.render(canva_render.Canva(store), plan, ground=ground, sticker=sticker, comic_art=None,
                                    title=f"Semasa {row_id} ({look})")

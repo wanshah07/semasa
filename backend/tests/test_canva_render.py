@@ -319,6 +319,20 @@ def test_a_shortening_that_invents_a_figure_is_refused_and_semasa_draws_it():
         cr.fit(cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False), None)     # no writer: Semasa draws it
 
 
+def test_a_terms_redraw_uses_the_approved_short_wording_again_and_never_asks_the_writer():
+    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+
+    def fresh():
+        return cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
+    pages, short = fresh().pages, {"cover_title": "Tiga perubahan, 17 Nov 2027", "p9_body": "tiada"}
+    p = cr.fit(cr.reuse(fresh(), {"pages": pages, "shortened": short}), None)
+    assert p.text["cover_title"] == "Tiga perubahan, 17 Nov 2027" and p.shortened == ["cover_title"] and p.pages == pages
+    with pytest.raises(cr.Skip, match="no earlier wording"):
+        cr.reuse(fresh(), {"pages": pages, "shortened": {}})
+    with pytest.raises(cr.Skip, match="split"):
+        cr.reuse(fresh(), {"pages": [*pages, "p6"], "shortened": short})
+
+
 def test_the_single_template_is_filled_and_exported_at_4_5(monkeypatch):
     monkeypatch.setenv("CANVA_CLIENT_ID", "id")
     monkeypatch.setenv("CANVA_CLIENT_SECRET", "secret")

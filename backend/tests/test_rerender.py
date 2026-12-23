@@ -375,3 +375,60 @@ def test_canva_redraw_reports_why_canva_could_not_draw_it(monkeypatch):
     monkeypatch.setattr(media_generator, "process_slides", refused)
     res = rerender.run_canva(store, settings=object(), llm=None)
     assert "7 numbered pages" in res["lines"][0] and store.tables["media_generations"][0]["error"] is None
+
+
+# ---- a scheduled poster in the house design (Wan, 23 Dec 2026)
+
+def _poster_world(monkeypatch, outcome="house"):
+    from semasa import media_generator
+    media = {"id": "mp", "post_id": "pp", "mode": "slides", "status": "done", "generated_media_url": "old.jpg",
+             "meta": {"design": "poster", "look": "hand", "slide_urls": ["old.jpg"],
+                      "slides": [{"title": "Lama", "points": ["a"]}],
+                      "next_poster": {"slides": [{"title": "Baru", "points": ["a | b"], "layout": "list"}], "look": "green"}}}
+    post = {"id": "pp", "stream": "regulab", "status": "scheduled", "date": "2026-12-25", "slot": "08:00", "media_ids": ["mp"],
+            "published": {"threads": {"id": "z1", "route": "zernio", "status": "scheduled", "account": "a"}}, "errors": {}}
+    store = FakeStore(**{db.POSTS: [post], db.MEDIA: [media]})
+    seen = {}
+
+    def draw(st, row, settings, llm):
+        seen["meta"] = row["meta"]
+        done = {**row["meta"], "slide_urls": ["new.jpg"], **({"house_poster": True} if outcome == "house" else {})}
+        now = {"status": "done", "meta": done, "generated_media_url": "new.jpg"}
+        st.table(db.MEDIA).update(now).eq("id", row["id"]).execute()
+
+    monkeypatch.setattr(media_generator, "process_slides", draw)
+
+    class Z:
+        gone = []
+
+        def delete(self, pid, account):
+            self.gone.append(pid)
+    z = Z()
+    z.gone = []
+    return store, seen, z
+
+
+def _go(store, z, now="2026-12-23T04:00:00+00:00"):
+    return rerender.run(store, datetime.fromisoformat(now), only={"pp"}, clients={"zernio": z}, settings=object(), posters=True)
+
+
+def test_a_scheduled_poster_is_replaced_and_queued_again_with_its_approval(monkeypatch):
+    store, seen, z = _poster_world(monkeypatch)
+    assert _go(store, z)["done"] == 1 and z.gone == ["z1"]
+    post, media = store.tables[db.POSTS][0], store.tables[db.MEDIA][0]
+    assert post["status"] == "approved" and post["published"] == {} and (post["date"], post["slot"]) == ("2026-12-25", "08:00")
+    assert seen["meta"]["slides"][0]["title"] == "Baru" and seen["meta"]["look"] == "green"
+    assert media["generated_media_url"] == "new.jpg" and "next_poster" not in media["meta"]
+
+
+def test_a_poster_the_house_design_cannot_draw_keeps_its_old_artwork(monkeypatch):
+    store, _seen, z = _poster_world(monkeypatch, outcome="canva")
+    assert _go(store, z)["failed"] == 1
+    media = store.tables[db.MEDIA][0]
+    assert media["generated_media_url"] == "old.jpg" and media["status"] == "done"
+    assert media["meta"]["slides"][0]["title"] == "Lama"
+
+
+def test_a_poster_about_to_go_out_is_not_touched(monkeypatch):
+    store, _seen, z = _poster_world(monkeypatch)
+    assert _go(store, z, "2026-12-24T23:59:00+00:00")["candidates"] == 0 and z.gone == []

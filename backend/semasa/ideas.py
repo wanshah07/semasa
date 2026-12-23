@@ -511,6 +511,23 @@ what each cell or action says must be what the SOURCE says or plainly follows fr
    follow card ends the set); the citation goes in the caption.
 Never two pages of the same chart."""
 
+# LinkedIn's carousel in the house themes (Wan, 23 Dec 2026): Wan's own renderer draws it, so any inside page may be a chart
+LINKEDIN_DECK_RULES = """
+
+DECK PAGES. A middle slide may carry "layout" when the story needs one, and its "points" are then written as that layout says;
+most
+middle slides carry none (a title, a lead and plain points). At most one table and one flow in the set, never one made up to
+fill it:
+- "layout": "table": only when the SOURCE compares things side by side. "points": the head row "Item | col | col", then 2 to 4
+  rows
+  "item | cell | cell" with the same number of columns, each cell at most 4 words. A cell that is allowed or required starts with
+  "Allowed", "Yes" or "Required"; one that is not starts with "No" or "Banned"; any other cell is a short fact with its figure.
+- "layout": "flow": an order to follow, 3 to 5 rows "Step | one short detail", or a decision, 2 to 4 rows "Question? | what to
+  do".
+- "layout": "list": 3 to 5 numbered rows "Heading | one short detail". Never type the numbers.
+The LAST slide is the takeaway ALONE: a "title" of at most 9 words, "points": [], no "layout"."""
+
+
 HOUSE_POSTER_RULES = """
 
 HOUSE CARD (the Canva fact card). When the story has ONE striking figure (a count, a percentage, days left, a fine), make the
@@ -562,9 +579,8 @@ drawn big, the lead smaller and the points smallest, so keep each one to its own
 The citation is drawn at its foot automatically."""
 
 
-POSTER_RULES = {
-    "regulab": POSTER_SHAPE + POSTER_LAYOUT + POSTER_REST,
-    "linkedin": """
+# LinkedIn's poster on plain points: a look outside the house themes, asked for by name
+LINKEDIN_CARD_RULES = """
 
 POSTER WANTED. Also return "poster": ONE 4:5 poster in English: {"eyebrow": "a 2 to 4 word topic label", "title": "the hook:
 the same hook shape you filled for the caption's first line, at most 10 words", "lead": "one short line under the title, at most
@@ -572,7 +588,28 @@ the same hook shape you filled for the caption's first line, at most 10 words", 
 or date], "foot": "Definition: term = meaning" (up to 2 terms the poster uses, "" when none; FACTS FIRST rule 4a)}. A poster is
 read in three seconds: never put the whole post on it, the caption carries the rest. Title big, lead
 smaller, points smallest. Mark the one key word of the title with *asterisks*. No company identity, no URL, no blog or
-aggregator, no fact the SOURCE does not give. The citation is drawn at its foot automatically.""",
+aggregator, no fact the SOURCE does not give. The citation is drawn at its foot automatically."""
+
+
+LINKEDIN_POSTER_SHAPE = """
+
+POSTER WANTED. Also return "poster": ONE 4:5 poster in English: {"eyebrow": "a 2 to 4 word topic label", "title": "the hook:
+the same hook shape you filled for the caption's first line, at most 10 words", "lead": "one short line under the title, at most
+14 words", "layout": "table" or "list" or "flow", "points": [the body, shaped as its layout says], "foot": "Definition: term =
+meaning" (up to 2 terms the poster uses, "" when none; FACTS FIRST rule 4a)}.
+"""
+LINKEDIN_POSTER_REST = """
+A poster is read in three seconds: never put the whole post on it, the caption carries the rest. Mark the one key word of the
+title with *asterisks*. No company identity, no URL, no blog or aggregator, no fact the SOURCE does not give. The citation is
+drawn at its foot automatically."""
+POSTER_LAYOUT_EN = (POSTER_LAYOUT.replace("Perkara | col", "Item | col")
+                    .replace('"Boleh", "Ya" or "Wajib"', '"Allowed", "Yes" or "Required"')
+                    .replace('"Tidak" or "Dilarang"', '"No" or "Banned"'))
+
+
+POSTER_RULES = {
+    "regulab": POSTER_SHAPE + POSTER_LAYOUT + POSTER_REST,
+    "linkedin": LINKEDIN_POSTER_SHAPE + POSTER_LAYOUT_EN + LINKEDIN_POSTER_REST,
 }
 
 
@@ -1284,17 +1321,23 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     want_poster = fmt in ("poster", "card")      # a single card is written like a poster and drawn as one card
     if want_slides:
         rules = SLIDES_RULES.get(stream, SLIDES_RULES["regulab"])
-        system += house_slides_rules(rules) if look_of(idea) in HOUSE_LOOKS else rules
+        house = look_of(idea) in HOUSE_LOOKS
+        system += house_slides_rules(rules) if house and stream != "linkedin" else rules
+        if house and stream == "linkedin":
+            system += LINKEDIN_DECK_RULES
         if look_of(idea) == "journal":
             system += JOURNAL_RULES
         elif look_of(idea) == "threads":
             system += THREADS_RULES
-        elif look_of(idea) in HOUSE_LOOKS:
+        elif house and stream != "linkedin":
             system += HOUSE_RULES
     if want_poster:
-        # a ws.regulab poster in a house look has the house poster's body; a single card (the Canva fact card) and another version
-        # asked for in a chosen look keep the plain points
-        if stream != "linkedin" and (fmt == "card" or look_of(idea) not in house_poster.LOOKS):
+        # a poster in a house theme has the house poster's body; the ws.regulab single card (the Canva fact card), and another
+        # look
+        # asked for by name, keep the plain points
+        if stream == "linkedin" and look_of(idea) not in house_poster.LOOKS:
+            system += LINKEDIN_CARD_RULES
+        elif stream != "linkedin" and (fmt == "card" or look_of(idea) not in house_poster.LOOKS):
             system += CARD_RULES + (HOUSE_POSTER_RULES if look_of(idea) in HOUSE_LOOKS else "")
         else:
             system += POSTER_RULES.get(stream, POSTER_RULES["regulab"])
@@ -1511,7 +1554,11 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         # no look chosen: the Semasa poster looks take their turn and never repeat (Wan, 20 Nov 2026), unless Wan saved a
         # "My design" as the default, which is then the one new drafts use
         dd = settings.get("default_design") if isinstance(settings.get("default_design"), dict) else {}
-        if not dd.get("id"):
+        if stream == "linkedin" or fmt == "poster":
+            # the three house themes in turn (Wan, 23 Dec 2026), a saved "My design" default included: that one is ws.regulab's
+            idea = {**idea, "brief": {**brief0, "look_auto": True, "look": rotation.next_theme(store, stream, stream !=
+            "linkedin")}}
+        elif not dd.get("id"):
             idea = {**idea, "brief": {**brief0, "look_auto": True,
                                       "look": rotation.next_look(store, stream, dd.get("hidden"), carousel=fmt == "carousel")}}
     chosen = my_designs.for_idea(store, idea)      # the idea's look, or the default "My design" when it asked for none
@@ -1736,7 +1783,8 @@ def poster_for_post(llm: LLM, post: dict[str, Any], stream: str, lang: str) -> l
     tongue = "natural English" if stream == "linkedin" else "casual Malaysian Malay (never Bahasa Indonesia)"
     got: list[dict[str, Any]] = []
     try:
-        ask = POSTER_FROM_CAPTION % tongue + ("" if stream == "linkedin" else "\n" + POSTER_LAYOUT_ASK + POSTER_LAYOUT)
+        shape = POSTER_LAYOUT_EN if stream == "linkedin" else POSTER_LAYOUT
+        ask = POSTER_FROM_CAPTION % tongue + "\n" + POSTER_LAYOUT_ASK + shape
         out = llm.chat_json(ask, f"HOOK: {hook}\n\nCAPTION:\n{caption[:3500]}", max_tokens=900, retries=0)
         if isinstance(out, dict) and isinstance(out.get("poster"), dict):
             got = slides.normalise([out["poster"]])[:1]
@@ -1772,7 +1820,7 @@ def poster_job_for_draft(store: Any, post: dict[str, Any], words: list[dict[str,
     """The Design job that draws a poster for a draft that has none, in the look the Semasa rotation gives it."""
     stream = post.get("stream") or "regulab"
     idea = {"id": post.get("idea_id"), "brief": {}, "created_by": post.get("created_by"), "stream": stream}
-    idea["brief"] = {"look": rotation.next_look(store, stream, None, carousel=False), "format": "poster"}
+    idea["brief"] = {"look": rotation.next_theme(store, stream, stream != "linkedin"), "format": "poster"}
     return poster_job(idea, post, post["id"], words, bg=slide_ground(stream, False), chosen=(look_of(idea), None))
 
 
@@ -1950,7 +1998,9 @@ def look_of(idea: dict[str, Any]) -> str:
     never takes Diari (it draws a picture on every slide: a poster has one); a name nobody knows is
     "classic", the drawing that never needs a picture or the browser."""
     if house_only(idea):
-        return DEFAULT_LOOK
+        # a poster keeps the theme its turn gave it (rotation.next_theme); the carousels stay Teal (Wan, 22 Dec 2026)
+        given = str((idea.get("brief") or {}).get("look") or "") if isinstance(idea.get("brief"), dict) else ""
+        return given if format_of(idea) == "poster" and given in HOUSE_LOOKS else DEFAULT_LOOK
     brief = (idea.get("brief") or {}) if isinstance(idea.get("brief"), dict) else {}
     raw = brief.get("look")
     one_picture = format_of(idea) in ("poster", "card")

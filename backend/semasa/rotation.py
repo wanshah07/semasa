@@ -172,6 +172,17 @@ def turn_for(store: Any, stream: str, bank: hook_bank.Bank | None = None, family
 # --- looks ---------------------------------------------------------------------------------------------------------------------
 
 
+def next_theme(store: Any, stream: str, poster: bool = False) -> str:
+    """Teal, green, black in turn (Wan, 23 Dec 2026: "3 design theme same like carousel"): ws.regulab's posters among
+    themselves, and
+    every LinkedIn post."""
+    from .house_poster import THEMES
+    for b in _briefs(store, stream):
+        if b.get("look") in THEMES and (not poster or b.get("format") == "poster"):
+            return THEMES[(THEMES.index(b["look"]) + 1) % len(THEMES)]
+    return THEMES[0]
+
+
 def next_look(store: Any, stream: str, hidden: list[str] | None = None, carousel: bool = True) -> str:
     """The poster look this stream's next post is drawn in: the one after the last used in the turn, skipping the ones Wan hid
     and the latest few, so it follows the turn and never repeats."""

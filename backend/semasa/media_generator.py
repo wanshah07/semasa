@@ -746,19 +746,27 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
         return []
 
 
-def draw_house_poster(row_id: str, meta: dict[str, Any], slide: dict[str, Any], look: str, eyebrow: str) -> list[bytes]:
-    """The poster as house_poster.py draws it, or [] with the reason in meta.poster_fallback: the Canva card draws it then."""
+def draw_house_poster(row_id: str, meta: dict[str, Any], words: list[dict[str, Any]], look: str, eyebrow: str,
+                      ground: bytes | None = None, deck: bool = False) -> list[bytes]:
+    """The poster, or a LinkedIn carousel (`deck`), as house_poster.py draws it in the look's theme; [] with the reason in
+    meta.poster_fallback when it cannot, and the older renderer draws it then."""
     from . import house_poster
+    stream = str(meta.get("stream") or "regulab")
+    source = str(meta.get("citation") or "")
     try:
-        pic = house_poster.render(slide, look=look, eyebrow=str(slide.get("eyebrow") or eyebrow),
-                                  source=str(meta.get("citation") or ""))
+        ground = ground or house_poster.ground_for(meta, stream)
+        if deck:
+            pics = house_poster.render_deck(words, look=look, eyebrow=eyebrow, source=source, stream=stream, ground=ground)
+        else:
+            pics = [house_poster.render(words[0], look=look, eyebrow=str(words[0].get("eyebrow") or eyebrow), source=source,
+                                        stream=stream, ground=ground)]
     except Exception as exc:  # noqa: BLE001 - never worth a failed poster: the card of the single template stands in
         meta["poster_fallback"] = f"{type(exc).__name__}: {str(exc)[:280]}"
         log.warning("%s: no house poster (%s)", row_id, meta["poster_fallback"])
         return []
     meta.pop("poster_fallback", None)
     meta["house_poster"] = True
-    return [pic]
+    return pics
 
 
 def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM | None = None) -> bool:
@@ -928,8 +936,10 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
                 and size in (None, house_poster.SIZE) and not (written[0].get("chip") or written[0].get("note"))):
             # THE HOUSE POSTER (Wan, 23 Dec 2026): a table, a numbered list or a flow in the carousel's own frame. An event poster
             # (chip and note: organiser, date, venue) has no room here and keeps its own design.
-            canva_pics = draw_house_poster(row_id, meta, written[0], look, eyebrow)
+            canva_pics = draw_house_poster(row_id, meta, [written[0]], look, eyebrow, ground)
             look = look if look in house_poster.THEMES else "teal"      # the hand-drawn poster is gone for ws.regulab
+        elif house_poster.wants_deck(kind, stream, look) and not (saved or has_ayat) and len(items) >= 2:
+            canva_pics = draw_house_poster(row_id, meta, items, look, eyebrow, ground, deck=True)
         if (not canva_pics and kind in ("", "poster", "card") and stream == "regulab" and look in _canva_looks()
                 and _canva_ready(store)):
             # (16 Dec 2026) a single card too: page 1 of the 4:5 single template ("buat template canva untuk ... single card")
@@ -1058,7 +1068,7 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
             from PIL import Image
             edge = Image.open(io.BytesIO(pics[0])).size       # the follow card is the size of the pages before it
             pics = [*pics, carousel.follow_jpeg(len(pics), len(pics) + 1, size=edge)]
-        closing = closing or (bool(canva_pics) and not kind)
+        closing = closing or (bool(canva_pics) and not kind and not meta.get("house_poster"))     # LinkedIn ends on its takeaway
         day = datetime.now(UTC).strftime("%Y/%m")
         stamp = datetime.now(UTC).strftime("%d%H%M%S")      # a redraw is a new file, never an hour-old cached one
         before = [x for x in (meta.get("slide_paths") or []) if x]

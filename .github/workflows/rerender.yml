@@ -42,6 +42,10 @@ on:
         description: "Instead: rewrite draft carousels' captions and pages in plain words (words only; then run canva)"
         type: boolean
         default: false
+      posters:
+        description: "Instead: draw the posters of the posts named in `only` again in the house design (approved ones keep their approval)"
+        type: boolean
+        default: false
       enrich:
         description: "Instead: add the missing heatmap, flow chart and comic page to every draft carousel (words only; then run canva)"
         type: boolean
@@ -141,6 +145,7 @@ jobs:
           CANVA: ${{ inputs.canva }}
           ENRICH: ${{ inputs.enrich }}
           PLAIN: ${{ inputs.plain }}
+          POSTERS: ${{ inputs.posters }}
           SEND_NOW: ${{ inputs.send_now }}
           CHANNEL: ${{ inputs.channel }}
         run: |
@@ -156,6 +161,7 @@ jobs:
           if [ "$CANVA" = "true" ]; then args="$args --canva"; fi
           if [ "$ENRICH" = "true" ]; then args="$args --enrich"; fi
           if [ "$PLAIN" = "true" ]; then args="$args --plain"; fi
+          if [ "$POSTERS" = "true" ]; then args="$args --posters"; fi
           if [ -n "$SEND_NOW" ]; then
             python -m semasa.rerender --send-now "$SEND_NOW" --channel "$CHANNEL"
             exit $?

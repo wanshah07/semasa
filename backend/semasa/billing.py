@@ -97,6 +97,32 @@ def next_reminder(doc: dict[str, Any], offsets: list[int], today: date) -> int |
     return due[-1] if due else None
 
 
+REMINDABLE = ("issued", "sent", "viewed")
+
+
+class NotDue(Exception):
+    """A reminder that must not go: the invoice changed after it was queued."""
+
+
+def reminder_refused(doc: dict[str, Any], row: dict[str, Any], offsets: list[int], today: date) -> str:
+    """"" when the reminder is still right for the invoice as it is NOW, else why it must not go (Wan, 23 Dec 2026: "invoice
+    reminder
+    check"). The row was queued earlier, sometimes a run or a retry earlier: a client who paid meanwhile was still going to be
+    asked for the money, because only a draft or a void document was refused."""
+    number, status = doc.get("number") or "this invoice", doc.get("status")
+    if doc.get("kind") != "invoice":
+        return f"{number} is a {doc.get('kind')}, not an invoice"
+    if status not in REMINDABLE:
+        return f"{number} is {status}: no reminder is sent for it"
+    if (row.get("meta") or {}).get("auto"):
+        offset = _ints([(row.get("meta") or {}).get("offset")])
+        if offset and offset[0] in set(_ints((doc.get("reminders") or {}).get("sent"))):
+            return f"{number}: this reminder has already gone out"
+        if next_reminder(doc, offsets, today) is None:
+            return f"{number} is not due for a reminder any more (its due date moved)"
+    return ""
+
+
 def after_reminder(doc: dict[str, Any], offset: int, offsets: list[int], now: datetime) -> dict[str, Any]:
     sent = set(_ints((doc.get("reminders") or {}).get("sent")))
     sent.update(o for o in _ints(offsets) if o <= offset)
@@ -494,6 +520,10 @@ def process_outbox(store: Any, settings: dict[str, Any], sender: GmailMCP | None
                     .eq("id", row["id"]).execute()
                 counts["sent"] += 1
                 continue
+            if row["action"] == "reminder":
+                refused = reminder_refused(doc, row, offsets, today_myt(now))
+                if refused:
+                    raise NotDue(refused)
             link = public_link(doc["token"])
             url, _path = render(store, doc, cfg, now)
             attachment = sender.upload_pdf(url, file_name(doc))
@@ -510,6 +540,12 @@ def process_outbox(store: Any, settings: dict[str, Any], sender: GmailMCP | None
             # an alias of the account sending
             sending = sender.mailbox() if hasattr(sender, "mailbox") else str(getattr(sender, "expect", "") or "")
             from_email = me if (not sending or me.lower() == sending.lower()) else ""
+            if row["action"] == "reminder":
+                # drawing the PDF and uploading it takes a while: the invoice is read once more, right before the e-mail goes
+                live = store.table(db.BILLING_DOCS).select("*").eq("id", doc["id"]).execute().data or []
+                refused = reminder_refused(live[0], row, offsets, today_myt(now)) if live else "the invoice no longer exists"
+                if refused:
+                    raise NotDue(refused)
             sent_attempted = True                 # from here on, a failure cannot be assumed to mean nothing sent
             result = sender.send(to=row["to_email"], cc=cc, subject=subject, html=html, attachment=attachment,
                                  from_email=from_email)
@@ -532,6 +568,12 @@ def process_outbox(store: Any, settings: dict[str, Any], sender: GmailMCP | None
             db.log_event(store, "info", "billing", f"billing.{row['action']}", f"{doc.get('number')}: e-mel ke {row['to_email']}",
                          ref_table=db.BILLING_DOCS, ref_id=doc["id"], detail={"subject": subject})
             counts["sent"] += 1
+        except NotDue as exc:
+            # not a failure: nothing was wrong with the sending, there was nothing left to ask for
+            store.table(db.BILLING_OUTBOX).update({"status": "skipped", "error": f"not sent: {exc}"}) \
+                .eq("id", row["id"]).execute()
+            events(store, doc["id"], "reminder_skipped", {"why": str(exc)})
+            counts["skipped"] = counts.get("skipped", 0) + 1
         except SendError as exc:
             # a transient refusal BEFORE the send call may try again on the next run; the send itself is never
             # retried: once `sent_attempted` is True, a timeout or 5xx does not prove the e-mail never went out,

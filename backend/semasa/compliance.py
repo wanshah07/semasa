@@ -162,7 +162,10 @@ ORIGINAL_TERMS = (
     "\nTECHNICAL TERMS IN THEIR ORIGINAL FORM. An ingredient, chemical, drug, plant oil or scientific term is written in its "
     "original international form (the INCI name, or the English one), never Malay-ised: chitosan (not kitosan), polysaccharide "
     "(not polisakarida), camphor (not kamfor), methyl salicylate (not metil salisilat), cade oil (not minyak kadena), "
-    "genotoxic (not genotoksik), biocompatible, antimicrobial, derivative, probiotic culture. A Latin name stays as written. "
+    "genotoxic (not genotoksik), biocompatible, antimicrobial, derivative, probiotic culture. The name of a test, a condition "
+    "or a scientific idea is English too: patch test (not ujian tampal), contact dermatitis (not dermatitis sentuhan), free "
+    "radical (not radikal bebas), oxidative stress, amino acid, fatty acid, collagen, enzyme, preservative (not pengawet), "
+    "emulsifier, heavy metal, active ingredient (not bahan aktif), shelf life, stability test. A Latin name stays as written. "
     "Only the term changes, never the language of the post: in a Malay post the sentence around it stays Malaysian Malay and "
     "everyday words (kimia, mineral, vitamin, bakteria) stay Malay; an English post stays English.")
 
@@ -564,6 +567,7 @@ def scan(post: dict[str, Any], brand: dict[str, Any] | None = None,
     elif slides and not drawn:
         add(False, "Slides", "written but not drawn yet. Only drawn slides are sent.")
 
+    flags.extend(fact_flags(post))
     if stream == "regulab" and post.get("domain") == "fatwa":
         body = text_of(post, "facebook", lang) + text_of(post, "instagram", lang)
         if not re.search(r"diwartakan", body, re.I):
@@ -615,6 +619,52 @@ def vague_hits(units: list[str]) -> list[str]:
 def vague_blocks(post: dict[str, Any]) -> bool:
     """A vague phrase never blocks a post any more: it is a note on every platform and every post, old or new."""
     return False        # Wan, 21 Nov 2026: no word blocker ("banyak produk" and the like): a note, never a block
+
+
+def fact_plain(text: Any) -> str:
+    """Words only, one space between: how a checked statement is looked for in the post as it is now."""
+    return " ".join(re.sub(r"[^\w]+", " ", str(text or "").lower()).split())
+
+
+def fact_flags(post: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the fact checker found (fact_check.py), for the statements whose words are STILL in the post: rewriting the sentence
+    clears it at once. A `risk` item stops the approval unless Wan accepted that very statement ("approve with risk");
+    such a flag carries `risk` and `fact` so the page and Telegram can offer it. Mirrored exactly by factFlags in
+    compliance.js."""
+    fc = post.get("fact_check")
+    items = fc.get("items") if isinstance(fc, dict) and isinstance(fc.get("items"), list) else []
+    if not items:
+        return []
+    lang = lang_of(post)
+    said = [str(post.get("hook") or ""), *(text_of(post, p, lang) for p in platforms_for(post.get("stream") or "regulab"))]
+    said += [slide_text(s) for s in normalise_slides(post.get("slides"))]
+    said += [slide_text(s) for m in (post.get("media") or []) if isinstance(m, dict) and "artwork" in m
+             for s in normalise_slides(m["artwork"])]
+    body = f" {fact_plain(chr(10).join(said))} "
+    accepted = {fact_plain(a.get("words")) for a in (fc.get("accepted") or []) if isinstance(a, dict)}
+    out = []
+    for it in items:
+        words = _str(it.get("words")) if isinstance(it, dict) else ""
+        key = fact_plain(words)
+        if not key or f" {key} " not in body:
+            continue
+        risk, taken = it.get("level") == "risk", key in accepted
+        msg = f'"{words}": {_str(it.get("why")) or "not found in the source"}'
+        if _str(it.get("quote")):
+            msg += f' The source says: "{_str(it.get("quote"))}"'
+        if risk and taken:
+            msg += " (approved with risk by you)"
+        flag: dict[str, Any] = {"hard": risk and not taken, "where": "Fact check", "msg": msg}
+        if risk and not taken:
+            flag.update(risk=True, fact=words)
+        out.append(flag)
+    return out
+
+
+def risks(flags: list[dict[str, Any]]) -> list[str]:
+    """The statements Wan may approve with risk, when they are ALL that stops the approval; [] when anything else does."""
+    hard = [f for f in flags if f["hard"]]
+    return [f["fact"] for f in hard] if hard and all(f.get("risk") for f in hard) else []
 
 
 def hard_count(flags: list[dict[str, Any]]) -> int:

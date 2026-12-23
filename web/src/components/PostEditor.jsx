@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flagWords } from "../lib/complianceBm";
 import { AlertTriangle, CalendarClock, Check, Eraser, ImagePlus, Info, RotateCcw, Save, Trash2, UploadCloud, X, XCircle } from "lucide-react";
 import { TABLES, errText, supabase } from "../lib/SupabaseClient";
-import { LIMITS, charLen, hardCount, normaliseSlides, platformsOf, scan, scanMedia, stripPromo, threadParts } from "../lib/compliance";
+import { LIMITS, acceptRisk, charLen, hardCount, risksOf, normaliseSlides, platformsOf, scan, scanMedia, stripPromo, threadParts } from "../lib/compliance";
 import { approvePosition, dueMs, duplicatesOf, handedOver, nextFreeSlot, refOf, slotGone, slotsOf, takenSet } from "../lib/slots";
 import { withDecision } from "../lib/workflow";
 import { fixNote } from "../lib/fixFull";
@@ -59,6 +59,7 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
   const [lookBlocked, setLookBlocked] = useState(null);
   const [rejecting, setRejecting] = useState(false);   // the Reject… form (drawn by PostWorkflow), opened from the action bar
   const [busy, setBusy] = useState(false);
+  const [risking, setRisking] = useState(false);          // the second click of "approve with risk"
   const [newPic, setNewPic] = useState("");
   const [ownAlt, setOwnAlt] = useState("");
   const ownRef = useRef(null);
@@ -251,7 +252,12 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
   // Approve keeps the post's own slot while it is still usable; with no slot, a slot gone by or a slot another post holds it
   // goes on the next free slot of its stream (Wan, 22 Nov 2026: "auto cari next slot"). The slots are re-read from the database
   // first (the list on screen can be a poll behind), and the database's own slot guard (supabase/026) still has the last word.
-  async function approve() {
+  // APPROVE WITH RISK (Wan, 23 Dec 2026): when the fact checker is the only thing in the way, Wan may approve over it. The statements
+  // he was shown are recorded on the post and in its history; any other blocker still stops it.
+  const riskFacts = blocking === hard ? risksOf(flags) : [];
+  async function approve(withRisk = false) {
+    const fact = withRisk === true && riskFacts.length ? acceptRisk(post.fact_check, riskFacts, "page", new Date().toISOString()) : null;
+    const riskFlags = fact ? scan({ ...current, fact_check: fact }, reg, reg.schedule, indoExtra) : null;
     setBusy(true);
     const { data: live, error } = await supabase.from(TABLES.posts).select("id,stream,status,date,slot")
       .eq("stream", post.stream || "regulab").neq("status", "rejected").gte("date", new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10));
@@ -261,8 +267,10 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
     if (!pos) return onToast(t("Tiada slot kosong dalam 60 hari: pilih tarikh dahulu.", "No free slot in the next 60 days: pick a date first."), "warn");
     if (pos.moved) { setDate(pos.date); setSlot(pos.slot); }
     const was = `${pos.from?.date || "-"} ${pos.from?.slot || ""}`.trim();
-    const note = pos.moved ? `moved from ${was} to ${pos.date} ${pos.slot}: ${{ none: "it had no date or slot", past: "its slot had passed", taken: "its slot was held by another post" }[pos.why]}` : "";
-    await write({ ...content(), date: pos.date, slot: pos.slot, status: "approved", ...decided("approved", note) },
+    const moveNote = pos.moved ? `moved from ${was} to ${pos.date} ${pos.slot}: ${{ none: "it had no date or slot", past: "its slot had passed", taken: "its slot was held by another post" }[pos.why]}` : "";
+    const note = [fact ? `with risk: ${riskFacts.join(" | ")}`.slice(0, 700) : "", moveNote].filter(Boolean).join("; ");
+    await write({ ...content(), ...(fact ? { fact_check: fact, flags: riskFlags, hard_flags: hardCount(riskFlags) } : {}),
+      date: pos.date, slot: pos.slot, status: "approved", ...decided("approved", note) },
       pos.moved ? t("Diluluskan, dan dipindah ke {d} {s} (slot kosong seterusnya).", "Approved, and moved to {d} {s} (the next free slot).", { d: pos.date, s: pos.slot })
         : t("Diluluskan.", "Approved."));
   }
@@ -603,6 +611,11 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
             </li>
           ))}
         </ul>
+        {post.fact_check?.key && !locked && <p className="mt-2 text-[12px] text-muted" data-fact-check>{post.fact_check.read === "none"
+          ? t("Semakan fakta: tiada sumber untuk dibandingkan.", "Fact check: there is no source to compare with.")
+          : t("Semakan fakta: {n} kenyataan dibandingkan dengan sumbernya oleh {m}.", "Fact check: {n} statement(s) compared with the source by {m}.",
+            { n: post.fact_check.checked || 0, m: post.fact_check.model || "AI" })}
+          {riskFacts.length > 0 && ` ${t("Betulkan ayatnya, atau luluskan dengan risiko.", "Fix the sentence, or approve with risk.")}`}</p>}
         {workerCanFix && <Button size="sm" className="mt-2 mr-2" data-worker-fix disabled={busy} onClick={askWorkerFix}
           title={t("Semasa menulis semula kapsyen dan hook supaya perkara ini hilang, tanpa mengubah fakta", "Semasa rewrites the caption and hook so these go, without changing a fact")}>
           {t("Betulkan dengan Semasa", "Fix with Semasa")}</Button>}
@@ -638,12 +651,19 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
       {!locked && <div data-post-actions className="sticky z-10 -mx-4 flex flex-wrap items-center border-t border-line bg-surface/95 px-4 py-2 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none gap-1.5 [&>button]:min-h-[44px] [&>button]:px-3 sm:gap-2 sm:[&>button]:min-h-0 sm:[&>button]:px-4 [&>button:not([data-icon-only])>svg]:hidden sm:[&>button:not([data-icon-only])>svg]:inline"
         style={{ bottom: "var(--tabbar-h, 0px)" }}>
         {post.status !== "approved" && !locked && (
-          <Button disabled={busy || blocking > 0} onClick={approve}
+          <Button disabled={busy || blocking > 0} onClick={() => approve()}
             title={blocking ? t("Selesaikan perkara bertanda ■ dahulu", "Resolve the items marked ■ first")
               : willGo?.moved ? goesTo : ""}>
             <Check size={13} /> {t("Luluskan", "Approve")}
           </Button>
         )}
+        {post.status === "draft" && riskFacts.length > 0 && (risking
+          ? <Button variant="danger" disabled={busy} data-approve-risk-yes onClick={() => { setRisking(false); approve(true); }}>
+              {t("Ya, luluskan dengan risiko", "Yes, approve with risk")}</Button>
+          : <Button variant="soft" disabled={busy} data-approve-risk onClick={() => setRisking(true)}
+              title={t("Semakan fakta tidak sepadan dengan sumber. Anda boleh luluskan juga; keputusan ini direkodkan.",
+                "The fact check does not match the source. You can approve anyway; it is recorded.")}>
+              {t("Luluskan dengan risiko…", "Approve with risk…")}</Button>)}
         {!locked && <Button variant="ghost" disabled={busy || (clash.length > 0 && movedPosition)}
           title={clash.length && movedPosition ? t("Slot itu sudah dipegang: pilih slot lain", "That slot is already held: choose another") : ""}
           onClick={() => write(content(), t("Disimpan.", "Saved."))}><Save size={13} /> {t("Simpan", "Save")}</Button>}

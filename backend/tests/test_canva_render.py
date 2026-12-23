@@ -512,10 +512,10 @@ def test_every_writer_is_told_to_keep_ingredient_and_scientific_terms_in_their_o
     assert "an English post stays English" in compliance.ORIGINAL_TERMS     # LinkedIn's writer gets it too, and writes English
     flags = compliance.scan({"stream": "regulab", "lang": "bm", "platforms": ["instagram"],
                              "text": {"bm": {"instagram": "Kitosan dan polisakarida dalam formula."}}, "slides": []})
-    assert any("Malay-ised" in f["msg"] and not f["hard"] for f in flags)
+    assert any("Malay form of a technical term" in f["msg"] and not f["hard"] for f in flags)
     clean = compliance.scan({"stream": "regulab", "lang": "bm", "platforms": ["instagram"],
                              "text": {"bm": {"instagram": "Chitosan dan polysaccharide dalam formula."}}, "slides": []})
-    assert not any("Malay-ised" in f["msg"] for f in clean)
+    assert not any("Malay form of a technical term" in f["msg"] for f in clean)
 
 
 def test_the_shortener_may_reword_into_plain_sentences_but_never_lose_a_name_or_a_figure():

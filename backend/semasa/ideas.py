@@ -52,6 +52,7 @@ from . import (
     storyline,
     writing_styles,
 )
+from . import terms as terms_en
 from .fetch import get
 from .llm import LLM
 from .log import get_logger
@@ -1524,6 +1525,12 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         post["slides"] = clean_feet(post["slides"], lang)
     if poster:
         poster = clean_feet(poster, lang)
+    if stream != "linkedin" and lang == "bm":
+        # technical terms in English, whatever the writer returned (Wan, 23 Dec 2026: "ujian tampal > patch test")
+        post["hook"], post["text"] = terms_en.english(post["hook"]), terms_en.captions(post["text"], lang)
+        poster = terms_en.slides(poster)
+        if post.get("slides"):
+            post["slides"] = terms_en.slides(post["slides"])
     drawn_words = [x for x in (post.get("slides"), poster) if x]
     text = with_definitions(post["text"], drawn_words, stream, lang)
     post["text"] = fit_captions(with_source(text, post.get("citation"), stream, post.get("slides")), stream)
@@ -1734,6 +1741,9 @@ def revise_one(store: Any, llm: LLM, post: dict[str, Any], settings: dict[str, A
         raise IdeaError(f"the writer returned no {lang.upper()} caption; the post is unchanged")
     # the slides stay as they are, so their footnotes are what the rewritten caption's Definisi paragraph is built from
     text = with_definitions(text, [post.get("slides") or []], stream, lang)
+    if stream != "linkedin" and lang == "bm":
+        text = terms_en.captions(text, lang)
+        out["hook"] = terms_en.english(out.get("hook") or post.get("hook") or "")
     citation = str(out.get("citation") or post.get("citation") or "")
     text = caption_fit.fit_text(with_source(text, citation, stream, post.get("slides")), stream)
     before = {k: post.get(k) for k in ("hook", "text", "citation")}
@@ -2076,4 +2086,8 @@ def run_all(store: Any, llm: LLM) -> str:
             valorith.write_captions(store, llm)                 # Valorith's Wangian captions (Wan, 1 Dec 2026)
         except Exception:  # noqa: BLE001 - never stops the drafts
             log.exception("valorith captions failed")
-    return "\n".join([fill, run(store, llm), revise_posts(store, llm), repair])
+    said = [fill, run(store, llm), revise_posts(store, llm), repair]
+    if llm.configured:
+        from . import fact_check  # after the words are final, before the drafts are announced on Telegram
+        said.append(fact_check.run(store, llm))
+    return "\n".join(said)

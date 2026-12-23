@@ -262,6 +262,47 @@ export const scanMedia = (m) => (m.mode === "slides"
   : { alt: m.meta?.alt || "" });
 
 /** -> [{hard, where, msg}]. Any hard flag blocks Approve and blocks the send. */
+/** Words only, one space between: how a checked statement is looked for in the post as it is now. */
+export const factPlain = (t) => String(t ?? "").toLowerCase().replace(/[^\p{L}\p{N}\p{M}_]+/gu, " ").trim();
+
+/** What the fact checker found (backend/semasa/fact_check.py), for the statements whose words are STILL in the post: rewriting the
+ *  sentence clears it at once. A `risk` item stops the approval unless Wan accepted that very statement ("approve with risk",
+ *  23 Dec 2026). Mirrors fact_flags in backend/semasa/compliance.py exactly. */
+export function factFlags(post) {
+  const fc = post.fact_check;
+  const items = fc && typeof fc === "object" && Array.isArray(fc.items) ? fc.items : [];
+  if (!items.length) return [];
+  const lang = langOf(post);
+  const said = [String(post.hook || ""), ...platformsFor(post.stream || "regulab").map((p) => textOf(post, p, lang)), ...normaliseSlides(post.slides).map(slideText),
+    ...(post.media || []).filter((m) => m && typeof m === "object" && "artwork" in m).flatMap((m) => normaliseSlides(m.artwork).map(slideText))];
+  const body = ` ${factPlain(said.join("\n"))} `;
+  const accepted = new Set((Array.isArray(fc.accepted) ? fc.accepted : []).filter((a) => a && typeof a === "object").map((a) => factPlain(a.words)));
+  const out = [];
+  for (const it of items) {
+    const words = it && typeof it === "object" && typeof it.words === "string" ? it.words : "";
+    const key = factPlain(words);
+    if (!key || !body.includes(` ${key} `)) continue;
+    const risk = it.level === "risk", taken = accepted.has(key);
+    let msg = `"${words}": ${(typeof it.why === "string" && it.why) || "not found in the source"}`;
+    if (typeof it.quote === "string" && it.quote) msg += ` The source says: "${it.quote}"`;
+    if (risk && taken) msg += " (approved with risk by you)";
+    out.push({ hard: risk && !taken, where: "Fact check", msg, ...(risk && !taken ? { risk: true, fact: words } : {}) });
+  }
+  return out;
+}
+
+/** The statements Wan may approve with risk, when they are ALL that stops the approval; [] when anything else does. */
+export function risksOf(flags) {
+  const hard = (flags || []).filter((f) => f.hard);
+  return hard.length && hard.every((f) => f.risk) ? hard.map((f) => f.fact) : [];
+}
+
+/** The check with these statements accepted: what the page saves with an approval "with risk" (fact_check.accept in the worker). */
+export function acceptRisk(fc, words, by, at) {
+  const kept = (Array.isArray(fc?.accepted) ? fc.accepted : []).filter((a) => a && typeof a === "object" && !words.includes(a.words));
+  return { ...(fc || {}), accepted: [...kept, ...words.map((w) => ({ words: w, by, at }))].slice(-40) };
+}
+
 export function scan(post, brandIn = null, schedule = null, indoExtra = null) {
   const brand = { ...RULES.brand, ...(brandIn || {}) };
   const stream = post.stream || "regulab";
@@ -395,6 +436,7 @@ export function scan(post, brandIn = null, schedule = null, indoExtra = null) {
     add(true, "Slides", "the slide pictures carry different words from the slides written here. Draw them again (Jana slaid) so what is sent is what was checked.");
   else if (slides.length && !drawn.length) add(false, "Slides", "written but not drawn yet. Only drawn slides are sent.");
 
+  flags.push(...factFlags(post));
   if (stream === "regulab" && post.domain === "fatwa") {
     const body = textOf(post, "facebook", lang) + textOf(post, "instagram", lang);
     if (!/diwartakan/i.test(body)) add(true, "Post", "fatwa: gazette warning missing (diwartakan)");

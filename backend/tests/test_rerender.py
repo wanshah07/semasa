@@ -432,3 +432,67 @@ def test_a_poster_the_house_design_cannot_draw_keeps_its_old_artwork(monkeypatch
 def test_a_poster_about_to_go_out_is_not_touched(monkeypatch):
     store, _seen, z = _poster_world(monkeypatch)
     assert _go(store, z, "2026-12-24T23:59:00+00:00")["candidates"] == 0 and z.gone == []
+
+
+# ---- the terms of posts already written (Wan, 23 Dec 2026: "ujian tampal > patch test")
+
+def _terms_world(monkeypatch, status="scheduled", drawn=True, words="Kajian ujian tampal"):
+    from semasa import media_generator
+    media = {"id": "mp", "post_id": "pp", "mode": "slides", "status": "done", "generated_media_url": "old.jpg",
+             "meta": {"design": "poster", "house_poster": True, "look": "green", "slide_urls": ["old.jpg"],
+                      "slides": [{"title": words, "points": ["Wanita | 49%"], "layout": "list"}]}}
+    post = {"id": "pp", "stream": "regulab", "lang": "bm", "status": status, "date": "2027-01-02", "slot": "13:00", "hook": words,
+            "text": {"bm": {"instagram": f"{words}.\n\nSumber: Patch Test"}}, "slides": [], "media_ids": ["mp"], "errors": {},
+            "published": {}}
+    if status == "scheduled":
+        post["published"] = {"threads": {"id": "z1", "route": "zernio", "status": "scheduled", "account": "a"}}
+    store = FakeStore(**{db.POSTS: [post], db.MEDIA: [media]})
+
+    def draw(st, row, settings, llm):
+        if not drawn:
+            raise RuntimeError("no browser")
+        meta = {**row["meta"], "slide_urls": ["new.jpg"]}
+        now = {"status": "done", "meta": meta, "generated_media_url": "new.jpg"}
+        st.table(db.MEDIA).update(now).eq("id", row["id"]).execute()
+    monkeypatch.setattr(media_generator, "process_slides", draw)
+
+    class Z:
+        def __init__(self):
+            self.gone = []
+
+        def delete(self, pid, account):
+            self.gone.append(pid)
+    return store, Z()
+
+
+def _terms(store, z, **kw):
+    now = datetime.fromisoformat("2026-12-23T08:00:00+00:00")
+    return rerender.run_terms(store, now, clients={"zernio": z}, settings=object(), llm=object(), **kw)
+
+
+def test_a_scheduled_post_gets_its_terms_in_english_and_keeps_its_approval_and_slot(monkeypatch):
+    store, z = _terms_world(monkeypatch)
+    assert _terms(store, z, dry=True)["lines"] == ["scheduled 2027-01-02 13:00 pp (ujian tampal) + artwork"] and z.gone == []
+    assert _terms(store, z)["done"] == 1 and z.gone == ["z1"]
+    post, media = store.tables[db.POSTS][0], store.tables[db.MEDIA][0]
+    assert post["hook"] == "Kajian patch test" and post["text"]["bm"]["instagram"].startswith("Kajian patch test.")
+    assert (post["status"], post["published"], post["slot"]) == ("approved", {}, "13:00")
+    assert media["meta"]["slides"][0]["title"] == "Kajian patch test" and media["generated_media_url"] == "new.jpg"
+    assert _terms(store, z)["candidates"] == 0
+
+
+def test_artwork_that_cannot_be_drawn_keeps_the_old_words_everywhere(monkeypatch):
+    store, z = _terms_world(monkeypatch, drawn=False)
+    assert _terms(store, z)["failed"] == 1
+    post, media = store.tables[db.POSTS][0], store.tables[db.MEDIA][0]
+    assert post["hook"] == "Kajian ujian tampal" and media["meta"]["slides"][0]["title"] == "Kajian ujian tampal"
+    assert media["generated_media_url"] == "old.jpg" and media["status"] == "done"
+
+
+def test_drafts_only_leaves_an_approved_post_and_a_clean_post_is_no_candidate(monkeypatch):
+    store, z = _terms_world(monkeypatch)
+    assert _terms(store, z, drafts=True)["candidates"] == 0
+    store, z = _terms_world(monkeypatch, status="draft")
+    assert _terms(store, z, drafts=True)["done"] == 1 and store.tables[db.POSTS][0]["status"] == "draft"
+    store, z = _terms_world(monkeypatch, words="Kajian patch test")
+    assert _terms(store, z)["candidates"] == 0

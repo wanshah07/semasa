@@ -188,11 +188,11 @@ def test_a_writer_that_will_not_take_its_turn_still_gets_the_post_written(offlin
 @pytest.mark.usefixtures("any_look")
 def test_a_poster_with_no_look_takes_the_next_look_in_the_turn_and_a_chosen_look_is_kept(offline):
     llm = Seq({**GOOD, "hook_shape": 4, "poster": {"title": "Notifikasi", "points": ["Satu"]}})
-    store = _store([{"hook_shape": 4, "look": "hand"}])
+    store = _store([{"hook_shape": 4, "look": "teal", "format": "poster"}])
     _write(llm, store, make_media="image", brief={"format": "poster"})
-    assert store.tables["semasa_ideas"][-1]["brief"]["look"] == "marker"
+    assert store.tables["semasa_ideas"][-1]["brief"]["look"] == "green", "teal, green, black in turn (Wan, 23 Dec 2026)"
     job = next(m for m in store.tables["media_generations"] if (m.get("meta") or {}).get("design") == "poster")
-    assert job["meta"]["look"] == "marker"
+    assert job["meta"]["look"] == "green"
     llm = Seq({**GOOD, "hook_shape": 4, "poster": {"title": "Notifikasi", "points": ["Satu"]}})
     store = _store([{"hook_shape": 4, "look": "hand"}])
     _write(llm, store, make_media="image", brief={"format": "poster", "look": "neon"})
@@ -253,7 +253,7 @@ def test_the_linkedin_writer_wants_numbered_facts_and_no_follow_line_or_self_lab
     assert "invitation to follow him" not in p and "Follow me for more like this" not in p
 
 
-def test_a_linkedin_poster_is_drawn_on_plain_paper_even_when_the_post_has_a_picture(offline):
+def test_a_linkedin_poster_takes_its_house_theme_in_turn_and_never_the_posts_picture(offline):
     assert ideas.slide_ground("linkedin", True) == "none" and ideas.slide_ground("linkedin", False) == "none"
     assert ideas.slide_ground("regulab", True) == "post_image" and ideas.slide_ground("regulab", False) == "none"
     english = {"fit": True, "hook": "Here is what a notification does and does not do", "hook_shape": 4, "angle": "A",
@@ -261,10 +261,10 @@ def test_a_linkedin_poster_is_drawn_on_plain_paper_even_when_the_post_has_a_pict
                "text": {"en": {"linkedin": "Here is what a notification does and does not do. It is not approval."}},
                "poster": {"title": "Notification", "points": ["One"]}}
     llm = Seq(english)
-    store = _store([{"hook_shape": 4, "look": "hand"}], stream="linkedin")
+    store = _store([{"hook_shape": 4, "look": "green"}], stream="linkedin")
     _write(llm, store, stream="linkedin", make_media="image", brief={"format": "poster"})
     job = next(m for m in store.tables["media_generations"] if (m.get("meta") or {}).get("design") == "poster")
-    assert job["meta"]["look"] == "marker", "LinkedIn takes its turn through the posters: marker follows hand"
+    assert job["meta"]["look"] == "black", "teal, green, black in turn (Wan, 23 Dec 2026)"
     assert job["meta"]["bg"] == "none"
 
 

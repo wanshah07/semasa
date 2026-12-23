@@ -51,6 +51,44 @@ NO_SENDER = ("draft", "rejected")     # no copy at a sender, no due time to prot
 REQUESTS = "semasa_post_redraws"      # supabase/093: the Redraw buttons (Semasa and Telegram) ask by inserting a row here
 
 
+def poster_candidates(store: Any, now: datetime, only: set[str]) -> list[dict[str, Any]]:
+    """The named ws.regulab posts whose single poster is drawn again in the house design (Wan, 23 Dec 2026: "Merge 457 and
+    redraw").
+    Named only, never a sweep: these are posts Wan approved. The same margin as a carousel: nothing close to its slot is
+    touched."""
+    out = []
+    for post in store.table(db.POSTS).select("*").in_("id", sorted(only)).execute().data or []:
+        if (post.get("stream") or "regulab") != "regulab" or _sent(post):
+            continue
+        if post.get("status") not in ("draft", "approved", "scheduled"):
+            continue
+        due = publisher.due_utc(post.get("date"), post.get("slot"))
+        if post["status"] != "draft" and (due is None or due < now + MARGIN):
+            continue
+        ids = [i for i in (post.get("media_ids") or []) if i]
+        rows = store.table(db.MEDIA).select("*").in_("id", ids).eq("status", "done").execute().data or [] if ids else []
+        if len(rows) == 1 and (rows[0].get("meta") or {}).get("design") == "poster":
+            out.append({"post": post, "kind": "poster", "media": rows[0]})
+    return sorted(out, key=lambda c: (str(c["post"].get("date")), str(c["post"].get("slot"))))
+
+
+def redraw_poster(store: Any, media: dict[str, Any], settings: Any) -> str:
+    """The poster in the house design, or its old artwork back. meta.next_poster ({"slides", "look", "citation"}) holds the same
+    facts laid out for the new body, as Wan was shown them; without it the stored words are drawn as they are."""
+    meta = {k: v for k, v in (media.get("meta") or {}).items() if k != "next_poster"}
+    new = (media.get("meta") or {}).get("next_poster") or {}
+    meta.update({k: v for k, v in new.items() if k in ("slides", "look", "citation") and v})
+    from .house_poster import THEMES
+    if meta.get("look") not in THEMES:
+        meta["look"] = "teal"
+    store.table(db.MEDIA).update({"meta": meta}).eq("id", media["id"]).execute()
+    said = redraw_carousel(store, {**media, "meta": meta}, settings)
+    now = (store.table(db.MEDIA).select("meta").eq("id", media["id"]).limit(1).execute().data or [{}])[0].get("meta") or {}
+    if said == "done" and not now.get("house_poster"):
+        said = f"not the house design: {str(now.get('poster_fallback') or '')[:160]}"
+    return said
+
+
 def candidates(store: Any, now: datetime, only: set[str] | None = None, force: bool = False) -> list[dict[str, Any]]:
     """[{post, kind: 'carousel' | 'film', media}] for ws.regulab posts that are draft, approved or scheduled and not yet sent. A
     carousel is a candidate when it has no branded cover or one drawn in an older design (`meta.cover_v` below
@@ -212,9 +250,9 @@ def add_cover_to_film(store: Any, media: dict[str, Any], runner: Any = subproces
 
 def run(store: Any, now: datetime | None = None, *, dry: bool = False, only: set[str] | None = None,
         clients: dict[str, Any] | None = None, settings: Any = None, runner: Any = subprocess.run,
-        force: bool = False) -> dict[str, Any]:
+        force: bool = False, posters: bool = False) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    todo = candidates(store, now, only, force)
+    todo = poster_candidates(store, now, only or set()) if posters else candidates(store, now, only, force)
     result: dict[str, Any] = {"candidates": len(todo), "done": 0, "failed": 0, "lines": []}
     if dry:
         result["lines"] = [f"{c['kind']:8} {c['post']['date']} {c['post']['slot']} {c['post']['id']}" for c in todo]
@@ -242,6 +280,8 @@ def run(store: Any, now: datetime | None = None, *, dry: bool = False, only: set
         try:
             if c["kind"] == "carousel":
                 outcome = redraw_carousel(store, media, settings)
+            elif c["kind"] == "poster":
+                outcome = redraw_poster(store, media, settings)
             else:
                 outcome = add_cover_to_film(store, media, runner)
         except Exception as exc:  # noqa: BLE001 - the old artwork goes back
@@ -548,6 +588,7 @@ def main() -> int:
     ap.add_argument("--threads", action="store_true", help="queue the Threads posts that have a line of hashtags alone again")
     ap.add_argument("--canva", action="store_true", help="draw every draft's carousel and single card again in Canva only")
     ap.add_argument("--enrich", action="store_true", help="add the missing heatmap, flow chart and comic page to draft carousels")
+    ap.add_argument("--posters", action="store_true", help="draw the --only posts' posters in the house design")
     ap.add_argument("--plain", action="store_true", help="rewrite draft carousels' captions and pages in plain words")
     args = ap.parse_args()
     store = db.client(SupabaseSettings.load())
@@ -589,7 +630,10 @@ def main() -> int:
             print(" ", line)
         return 1 if res["failed"] else 0
     only = {x.strip() for x in args.only.split(",") if x.strip()} or None
-    res = run(store, dry=args.dry, only=only)
+    if args.posters and not only:
+        print("--posters needs --only: name the posts")
+        return 1
+    res = run(store, dry=args.dry, only=only, posters=args.posters)
     print(f"candidates {res['candidates']}, redrawn {res['done']}, kept {res['failed']}")
     for line in res["lines"]:
         print(" ", line)

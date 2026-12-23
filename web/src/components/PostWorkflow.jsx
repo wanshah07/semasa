@@ -18,8 +18,9 @@ const NEED_021 = /versions|decisions|revise_|rejected_at|column/i;
    replacement keeps the rejected draft's own photographs instead of paying for new ones, and restoring an old version
    keeps the words it replaces, so no rewrite can ever lose what Wan wrote. */
 /* `rejecting` + `onRejecting` (optional): the editor's action bar holds the Reject… button beside Approve and Save, and opens
-   the form here; without them this component draws its own button, as before. */
-export default function PostWorkflow({ post, dirty, locked, mediaById, lastLook, onToast, onChanged, user, rejecting: rejectingProp, onRejecting }) {
+   the form here; without them this component draws its own button, as before.
+   `only` ("revise" | "reject"): the review desk draws that one form and nothing else of this strip. */
+export default function PostWorkflow({ post, dirty, locked, mediaById, lastLook, onToast, onChanged, user, rejecting: rejectingProp, onRejecting, only = "" }) {
   const { t } = useLang();
   const [note, setNote] = useState("");
   const [rejectingOwn, setRejectingOwn] = useState(false);
@@ -134,7 +135,7 @@ export default function PostWorkflow({ post, dirty, locked, mediaById, lastLook,
   const state = post.revise_state;
   return (
     <div className="space-y-3">
-      {post.status === "draft" && !locked && (
+      {post.status === "draft" && !locked && only !== "reject" && (
         <div className="rounded-tile border border-line p-3">
           <Label hint={t("Semasa menulis semula perkataan sahaja; slaid, reka bentuk dan gambar kekal", "Semasa rewrites the words only; slides, designs and pictures stay")}>
             <PenLine size={12} className="mr-1 inline" />{t("Tulis semula dengan nota", "Revise with a note")}</Label>
@@ -156,7 +157,7 @@ export default function PostWorkflow({ post, dirty, locked, mediaById, lastLook,
         </div>
       )}
 
-      {canFilm(post.stream) && post.status !== "rejected" && (
+      {!only && canFilm(post.stream) && post.status !== "rejected" && (
         <div className="flex flex-wrap items-center gap-2" data-post-motion>
           <select value={langChosen} onChange={(e) => setMotionLang(e.target.value)} aria-label={t("Bahasa video", "Video language")} disabled={motionSent}
             className="rounded-pill border border-line bg-surface px-2 py-1.5 text-xs">{LANGUAGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -165,7 +166,7 @@ export default function PostWorkflow({ post, dirty, locked, mediaById, lastLook,
         </div>
       )}
 
-      {(post.status === "draft" || post.status === "approved") && !locked && (
+      {(post.status === "draft" || post.status === "approved") && !locked && only !== "revise" && (
         rejecting ? (
           <div className="scroll-mt-32 rounded-tile border border-danger/40 p-3" data-post-reject-form
             ref={(el) => { if (el && controlled) el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>
@@ -190,7 +191,7 @@ export default function PostWorkflow({ post, dirty, locked, mediaById, lastLook,
         )
       )}
 
-      {(versions.length > 0 || decisions.length > 0) && (
+      {!only && (versions.length > 0 || decisions.length > 0) && (
         <div>
           <button type="button" className="flex items-center gap-1 text-xs font-medium text-muted hover:text-ink" onClick={() => setShowHist((x) => !x)}
             aria-expanded={showHist}>

@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flagWords } from "../lib/complianceBm";
 import { AlertTriangle, CalendarClock, Check, Eraser, ImagePlus, Info, RotateCcw, Save, Trash2, UploadCloud, X, XCircle } from "lucide-react";
 import { TABLES, errText, supabase } from "../lib/SupabaseClient";
-import { LIMITS, acceptRisk, charLen, hardCount, risksOf, normaliseSlides, platformsOf, scan, scanMedia, stripPromo, threadParts } from "../lib/compliance";
-import { approvePosition, dueMs, duplicatesOf, handedOver, nextFreeSlot, refOf, slotGone, slotsOf, takenSet } from "../lib/slots";
+import { LIMITS, charLen, normaliseSlides, platformsOf, scan, scanMedia, stripPromo, threadParts } from "../lib/compliance";
+import { approvalPatch, liveSlots, reviewPost } from "../lib/postReview";
+import { approvePosition, dueMs, duplicatesOf, handedOver, nextFreeSlot, refOf, slotsOf, takenSet } from "../lib/slots";
 import { withDecision } from "../lib/workflow";
 import { fixNote } from "../lib/fixFull";
 import { fitText } from "../lib/captionFit";
@@ -161,56 +162,11 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
     return () => { live = false; };
   }, [idsKey, rowsSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const checked = mediaState.key === idsKey;
-  const gone = checked ? mediaIds.filter((id) => !mediaState.rows.some((m) => m.id === id)) : [];
-  const unready = checked ? mediaState.rows.filter((m) => mediaIds.includes(m.id) && (m.status !== "done" || !m.generated_media_url)) : [];
-  const hard = hardCount(flags);
-  // a slot the publisher will no longer send (publisher.py: ws.regulab 45 minutes late, LinkedIn past li_send_day), and a slot
-  // another post holds (one post to a slot, Wan 3 Oct 2026: supabase/026 refuses it, guard.py never sends the second). Neither
-  // blocks any more (Wan, 22 Nov 2026: "kalau terlepas tarikh dan masa, auto cari next slot"): Approve puts the post on the next
-  // free slot of its stream (approvePosition), and the publisher moves an approved post whose slot went by (rollforward.py).
-  // Both are notes about the clock and the other posts, never saved in hard_flags.
-  const past = ["draft", "approved", "rejected"].includes(post.status) && slotGone(post.stream, date, slot);
-  const clash = date && slot ? posts.filter((p) => p.id !== post.id && (p.stream || "regulab") === (post.stream || "regulab")
-    && p.status !== "rejected" && p.date === date && p.slot === slot) : [];
   const dups = useMemo(() => duplicatesOf({ ...post, text, lang, date: date || null }, posts), [post, text, lang, date, posts]);
+  // the blockers and notes, and what Approve would do: lib/postReview.js, the same rules the review desk reads
+  const { shown: shownFlags, hard, blocking, riskFacts, clash, willGo, goesTo, gone, failedPics } = reviewPost({ post, date, slot, posts,
+    flags, dups, mediaRows, mediaIds, state: { checked, rows: mediaState.rows }, brand, t, isSearch: isUnsplash });
   const movedPosition = (date || "") !== (post.date || "") || (slot || "") !== (post.slot || "");
-  const willGo = post.status === "approved" ? null : approvePosition({ post, date, slot, posts, brand });
-  const goesTo = willGo?.moved ? t("Lulus akan memindahkannya ke slot kosong seterusnya: {d} {s}.", "Approve moves it to the next free slot: {d} {s}.",
-    { d: willGo.date, s: willGo.slot }) : !willGo && post.status !== "approved" ? t("Tiada slot kosong dalam 60 hari: pilih tarikh.",
-    "No free slot in the next 60 days: pick a date.") : "";
-  const shownFlags = !date || !slot
-    ? [...flags, { hard: false, where: t("Kedudukan", "Position"), msg: `${t("belum ada tarikh dan slot.", "no date and slot yet.")} ${goesTo}`.trim() }]
-    : past ? [...flags, { hard: false, where: t("Kedudukan", "Position"), msg: `${post.stream === "linkedin"
-      ? t("slot ini sudah lepas: penerbit tidak menghantar post LinkedIn selepas harinya (slot selepas 19:20 dihantar pada 06:20 esoknya).",
-        "this slot has passed: the publisher never sends a LinkedIn post after its day (a slot after 19:20 goes at 06:20 the next day).")
-      : t("slot ini sudah lepas: penerbit tidak menghantar post yang lewat lebih 45 minit.",
-        "this slot has passed: the publisher never sends a post more than 45 minutes late.")} ${post.status === "approved"
-      ? t("Penerbit memindahkannya ke slot kosong seterusnya pada lariannya yang berikut.", "The publisher moves it to the next free slot at its next run.")
-      : goesTo}`.trim() }]
-      : [...flags];
-  if (clash.length && !locked) shownFlags.push({ hard: false, where: t("Kedudukan", "Position"), msg: `${t(
-    "slot ini sudah dipegang oleh: {h}. Satu slot, satu post.",
-    "this slot is already held by: {h}. One post to a slot.", { h: clash.map((p) => p.hook || p.id.slice(0, 8)).join(" · ") })} ${goesTo}`.trim() });
-  if (dups.length && !locked) shownFlags.push({ hard: true, where: t("Duplikasi", "Duplicate"), msg: t(
-    "perkataan yang sama sudah ada pada: {h}. Ubah ayatnya atau tolak salah satu post.",
-    "these words are already in: {h}. Change the wording or reject one of the two posts.", { h: dups.map((p) => `${p.hook || p.id.slice(0, 8)} (${p.date || "-"})`).join(" · ") }) });
-  // the publisher refuses a post whose attached picture was deleted or never finished (publisher.py not_ready/gone);
-  // read from the database, because the Media list holds only the newest rows
-  // Wan, 22 Nov 2026: "fix any blocker or remove blocker": a deleted or failed picture is a note, not a block. The publisher sends
-  // the post with the pictures that are ready (backend publisher.py), and the buttons below keep or remove the failed ones.
-  const failedPics = unready.filter((m) => m.status === "error");
-  if (gone.length) shownFlags.push({ hard: false, where: t("Gambar", "Pictures"), msg: t("{n} gambar yang dilampirkan sudah dipadam: post dihantar tanpanya",
-    "{n} attached picture(s) were deleted: the post goes without them", { n: gone.length }) });
-  if (unready.length) shownFlags.push({ hard: false, where: t("Gambar", "Pictures"), msg: failedPics.length
-    ? t("{n} gambar gagal: post dihantar dengan gambar yang siap. Simpan atau buang di bawah.", "{n} picture(s) failed: the post goes with the pictures that are ready. Keep or remove them below.", { n: failedPics.length })
-    : t("{n} gambar masih dilukis: post menunggunya", "{n} picture(s) still being drawn: the post waits for them", { n: unready.length }) });
-  // ARTWORK STILL BEING DRAWN STOPS THE APPROVAL (12 Dec 2026). A carousel job is never on media_ids until it is done, so
-  // nothing above saw it, and a post approved meanwhile never got its pictures (the worker attaches to a draft only).
-  const drawing = post.status === "draft" ? mediaRows.filter((m) => m.post_id === post.id && !isUnsplash(m)
-    && (m.status === "pending" || m.status === "processing")) : [];
-  if (drawing.length) shownFlags.push({ hard: true, where: t("Gambar", "Pictures"), msg: t("{n} gambar masih dilukis: luluskan selepas ia siap",
-    "{n} picture(s) still being drawn: approve once they are ready", { n: drawing.length }) });
-  const blocking = hard + (dups.length ? 1 : 0) + (drawing.length ? 1 : 0);   // a passed or held slot moves at Approve
 
   function setCaption(lg, plat, v) {
     setText((prev) => ({ ...prev, [lg]: { ...(prev[lg] || {}), [plat]: v } }));
@@ -254,23 +210,15 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
   // first (the list on screen can be a poll behind), and the database's own slot guard (supabase/026) still has the last word.
   // APPROVE WITH RISK (Wan, 23 Dec 2026): when the fact checker is the only thing in the way, Wan may approve over it. The statements
   // he was shown are recorded on the post and in its history; any other blocker still stops it.
-  const riskFacts = blocking === hard ? risksOf(flags) : [];
   async function approve(withRisk = false) {
-    const fact = withRisk === true && riskFacts.length ? acceptRisk(post.fact_check, riskFacts, "page", new Date().toISOString()) : null;
-    const riskFlags = fact ? scan({ ...current, fact_check: fact }, reg, reg.schedule, indoExtra) : null;
     setBusy(true);
-    const { data: live, error } = await supabase.from(TABLES.posts).select("id,stream,status,date,slot")
-      .eq("stream", post.stream || "regulab").neq("status", "rejected").gte("date", new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10));
+    const { data: live, error } = await liveSlots(supabase, TABLES.posts, post);
     setBusy(false);
     if (error) return onToast(errText(error), "danger");
     const pos = approvePosition({ post, date, slot, posts: live || posts, brand });
     if (!pos) return onToast(t("Tiada slot kosong dalam 60 hari: pilih tarikh dahulu.", "No free slot in the next 60 days: pick a date first."), "warn");
     if (pos.moved) { setDate(pos.date); setSlot(pos.slot); }
-    const was = `${pos.from?.date || "-"} ${pos.from?.slot || ""}`.trim();
-    const moveNote = pos.moved ? `moved from ${was} to ${pos.date} ${pos.slot}: ${{ none: "it had no date or slot", past: "its slot had passed", taken: "its slot was held by another post" }[pos.why]}` : "";
-    const note = [fact ? `with risk: ${riskFacts.join(" | ")}`.slice(0, 700) : "", moveNote].filter(Boolean).join("; ");
-    await write({ ...content(), ...(fact ? { fact_check: fact, flags: riskFlags, hard_flags: hardCount(riskFlags) } : {}),
-      date: pos.date, slot: pos.slot, status: "approved", ...decided("approved", note) },
+    await write(approvalPatch({ post, pos, content: content(), current, riskFacts: withRisk === true ? riskFacts : [], reg, indoExtra }),
       pos.moved ? t("Diluluskan, dan dipindah ke {d} {s} (slot kosong seterusnya).", "Approved, and moved to {d} {s} (the next free slot).", { d: pos.date, s: pos.slot })
         : t("Diluluskan.", "Approved."));
   }

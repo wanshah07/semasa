@@ -36,7 +36,7 @@ from typing import Any
 
 from PIL import Image
 
-from . import db, definitions, hook_bank, motion_assets, motion_gpt_images, motion_storyboard, motion_styles, unsplash
+from . import db, definitions, film_fonts, hook_bank, motion_assets, motion_gpt_images, motion_storyboard, motion_styles, unsplash
 from .log import get_logger
 
 log = get_logger("semasa.motion.templates")
@@ -46,7 +46,6 @@ MAX_PRODUCTS = 5
 STORY_SCENES = 5
 SB_TOKENS = 4000              # a thinking model reasons before it answers: room for both
 W, H = 1080, 1920             # both reference films are upright 9:16, and so are these
-FONTS = Path(__file__).resolve().parent / "fonts"
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 # what a line on screen may never carry: a link, a handle, a hashtag or an emoji (the same house rules as every film)
 FORBIDDEN = re.compile(r"https?://|www\.|\.com\b|(?<!\w)[@#]\w|[\U0001F300-\U0001FAFF☀-➿]", re.I)
@@ -549,20 +548,6 @@ def _head(title: str, lang: str) -> str:
 
 
 GSAP_URL = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"
-# the repo's own Inter (backend/semasa/fonts), copied into the project by copy_fonts, so the render never depends on the runner
-FONT_CSS = ('@font-face{font-family:"SemasaInter";src:url(assets/fonts/Inter-Regular.ttf) format("truetype");'
-            'font-weight:300 500;}'
-            '@font-face{font-family:"SemasaInter";src:url(assets/fonts/Inter-SemiBold.ttf) format("truetype");'
-            'font-weight:600 900;}')
-FAMILY = '"SemasaInter","Inter",system-ui,-apple-system,"Segoe UI",sans-serif'
-
-
-def copy_fonts(folder: Path) -> None:
-    (folder / "assets" / "fonts").mkdir(parents=True, exist_ok=True)
-    for name in ("Inter-Regular.ttf", "Inter-SemiBold.ttf"):
-        if (FONTS / name).is_file():
-            (folder / "assets" / "fonts" / name).write_bytes((FONTS / name).read_bytes())
-
 
 def _tail(tweens: list[str]) -> str:
     return ("<script>\nconst tl = gsap.timeline({ paused: true });\n" + "\n".join(tweens)
@@ -603,9 +588,9 @@ def compose_showcase(sb: dict[str, Any], pictures: list[str], background: str, b
     bg = (f"background:url({background}) center/cover no-repeat;" if background else
           "background:#dcecf7 radial-gradient(120% 60% at 30% 10%,#f4fbff 0,#dcecf7 55%,#c9e2f2 100%);")
     css = [
-        FONT_CSS,
+        film_fonts.CSS,
         f"html,body{{margin:0;width:{W}px;height:{H}px;overflow:hidden;background:#dcecf7;}}",
-        f"body{{font-family:{FAMILY};color:{navy};}}",
+        f"body{{font-family:{film_fonts.SANS};color:{navy};}}",
         f"#root{{position:absolute;left:0;top:0;width:{W}px;height:{H}px;overflow:hidden;}}",
         f"#bg{{position:absolute;inset:0;}} #bgi{{position:absolute;left:-4%;top:-4%;width:108%;height:108%;{bg}}}",
         # a soft wash keeps navy type readable over the brightest water
@@ -616,9 +601,11 @@ def compose_showcase(sb: dict[str, Any], pictures: list[str], background: str, b
         ".layer{position:absolute;inset:0;}",
         ".c{position:absolute;left:0;width:100%;text-align:center;}",
         ".logo{position:absolute;left:50%;top:0;}",
-        f".word{{font-weight:800;letter-spacing:.04em;color:{blue};text-align:center;white-space:nowrap;}}",
+        f".word{{font-family:{film_fonts.TITLE};font-weight:700;"
+        f"letter-spacing:.04em;color:{blue};text-align:center;white-space:nowrap;}}",
         f".tag{{font-size:30px;letter-spacing:.14em;color:{blue};font-weight:500;text-transform:uppercase;}}",
-        f".title{{font-weight:800;line-height:1.1;color:{navy};padding:0 {W * .08:.0f}px;box-sizing:border-box;}}",
+        f".title{{font-family:{film_fonts.TITLE};font-weight:700;"
+        f"line-height:1.1;color:{navy};padding:0 {W * .08:.0f}px;box-sizing:border-box;}}",
         f".hook{{font-weight:600;line-height:1.25;color:{blue};padding:0 {W * .1:.0f}px;box-sizing:border-box;}}",
         f".row{{position:absolute;left:0;width:100%;display:flex;justify-content:center;gap:{gap:.0f}px;}}",
         f".card{{width:{card_w:.0f}px;height:{card_h:.0f}px;border-radius:{card_w * .1:.0f}px;background:#fff;"
@@ -627,11 +614,13 @@ def compose_showcase(sb: dict[str, Any], pictures: list[str], background: str, b
         f".hero{{position:absolute;left:50%;top:{H * .205:.0f}px;width:{W * .64:.0f}px;height:{H * .44:.0f}px;margin-left:"
         f"-{W * .32:.0f}px;border-radius:44px;background:#fff;box-shadow:0 30px 60px rgba(19,41,75,.16);overflow:hidden;}}",
         ".bar{position:absolute;left:50%;height:8px;border-radius:4px;transform-origin:50% 50%;}",
-        f".name{{font-weight:800;color:{navy};line-height:1.15;padding:0 {W * .07:.0f}px;box-sizing:border-box;}}",
+        f".name{{font-family:{film_fonts.TITLE};font-weight:700;"
+        f"color:{navy};line-height:1.15;padding:0 {W * .07:.0f}px;box-sizing:border-box;}}",
         f".ben{{font-weight:500;color:{grey};line-height:1.35;padding:0 {W * .09:.0f}px;box-sizing:border-box;}}",
-        f".head{{font-weight:800;line-height:1.18;color:{navy};text-transform:uppercase;padding:0 {W * .08:.0f}px;"
+        f".head{{font-family:{film_fonts.TITLE};font-weight:700;"
+        f"line-height:1.18;color:{navy};text-transform:uppercase;padding:0 {W * .08:.0f}px;"
         "box-sizing:border-box;}",
-        ".head .j{font-weight:400;text-transform:none;color:#8aa0b8;}",
+        ".head .j{font-family:Open Sans,sans-serif;font-weight:400;text-transform:none;color:#8aa0b8;}",
         f".cap{{font-weight:600;font-size:36px;letter-spacing:.02em;color:{navy};padding:0 {W * .1:.0f}px;"
         "box-sizing:border-box;}",
         f".foot{{font-weight:500;font-size:24px;letter-spacing:.22em;color:{grey};text-transform:uppercase;}}",
@@ -732,9 +721,9 @@ def compose_story(sb: dict[str, Any], photos: list[str], *, lang: str, footer: s
     total = seconds_of("story")
     end0 = STORY_SCENES * STORY_SCENE
     css = [
-        FONT_CSS,
+        film_fonts.CSS,
         f"html,body{{margin:0;width:{W}px;height:{H}px;overflow:hidden;background:#0b0f17;}}",
-        f"body{{font-family:{FAMILY};color:#fff;}}",
+        f"body{{font-family:{film_fonts.SANS};color:#fff;}}",
         f"#root{{position:absolute;left:0;top:0;width:{W}px;height:{H}px;overflow:hidden;background:#0b0f17;}}",
         ".ph{position:absolute;inset:0;overflow:hidden;}",
         ".kb{position:absolute;left:-3%;top:-3%;width:106%;height:106%;background-position:center;background-size:cover;}",
@@ -748,7 +737,8 @@ def compose_story(sb: dict[str, Any], photos: list[str], *, lang: str, footer: s
         f".cap{{position:absolute;left:{W * .08:.0f}px;width:{W * .84:.0f}px;font-weight:800;line-height:1.14;color:#fff;"
         "text-shadow:0 3px 18px rgba(0,0,0,.45);}",
         "#end{position:absolute;inset:0;background:#0b0f17;}",
-        f".et{{position:absolute;left:0;width:100%;text-align:center;font-weight:800;color:#fff;line-height:1.05;"
+        f".et{{position:absolute;left:0;width:100%;text-align:center;font-family:{film_fonts.TITLE};font-weight:700;"
+        f"color:#fff;line-height:1.05;"
         f"padding:0 {W * .08:.0f}px;box-sizing:border-box;}}",
         f".es{{position:absolute;left:0;width:100%;text-align:center;font-weight:500;font-size:40px;color:#9aa4b2;"
         f"padding:0 {W * .1:.0f}px;box-sizing:border-box;}}",

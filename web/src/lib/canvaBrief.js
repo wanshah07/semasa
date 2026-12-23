@@ -9,9 +9,9 @@
 import { PALETTES, templateLabel } from "./cards/studio.js";
 
 const FACES = {
-  grid: "Poppins ExtraBold for the headline (one word in the accent colour), Instrument Sans for the supporting lines, JetBrains Mono for the small source line, Caveat for sticky notes",
-  era: "Poppins ExtraBold for the headline with a yellow highlighter stroke behind it, Instrument Sans for body text, Caveat for notes, JetBrains Mono for the source line",
-  photo: "Poppins ExtraBold in white for the headline, Instrument Sans for body text, JetBrains Mono for the source line; a dark gradient over the photograph so the words read",
+  grid: "Lora Bold for the headline (one word in the accent colour), Open Sans for the supporting lines, the small source line and the sticky notes",
+  era: "Lora Bold for the headline with a yellow highlighter stroke behind it, Open Sans for body text, notes and the source line",
+  photo: "Lora Bold in white for the headline, Open Sans for body text and the source line; a dark gradient over the photograph so the words read",
 };
 const LOOK_NAME = { grid: "Grid", era: "Info ERA", photo: "Photo", classic: "Semasa" };
 

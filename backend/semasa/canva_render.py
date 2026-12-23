@@ -41,14 +41,13 @@ from typing import Any
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
-from . import glossary
+from . import glossary, house_frame
 from .log import get_logger
 
 log = get_logger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = json.loads((ROOT / "rules" / "canva_templates.json").read_text())
-FONTS = ROOT / "web" / "public" / "cards" / "fonts"
 API = "https://api.canva.com/rest/v1"
 LOOKS = tuple(SPEC["templates"])                  # teal, green, black
 SINGLE = SPEC["single"]                           # the 4:5 single card and Kak Lin poster templates
@@ -56,8 +55,8 @@ MAX_POINTS = sum(1 for k in SPEC["pages"] if k[0] == "p" and k[1:].isdigit())   
 SETTINGS_KEY = "canva_render"
 POLL_S, POLL_MAX = 2.0, 90                        # a job is polled every 2 s for at most 3 minutes
 LOCK, LEASE_S, EARLY_S = "lock:", 90, 120         # a refresh holds the sign-in row for 90 s; a token is renewed 2 min early
-SAFETY = 1.04                                     # Montserrat stands in for Canva Sans in the fit check: 4% to spare
-# Canva sets a quoted headline wider than the stand-in measures it: "'hospital grade' ke?" passed at 794 of 800 and Canva
+SAFETY = 1.02                                     # the templates' own faces are measured (Lora, Open Sans): 2% to spare
+# Canva set a quoted headline wider than the face it was measured with: "'hospital grade' ke?" passed at 794 of 800 and Canva
 # wrapped it, so the cover's third line ran through the template's divider (22 Dec 2026). Room kept per quote mark, in type size.
 QUOTE_ROOM = 0.1
 
@@ -354,25 +353,19 @@ def plan_kaklin(*, look: str, series: str, episode: str, title: str, source: str
 
 @lru_cache(maxsize=64)
 def _font(kind: str, size: int) -> ImageFont.FreeTypeFont:
-    if kind == "serif":
-        return ImageFont.truetype(str(FONTS / "PlayfairDisplay-italic-latin.woff2"), size)
-    f = ImageFont.truetype(str(FONTS / "Montserrat-latin.woff2"), size)
-    try:
-        f.set_variation_by_axes([700 if kind == "sans_bold" else 500])
-    except Exception:  # noqa: BLE001 - a static file has no axes: its own weight stands
-        pass
-    return f
+    """The template's own face at its size: Lora bold for a title, Open Sans (regular or bold) for the rest (Wan, 23 Dec 2026:
+    "Use 05 Lora")."""
+    path = {"serif": house_frame.TITLE, "sans_bold": house_frame.SANS_BOLD}.get(kind, house_frame.SANS)
+    return ImageFont.truetype(str(path), size)
 
 
 def lines_of(text: str, kind: str, size: int, width: int, spacing: float = 0) -> int:
     """How many lines `text` wraps to in a box `width` wide, word by word as Canva wraps; a word wider than the box counts as
     too many lines (Canva would break it mid-word)."""
     f = _font(kind, size)
-    scale = SAFETY if kind != "serif" else 1.0
-
     def w(s: str) -> float:
         quotes = sum(s.count(q) for q in "'\"‘’“”") if kind == "serif" else 0
-        return f.getlength(s) * scale + len(s) * spacing * size + quotes * QUOTE_ROOM * size
+        return f.getlength(s) * SAFETY + len(s) * spacing * size + quotes * QUOTE_ROOM * size
 
     n, cur = 0, ""
     for para in str(text or "").split("\n"):
@@ -615,6 +608,23 @@ def reuse(p: Plan, was: dict[str, Any]) -> Plan:
         p.shortened.append(n)
     if left := over_long(p):
         raise Skip("too long with the new term: " + ", ".join(left))
+    return p
+
+
+def prefer(p: Plan, was: dict[str, Any]) -> Plan:
+    """The shortened words of the last drawing put back wherever the written words are still too long, so a redraw of a post Wan
+    approved keeps the wording he read; `fit` then shortens only what the box still cannot hold. Nothing is put back when that
+    drawing had its pages split another way: its p3 may be another page's words."""
+    def numbered(pages: Any) -> list[str]:
+        return [k for k in pages or [] if re.fullmatch(r"p\d", str(k))]
+    if numbered(was.get("pages")) != numbered(p.pages):
+        return p
+    kept = was.get("shortened") or {}
+    for n in over_long(p):
+        new = plain(kept.get(n))
+        if new and len(new) < len(p.text[n]) and figures(new) == figures(p.text[n]) and not names(new) - names(p.text[n]):
+            p.text[n] = new
+            p.shortened.append(n)
     return p
 
 

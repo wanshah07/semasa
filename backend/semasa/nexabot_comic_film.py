@@ -22,10 +22,10 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import film_fonts, short_films
 from . import nexabot_check as chk
 from . import nexabot_generate as gen
 from . import nexabot_i2v as i2v
-from . import short_films
 
 PANELS_DIR = Path(__file__).resolve().parents[2] / "web" / "public" / "comic-panels"
 PANELS = ["panel-p1.png", "panel-p2.png", "panel-p3.png", "panel-p4.png"]
@@ -199,9 +199,7 @@ def burn_subtitles(clips: list[str], film: Path, out: Path, lines: list[tuple[st
     credit = CREDIT if credit is None else credit
     per_clip = spread(len(lines), len(clips))
     vf = []
-    fontfile = "C\\:/Windows/Fonts/arialbd.ttf"  # fallback; the runner has DejaVu, use a robust path
-    # actually use DejaVu on the ubuntu runner (always present)
-    fontfile = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    fontfile = str(film_fonts.FONTS / "OpenSans-Bold.ttf")
     for ci, line_idxs in per_clip.items():
         cstart = starts[ci]
         cdur = durs[ci]

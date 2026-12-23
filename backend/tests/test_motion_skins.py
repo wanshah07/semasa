@@ -124,7 +124,20 @@ def test_the_whiteboard_style_is_drawn_by_hand_with_the_vendored_engine_and_says
     rest = engine.split("let SW = 1920, SH = 1080;")[1]
     assert "1920" not in rest, "the screen size comes from the film, never a fixed 1920 x 1080"
     notice = (vendor / "NOTICE.md").read_text(encoding="utf-8")
-    assert "MIT" in notice and "SIL Open Font License" in notice
-    import json
-    glyphs = json.loads((vendor / "EMSTech.json").read_text(encoding="utf-8"))["glyphs"]
-    assert all(ch in glyphs for ch in "ABCXYZabcxyz0123456789?.,:()-"), "the lettering covers what a Malay or English scene needs"
+    assert "MIT" in notice
+    # Wan, 23 Dec 2026: the same two fonts on every card, motion and video, the whiteboard film too
+    board = (src / "Handboard.jsx").read_text(encoding="utf-8")
+    assert "EMSTech" not in board and "WB.text(" not in board and "family: TITLE" in board and "family: SANS" in board
+    assert not (vendor / "EMSTech.json").exists()
+
+
+def test_every_film_of_the_second_renderer_is_set_in_lora_and_open_sans():
+    src = mr.PROJECT / "src"
+    fonts = (src / "fonts.js").read_text(encoding="utf-8")
+    assert "export const TITLE = 'Lora," in fonts and "export const SANS = '\"Open Sans\"," in fonts
+    skins = (src / "Skins.jsx").read_text(encoding="utf-8")
+    assert skins.count("head: TITLE") == skins.count("body: SANS") == len(ms.SKINS)
+    for name in ("Film.jsx", "Skins.jsx", "Handboard.jsx"):
+        assert "Jakarta" not in (src / name).read_text(encoding="utf-8")
+    deps = (mr.PROJECT / "package.json").read_text(encoding="utf-8")
+    assert "@fontsource-variable/lora" in deps and "@fontsource-variable/open-sans" in deps and "jakarta" not in deps

@@ -81,7 +81,7 @@ export function makeBadge(text, x, y, d) {
       coords: { x1: 0.35, y1: 0.3, r1: 0, x2: 0.35, y2: 0.3, r2: 0.8 },
       colorStops: [{ offset: 0, color: "#fbf1d0" }, { offset: 0.45, color: "#e3c888" }, { offset: 1, color: "#b8914a" }] }),
     shadow: new Shadow({ color: "rgba(0,0,0,0.28)", blur: d * 0.12, offsetY: d * 0.04 }) });
-  const words = new Textbox(text, { left: x, top: y, width: d * 0.76, fontFamily: "Poppins", fontWeight: 800, fontSize: d * 0.14,
+  const words = new Textbox(text, { left: x, top: y, width: d * 0.76, fontFamily: "Open Sans", fontWeight: 800, fontSize: d * 0.14,
     lineHeight: 1.1, fill: "#2b2113", textAlign: "center" });
   return new Group([disc, words], { left: x, top: y });
 }

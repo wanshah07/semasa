@@ -24,7 +24,7 @@ import html as html_mod
 import re
 from typing import Any
 
-from . import motion_auto, motion_concepts, motion_visuals
+from . import film_fonts, motion_auto, motion_concepts, motion_visuals
 
 # the ambient background of every scene, chosen per film (Wan, 26 Oct 2026: "tone color like attachment 3 is preferable (remain
 # the line), let me choose the background ambient colour in semasa"): the reference films' soft mint-to-cream diagonal is the
@@ -327,10 +327,9 @@ def compose(*, scenes: list[dict[str, Any]], total: float, w: int, h: int, lang:
     arrow_h = 30 * scale
     dropped: list[str] = []
     applied: set[str] = set()
-    mono = "ui-monospace,Menlo,Consolas,monospace"
     css = [
         f"html,body{{margin:0;width:{w}px;height:{h}px;overflow:hidden;background:{palette['ground']};}}",
-        f'body{{font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;color:{ink};}}',
+        f"body{{font-family:{film_fonts.SANS};color:{ink};}}",
         f"#root{{position:absolute;left:0;top:0;width:{w}px;height:{h}px;overflow:hidden;{grad_main}}}",
         f".sc{{position:absolute;left:{w * SAFE['left']:.0f}px;top:{h * top_frac:.0f}px;width:{box_w:.0f}px;"
         f"height:{box_h:.0f}px;display:flex;flex-direction:column;justify-content:space-evenly;align-items:flex-start;"
@@ -349,10 +348,11 @@ def compose(*, scenes: list[dict[str, Any]], total: float, w: int, h: int, lang:
         ".cp{display:block;max-width:100%;}",
         ".ph>div{position:absolute;inset:0;background-size:cover;background-position:center;}",
         ".tl{position:absolute;width:33.4%;height:33.4%;background-size:300% 300%;display:block;}",
-        f".h{{margin:0;font-weight:800;line-height:1.12;color:{ink};overflow-wrap:anywhere;max-width:100%;}}",
+        f".h{{margin:0;font-family:{film_fonts.TITLE};font-weight:700;"
+        f"line-height:1.12;color:{ink};overflow-wrap:anywhere;max-width:100%;}}",
         f".l{{margin:0;font-weight:600;line-height:1.18;color:{ink};overflow-wrap:anywhere;max-width:100%;}}",
         f".l.en{{color:{accent};font-weight:600;}}",
-        f".l.mono{{font-family:{mono};font-weight:600;}}",
+        ".l.mono{font-weight:600;}",
         ".wd{display:inline-block;white-space:nowrap;}",
         ".kk{display:inline-block;}",
         f".mut{{opacity:.6;font-weight:500;}} .str{{font-weight:800;color:{ink};}}",
@@ -378,7 +378,7 @@ def compose(*, scenes: list[dict[str, Any]], total: float, w: int, h: int, lang:
         ".pl{position:absolute;top:0;width:50.5%;height:100%;background:#eef8f1;z-index:6;}",
         ".cd{position:absolute;inset:0;z-index:5;pointer-events:none;}",
         f".cd span{{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;"
-        f"font-size:{360 * scale:.0f}px;font-weight:800;color:{accent};}}",
+        f"font-size:{360 * scale:.0f}px;font-family:{film_fonts.TITLE};font-weight:700;color:{accent};}}",
         f".trk{{flex:none;display:flex;gap:{10 * scale:.0f}px;width:100%;height:{trk_h:.0f}px;}}",
         f".sg{{flex:1;position:relative;overflow:hidden;border-radius:{trk_h:.0f}px;background:{rgba(accent, .18)};}}",
         f".sg b{{position:absolute;inset:0;background:{accent};transform-origin:0 50%;transform:scaleX(0);}}",
@@ -426,11 +426,12 @@ def compose(*, scenes: list[dict[str, Any]], total: float, w: int, h: int, lang:
         f".pub .tag{{font-weight:800;color:{accent};letter-spacing:.06em;}}",
         ".pub .jn{font-weight:800;} .pub .tt{font-weight:500;} .pub .rf{opacity:.65;font-weight:600;}",
         f".qm{{font-size:{110 * scale:.0f}px;line-height:1;height:{110 * scale:.0f}px;margin-bottom:{10 * scale:.0f}px;"
-        f"font-weight:800;color:{accent};}}",
+        f"font-family:{film_fonts.TITLE};font-weight:700;color:{accent};}}",
         f".row{{flex:none;display:flex;gap:{gap:.0f}px;width:100%;align-items:center;}}",
         f".pair{{flex:none;display:flex;gap:{gap * .6:.0f}px;width:100%;justify-content:center;}}",
         f".stat{{flex:none;display:flex;align-items:center;gap:{gap:.0f}px;width:100%;}}",
-        f".stat b{{flex:none;font-size:{150 * scale:.0f}px;font-weight:800;color:{accent};line-height:1;}}",
+        f".stat b{{flex:none;font-size:{150 * scale:.0f}px;font-family:{film_fonts.TITLE};font-weight:700;"
+        f"color:{accent};line-height:1;}}",
         f".stat span{{flex:1;min-width:0;font-size:{54 * scale:.0f}px;font-weight:700;line-height:1.15;overflow-wrap:anywhere;}}",
         f".pnlx{{flex:1;min-width:0;box-sizing:border-box;padding:{pad_card:.0f}px;border-radius:{24 * scale:.0f}px;"
         f"background:rgba(255,255,255,.74);border:{max(2, 3 * scale):.0f}px solid {rgba(accent, .45)};}}",
@@ -711,7 +712,7 @@ def compose(*, scenes: list[dict[str, Any]], total: float, w: int, h: int, lang:
         key_done = key7_done = False
         if heading:
             words = heading.split()
-            style = f"font-size:{hs:.0f}px;" + ('font-family:Georgia,"Times New Roman",serif;' if "H10" in eff else "")
+            style = f"font-size:{hs:.0f}px;"
             # the key word is an inline-block: only one that fits the column whole may be wrapped, or it would break inside
             fits = [j for j in range(len(words)) if len(words[j]) * hs * WIDE * 1.08 <= box_w * 0.92]
             key = max(fits, key=lambda j: len(words[j])) if fits else -1

@@ -48,6 +48,7 @@ from . import (
     db,
     definitions,
     fetch,
+    film_fonts,
     hook_bank,
     hook_learning,
     lenggok,
@@ -178,7 +179,8 @@ THE CONTRACT (a render fails or looks wrong if any is broken):
    function of timeline time. Draw with CSS only: type, shapes, gradients, borders, simple SVG written inline.{background}
 6. Never tween display, visibility or autoAlpha on a .clip; animate a child. Animate transforms and opacity, never left/top/
    width/height. No CSS transform on an element GSAP transforms.
-7. Fonts: font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif (no @font-face). Keep all content inside the
+7. Fonts, two only: headings and big numbers font-family: Lora, "Open Sans", Georgia, serif at weight 700; every other word
+   font-family: "Open Sans", system-ui, sans-serif. The worker supplies both (write no @font-face). Keep all content inside the
    central 90% of the frame; key text inside the central 80%. Type at least 44px on a 1080-wide frame.
 8. Frame 0 already shows the title (it is the social thumbnail): do not enter from an empty frame.
 
@@ -1018,14 +1020,14 @@ def closing_card(scene: dict[str, Any], w: int, stream: str = "regulab", name: s
                 f'gap:{w * .03:g}px;">'
                 f'<img src="assets/{motion_styles.WAN_ICON.name}" alt="" style="width:50%;max-height:50%;height:auto;'
                 f'object-fit:contain;">'
-                f'<div style="color:#111827;font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:{w * .05:g}px;'
+                f'<div style="color:#111827;font-family:{film_fonts.SANS};font-weight:700;font-size:{w * .05:g}px;'
                 f'text-align:center;">{html_mod.escape(name or LINKEDIN_NAME)}</div>'
-                f'<div style="color:#0f5d4a;font-family:Inter,system-ui,sans-serif;font-size:{w * .046:g}px;'
+                f'<div style="color:#0f5d4a;font-family:{film_fonts.TITLE};font-weight:700;font-size:{w * .046:g}px;'
                 f'text-align:center;">{cta}</div></div>')
     return (head + f'background:#e5f6ed;display:flex;flex-direction:column;'
             f'align-items:center;justify-content:center;gap:{w * .04:g}px;">'
             f'<img src="assets/official-logo-transparent.png" alt="" style="width:64%;height:auto;object-fit:contain;">'
-            f'<div style="color:#143e35;font-family:Inter,system-ui,sans-serif;font-size:{w * .05:g}px;'
+            f'<div style="color:#143e35;font-family:{film_fonts.TITLE};font-weight:700;font-size:{w * .05:g}px;'
             f'text-align:center;">{cta}</div></div>')
 
 
@@ -1360,8 +1362,8 @@ def cli_env() -> dict[str, str]:
 
 def write_project(folder: Path, html: str, stream: str = "regulab") -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "index.html").write_text(html, encoding="utf-8")
-    (folder / "assets").mkdir(exist_ok=True)
+    (folder / "index.html").write_text(film_fonts.with_faces(html), encoding="utf-8")
+    film_fonts.copy(folder)
     # LinkedIn: Wan's icon, never the brand logo
     keep = motion_styles.WAN_ICON if stream == "linkedin" else motion_styles.LOGO
     shutil.copyfile(keep, folder / "assets" / keep.name)
@@ -2119,7 +2121,6 @@ def template_film(store: Any, llm: Any, row: dict[str, Any], settings: dict[str,
     paths, source, pic_note = motion_templates.draw(store, row, kind, sb, folder, login=login, gemini=gemini,
                                                     cloudflare=cloudflare, search=photo_search, get=photo_get)
     set_stage(store, row, "film")
-    motion_templates.copy_fonts(folder)
     if kind == "showcase":
         html, total = motion_templates.compose_showcase(sb, pictures, paths.get("bg", ""), brand, lang=lang,
                                                         ai_background=source.get("bg") == "ai")

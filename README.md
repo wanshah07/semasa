@@ -468,7 +468,7 @@ choose the design"*. Every carousel (a post's slides, an idea's slides, and the 
 
 - **The code is Studio's own**, copied verbatim from `wanshah07/argus` `studio/part2.html` into
   `web/src/lib/cards/studio.js`, with four marked edits (card size, CORS for pictures, the logo set at run time, and
-  nothing of Studio's store). Its fonts (Poppins, Instrument Sans, JetBrains Mono, Caveat; SIL Open Font License) and
+  nothing of Studio's store). Its fonts (Lora for titles, Open Sans for every other word, since 23 Dec 2026; SIL Open Font License) and
   the ws.regulab logo are in `web/public/cards/`.
 - **What you pick is what you get.** The picker previews every slide in your browser with that same file, and the
   worker draws the real slides with it too, in headless Chrome (`backend/semasa/studio_cards.py`; the runner's own
@@ -671,8 +671,8 @@ nothing extra to host, and designs save to your own project.
 
 What it does:
 - **Sizes:** any size from the list, and *Saiz* resizes a design with every element keeping its place (Canva's Resize).
-- **Content:** text (heading, subheading, body) in the bundled fonts: Playfair Display, Anton, Poppins, Instrument
-  Sans, JetBrains Mono and Caveat.
+- **Content:** text (heading, subheading, body) in the bundled fonts: Lora and Open Sans (the house pair), Playfair
+  Display, Anton, Poppins, Instrument Sans, JetBrains Mono and Caveat.
 - **Elements:** rectangle, circle, triangle, line and the gold badge.
 - **Pictures:** your own uploads (a transparent PNG stays transparent), and a background colour or picture.
 - **Editing:** drag, resize, rotate, font, size, bold, italic, alignment, letter spacing, colour, opacity, forward and

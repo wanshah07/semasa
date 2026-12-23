@@ -1,28 +1,28 @@
 {
-  "_about": "Wan's Canva carousel (GAYA RASMI, 1080x1080; 12 pages since 17 Dec 2026: page 04 added after 03 at Wan's 'Tambah halaman 04', then 05 and 06 at 'Fix both') as three Brand Templates Semasa autofills, one per house style (Wan, 16 Dec 2026: 'MAKE SURE FOLLOW THIS 100%, DO NOT CHANGE ANYTHING' / 'Canva renders it'). Teal is Template 2, green Template 1, black Template 3; only the cover and closing veil, their photos and the comic caption bars differ. Pages are fixed in the template's order; Semasa exports only the pages a post uses. Tiles are the heatmap cell colours (#c0392b, #f0b429, #ffffff), uploaded once.",
-  "templates": {"teal": "EAHd5u9-o-4", "green": "EAHd5g_oJ0Q", "black": "EAHd5nGwxw4"},
+  "_about": "Wan's Canva carousel (GAYA RASMI, 1080x1080; 12 pages since 17 Dec 2026: page 04 added after 03 at Wan's 'Tambah halaman 04', then 05 and 06 at 'Fix both') as three Brand Templates Semasa autofills, one per house style (Wan, 16 Dec 2026: 'MAKE SURE FOLLOW THIS 100%, DO NOT CHANGE ANYTHING' / 'Canva renders it'). Teal is Template 2, green Template 1, black Template 3; only the cover and closing veil, their photos and the comic caption bars differ. Pages are fixed in the template's order; Semasa exports only the pages a post uses. Tiles are the heatmap cell colours (#c0392b, #f0b429, #ffffff), uploaded once. Since 23 Dec 2026 (Wan: 'Use 05 Lora') the six templates are new ones set in Lora bold (titles) and Open Sans (the rest), the cover title 80 px on up to three lines and the page titles 64 px so fewer approved words are cut; the ones before them (EAHd5u9-o-4, EAHd5g_oJ0Q, EAHd5nGwxw4; single EAHd6bfUSNE, EAHd6Z62Q0I, EAHd6acNi_w) are kept in Canva and not used.",
+  "templates": {"teal": "EAHejSG4uu4", "green": "EAHejSaLqok", "black": "EAHejSXrC3I"},
   "tiles": {"bad": "MAHd5pZKpVo", "ok": "MAHd5pn1RLg", "neutral": "MAHd5pi7cBc"},
   "pages": {"cover": 1, "comic": 2, "time": 3, "p1": 4, "p2": 5, "p3": 6, "p4": 7, "p5": 8, "p6": 9, "heat": 10, "flow": 11, "end": 12},
   "single": {
     "_about": "The 4:5 (1080x1350) single card and Kak Lin poster, built 16 Dec 2026 from the cover and comic pages of the same templates (Wan: 'buat template canva untuk poster kak lin dan single card', 'New 4:5 templates'). Page 1 is the single card (the cover page with a source line), page 2 the Kak Lin episode (the comic page: label, title, the square comic in a border of the block's colour, source).",
-    "templates": {"teal": "EAHd6bfUSNE", "green": "EAHd6Z62Q0I", "black": "EAHd6acNi_w"},
+    "templates": {"teal": "EAHejSyXATQ", "green": "EAHejYUD5eE", "black": "EAHejaScWxE"},
     "pages": {"card": 1, "kaklin": 2},
     "size": [1080, 1350]
   },
   "fit": {
-    "cover_label": ["sans_bold", 28, 960, 1, 0.3], "cover_title": ["serif", 100, 800, 2, 0], "cover_lead": ["sans", 39, 700, 3, 0],
-    "comic_title": ["serif", 60, 960, 1, 0], "comic_cap": ["sans_bold", 18, 384, 2, 0],
-    "time_title": ["serif", 60, 960, 2, 0], "time_date": ["sans_bold", 34, 280, 1, 0], "time_text": ["sans", 28, 280, 5, 0], "time_note": ["sans_bold", 30, 960, 2, 0],
-    "p_title": ["serif", 76, 940, 1, 0], "p_body": ["sans", 44, 960, 5, 0],
+    "cover_label": ["sans_bold", 28, 960, 1, 0.3], "cover_title": ["serif", 80, 920, 3, 0], "cover_lead": ["sans", 39, 700, 3, 0],
+    "comic_title": ["serif", 56, 960, 1, 0], "comic_cap": ["sans_bold", 18, 384, 2, 0],
+    "time_title": ["serif", 56, 960, 2, 0], "time_date": ["sans_bold", 34, 280, 1, 0], "time_text": ["sans", 28, 280, 5, 0], "time_note": ["sans_bold", 30, 960, 2, 0],
+    "p_title": ["serif", 64, 960, 1, 0], "p_body": ["sans", 44, 960, 5, 0],
     "p_foot": ["sans", 18, 960, 2, 0],
-    "heat_title": ["serif", 60, 960, 1, 0], "heat_lead": ["sans", 26, 960, 2, 0], "heat_col": ["sans_bold", 18, 206, 2, 0],
+    "heat_title": ["serif", 56, 960, 1, 0], "heat_lead": ["sans", 26, 960, 2, 0], "heat_col": ["sans_bold", 18, 206, 2, 0],
     "heat_row": ["sans_bold", 26, 216, 2, 0], "heat_cell": ["sans_bold", 24, 206, 2, 0], "heat_key": ["sans", 22, 420, 2, 0],
-    "flow_title": ["serif", 60, 960, 1, 0], "flow_top": ["sans_bold", 26, 864, 2, 0], "flow_q1": ["sans_bold", 22, 264, 3, 0], "flow_q": ["sans_bold", 26, 264, 3, 0],
+    "flow_title": ["serif", 56, 960, 1, 0], "flow_top": ["sans_bold", 26, 864, 2, 0], "flow_q1": ["sans_bold", 22, 264, 3, 0], "flow_q": ["sans_bold", 26, 264, 3, 0],
     "flow_a": ["sans_bold", 25, 264, 5, 0], "flow_note": ["sans_bold", 28, 960, 1, 0],
-    "end_title": ["serif", 76, 960, 3, 0], "end_source": ["sans", 24, 760, 3, 0],
-    "card_label": ["sans_bold", 28, 900, 1, 0.3], "card_title": ["serif", 100, 900, 3, 0], "card_lead": ["sans", 39, 760, 6, 0],
+    "end_title": ["serif", 72, 960, 3, 0], "end_source": ["sans", 24, 760, 3, 0],
+    "card_label": ["sans_bold", 28, 900, 1, 0.3], "card_title": ["serif", 92, 900, 3, 0], "card_lead": ["sans", 39, 760, 6, 0],
     "card_source": ["sans", 22, 740, 2, 0],
-    "kl_label": ["sans_bold", 28, 960, 1, 0.3], "kl_episode": ["sans", 18, 300, 1, 0.2], "kl_title": ["serif", 60, 960, 2, 0],
+    "kl_label": ["sans_bold", 28, 960, 1, 0.3], "kl_episode": ["sans", 18, 300, 1, 0.2], "kl_title": ["serif", 56, 960, 2, 0],
     "kl_source": ["sans", 20, 960, 2, 0]
   }
 }

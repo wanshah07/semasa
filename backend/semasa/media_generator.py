@@ -658,10 +658,9 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
             return "missing", [], f"comic page {n}: {str(comic.get('error') or 'not drawn')[:160]}"
         try:
             data = store.storage.from_(db.GENERATED_BUCKET).download(paths[0])
-            if square and regulab:
-                data = house_frame.refooted(data)      # a square framed before the Canva band was used gets it now
-            if not square:
-                data = (regulab and _square_from_art(store, drawn)) or comic_page.squared(data)
+            # framed again from its kept drawing, so its header and footer are always today's (Lora titles since 23 Dec 2026)
+            fresh = _square_from_art(store, drawn) if regulab else None
+            data = fresh or (house_frame.refooted(data) if square and regulab else data if square else comic_page.squared(data))
             pics.append(data)
         except Exception as exc:  # noqa: BLE001
             return "missing", [], f"comic page {n} could not be read ({str(exc)[:80]})"
@@ -669,9 +668,9 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
 
 
 def _square_from_art(store: Any, drawn: dict[str, Any]) -> bytes | None:
-    """A comic drawn before the square page existed, framed now from its kept drawing, so its page carries the same header and
-    footer as the set and nothing is drawn again (Wan, 22 Dec 2026). None when it cannot be: no kept drawing, a drawing whose
-    words Semasa printed on the poster only, or a frame that fails; the old poster then goes on a square page as before."""
+    """The comic page framed now from its kept drawing, so its page carries the same header, title face and footer as the set and
+    nothing is drawn again (Wan, 22 Dec 2026). None when it cannot be: no kept drawing, a drawing whose
+    words Semasa printed on the poster only, or a frame that fails; the page as it was drawn is then used."""
     from . import comic as comic_page
     art = drawn.get("art") or {}
     script = drawn.get("script")
@@ -730,6 +729,8 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
         # Canva does not shrink type: a word too long for its box is shortened by the writer first, or Semasa draws it
         if was := meta.pop("canva_keep", None):
             canva_render.reuse(plan, was)
+        if was := meta.pop("canva_prefer", None):
+            canva_render.prefer(plan, was)
         canva_render.fit(plan, llm)
         pics = canva_render.render(canva_render.Canva(store), plan, ground=ground, sticker=sticker, comic_art=None,
                                    title=f"Semasa {row_id} ({look})")

@@ -30,7 +30,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import short_films
+from . import film_fonts, short_films
 
 # The film comes from a short-film category (rules/short_films.json, plus Wan's own in the settings row `short_films`). These are
 # the default category's, exactly the words this film always used; `use` swaps in another category's before `run`.
@@ -41,7 +41,7 @@ CHAR_SHEET_PROMPT: str = _DEFAULT["sheet_prompt"]
 SCENES: list[str] = _DEFAULT["scenes"]
 NARRATION: list[str] = _DEFAULT["narration"]
 FILM_NAME = CATEGORY.get("file") or CATEGORY["id"]
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT = str(film_fonts.FONTS / "OpenSans-Bold.ttf")
 LEAD_S = 0.6      # the voice starts this long after a scene starts
 TAIL_S = 0.8      # and the scene holds this long after the voice ends
 

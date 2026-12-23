@@ -516,8 +516,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 {STYLE_FORMAT}
-Style: Cap,Inter,62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,5,0,2,90,90,{cap_v},1
-Style: Hook,Inter,66,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4101418,0,0,0,0,100,100,0,0,3,22,0,8,90,90,{hook_v},1
+Style: Cap,Open Sans,60,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,5,0,2,90,90,{cap_v},1
+Style: Hook,Lora,66,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4101418,0,0,0,0,100,100,0,0,3,22,0,8,90,90,{hook_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -540,11 +540,12 @@ def _escape_filter_path(p: Path) -> str:
 
 
 def caption_fonts(work: Path) -> Path:
-    """A fonts folder holding ONLY Inter SemiBold. Both Inter files in semasa/fonts name themselves "Inter Regular"
-    inside, so libass handed a folder with both picks the Regular one (measured: fontselect -> Inter-Regular)."""
+    """A fonts folder holding ONLY the two faces the clip is set in, each a family of its own (libass picks by the family name
+    written inside the file, so two files of one family in the folder would leave the choice to it)."""
     d = work / "fonts"
     d.mkdir(exist_ok=True)
-    (d / "Inter-SemiBold.ttf").write_bytes((FONTS / "Inter-SemiBold.ttf").read_bytes())
+    for name in ("Lora-Bold.ttf", "OpenSans-Bold.ttf"):
+        (d / name).write_bytes((FONTS / name).read_bytes())
     return d
 
 

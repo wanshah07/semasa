@@ -111,6 +111,18 @@ def strip_emphasis(text: str) -> str:
     return _EMPH.sub(r"\1", text)
 
 
+# Letters Fraunces and Inter do not have: Pillow draws nothing at all for them, so a cover read "EFSA semak enzyme -amilase"
+# (23 Dec 2026). Written out instead; the micro sign has its own letter in both. Carlito has them all.
+_GREEK = str.maketrans({"α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ω": "omega", "λ": "lambda",
+                        "μ": "µ", "Ω": "ohm", **{chr(0x2080 + i): str(i) for i in range(10)}})
+
+
+def drawable(text: Any, font: ImageFont.FreeTypeFont) -> str:
+    """The text with every letter this font would leave blank written another way."""
+    said = str(text or "")
+    return said if str(getattr(font, "path", "")) == str(CONTENT) else said.translate(_GREEK)
+
+
 def hard_split(word: str, font: ImageFont.FreeTypeFont, width: float) -> list[str]:
     """Split a token wider than the column by character. A token that fits is returned whole."""
     if font.getlength(word) <= width:
@@ -131,7 +143,7 @@ def wrap(text: str, font: ImageFont.FreeTypeFont, width: float) -> list[Line]:
     space = font.getlength(" ")
     lines: list[Line] = []
     cur = Line()
-    for run in tokens(text):
+    for run in tokens(drawable(text, font)):
         for piece in hard_split(run.text, font, width):
             w = font.getlength(piece)
             add = w if not cur.runs else space + w

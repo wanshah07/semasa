@@ -28,7 +28,7 @@ from typing import Any
 import requests
 from PIL import Image
 
-from . import compliance, db
+from . import compliance, db, terms
 from .log import get_logger
 
 log = get_logger("semasa.illustrated")
@@ -155,7 +155,8 @@ def _has_words(item: dict[str, Any]) -> bool:
 
 def safe_label(text: Any, stream: str, lang: str) -> str:
     """A label that passes the rules a slide's words pass; anything else is left off (the picture stands without it)."""
-    label = " ".join(str(text or "").replace("*", "").split())[:36]
+    label = " ".join(str(text or "").replace("*", "").split())
+    label = (terms.english(label) if stream == "regulab" and lang == "bm" else label)[:36]
     if not label or len(label.split()) > 5:
         return ""
     flags = compliance.scan({"stream": stream, "lang": lang, "media": [{"artwork": [{"title": label, "points": []}]}]})

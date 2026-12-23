@@ -110,9 +110,10 @@ Any]]]]:
         words = terms.slides(meta.get("slides"))
         old = [s for s in meta.get("slides") or [] if isinstance(s, dict)]
         title = terms.english(meta.get("cover_title") or "")
-        if words and (words != old or title != (meta.get("cover_title") or "")):
+        kept = terms.art(meta.get("art"))                       # the caption printed under a picture is words too
+        if words and (words != old or title != (meta.get("cover_title") or "") or kept != (meta.get("art") or {})):
             art.append((m, {**meta, "slides": words, **({"cover_title": title} if title else {}),
-                            **({"art": illustrated.carry_art(meta["art"], old, words, "regulab")} if meta.get("art") else {})}))
+                            **({"art": illustrated.carry_art(kept, old, words, "regulab")} if kept else {})}))
     return patch, art
 
 
@@ -144,7 +145,8 @@ def run_terms(store: Any, now: datetime | None = None, *, dry: bool = False, onl
         result["candidates"] += 1
         found = terms.left("\n".join([post.get("hook") or "", *((post.get("text") or {}).get("bm") or {}).values(),
                                       *(compliance.slide_text(s) for m, _ in art for s in
-                                        compliance.normalise_slides(m["meta"]["slides"]))]))
+                                        compliance.normalise_slides(m["meta"]["slides"])),
+                                      *(terms.labels(m["meta"].get("art")) for m, _ in art)]))
         label = (f"{post['status']} {post.get('date')} {post.get('slot')} {post['id'][:8]} ({', '.join(found)})"
                  + (" + artwork" if art else ""))
         if dry:

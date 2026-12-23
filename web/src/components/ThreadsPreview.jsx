@@ -45,7 +45,7 @@ export function ThreadsPage({ page, index = 0, total = 1, ratio = "1080 / 1350",
         </div>
         <div style={{ display: "flex", flex: 1, minHeight: 0, flexDirection: wide ? "row" : "column", gap: "3cqw" }}>
           <div style={{ flex: "1 1 56%", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
-            <p style={{ fontFamily: "Georgia, serif", fontWeight: 700, lineHeight: 1.14, fontSize: cover ? "8.1cqw" : "5.7cqw", margin: 0, overflowWrap: "anywhere" }}>
+            <p style={{ fontFamily: "Lora, Georgia, serif", fontWeight: 700, lineHeight: 1.14, fontSize: cover ? "8.1cqw" : "5.7cqw", margin: 0, overflowWrap: "anywhere" }}>
               <Words text={page?.title} /></p>
             {points.map((p, i) => (
               <p key={i} style={{ fontSize: "3.7cqw", lineHeight: 1.4, margin: i ? "1.5cqw 0 0" : "2.6cqw 0 0", color: index ? INK : MUTED, overflowWrap: "anywhere" }}>

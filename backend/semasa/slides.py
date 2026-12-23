@@ -33,12 +33,11 @@ from . import compliance
 FONTS = Path(__file__).resolve().parent / "fonts"
 # the ws.regulab logo, trimmed to its ink
 BRAND_LOGO = Path(__file__).resolve().parents[2] / "web" / "public" / "cards" / "logo-ink.png"
-DISPLAY = FONTS / "Fraunces-SemiBold.ttf"
-BODY = FONTS / "Inter-Regular.ttf"
-BODY_BOLD = FONTS / "Inter-SemiBold.ttf"
-# the words of a classic slide: Calibri's metrics (Carlito, OFL) under the Fraunces serif title (Wan, 6 Dec 2026: "text font
-# change to calibri for content, title font remain"); the small source and foot lines stay Inter
-CONTENT = FONTS / "Carlito-Regular.ttf"
+# Lora for the title, Open Sans for every other word, as on every card and film (Wan, 23 Dec 2026)
+DISPLAY = FONTS / "Lora-Bold.ttf"
+BODY = FONTS / "OpenSans-Regular.ttf"
+BODY_BOLD = FONTS / "OpenSans-SemiBold.ttf"
+CONTENT = BODY
 
 # 4:5 on both streams (24 Oct 2026): Instagram's portrait grid cut the square ws.regulab cards at the sides
 SIZES = {"regulab": (1080, 1350), "linkedin": (1080, 1350)}
@@ -111,16 +110,17 @@ def strip_emphasis(text: str) -> str:
     return _EMPH.sub(r"\1", text)
 
 
-# Letters Fraunces and Inter do not have: Pillow draws nothing at all for them, so a cover read "EFSA semak enzyme -amilase"
-# (23 Dec 2026). Written out instead; the micro sign has its own letter in both. Carlito has them all.
+# Pillow draws nothing at all for a letter a face does not have, so a cover read "EFSA semak enzyme -amilase" (23 Dec 2026). Lora
+# has no Greek and no subscripts: written out in a title. Open Sans has them. Neither has an arrow or a tick.
 _GREEK = str.maketrans({"α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ω": "omega", "λ": "lambda",
                         "μ": "µ", "Ω": "ohm", **{chr(0x2080 + i): str(i) for i in range(10)}})
+_SIGNS = str.maketrans({"→": "›", "⇒": "›", "←": "‹", "✓": "√", "✔": "√", "✗": "×", "↑": "+", "↓": "−"})
 
 
 def drawable(text: Any, font: ImageFont.FreeTypeFont) -> str:
     """The text with every letter this font would leave blank written another way."""
-    said = str(text or "")
-    return said if str(getattr(font, "path", "")) == str(CONTENT) else said.translate(_GREEK)
+    said = str(text or "").translate(_SIGNS)
+    return said.translate(_GREEK) if "Lora" in str(getattr(font, "path", "")) else said
 
 
 def hard_split(word: str, font: ImageFont.FreeTypeFont, width: float) -> list[str]:
@@ -188,14 +188,15 @@ def _font(path: Path, size: float) -> ImageFont.FreeTypeFont:
 def layout(slide: dict[str, Any], kind: str, width: int, scale: float, tall: bool) -> Block:
     # "single" is a poster or a lone card: one picture carrying a headline, its points and the source
     base_title = {"cover": 100 if not tall else 108, "point": 76, "close": 76, "single": 92 if not tall else 100}[kind]
-    base_body = {"cover": 42, "point": 44, "close": 44, "single": 44}[kind]
+    # Open Sans at 40 reads as large as Calibri did at 44
+    base_body = {"cover": 38, "point": 40, "close": 40, "single": 40}[kind]
     tf = _font(DISPLAY, base_title * scale)
     bf = _font(CONTENT, base_body * scale)
     bullet = kind != "cover" and len(slide["points"]) > 1
     indent = round(34 * scale) if bullet else 0
     title = wrap(slide["title"], tf, width) if slide["title"] else []
     points = [wrap(p, bf, width - indent) for p in slide["points"]]
-    return Block(tf, bf, title, points, title_lh=round(tf.size * 1.12), body_lh=round(bf.size * 1.38),
+    return Block(tf, bf, title, points, title_lh=round(tf.size * 1.12), body_lh=round(bf.size * 1.34),
                  gap_title=round(34 * scale), gap_point=round(22 * scale), bullet=bullet)
 
 

@@ -17,6 +17,8 @@ from semasa import canva_render as cr
 from semasa.canva_check import CITE  # noqa: E402
 from semasa.canva_check import SAMPLE as DECK  # noqa: E402
 
+LONG_HOOK = "Tiga perubahan bahan kosmetik yang setiap pengeluar di Malaysia mesti tahu sebelum 17 Nov 2027"
+
 
 def test_the_deck_lands_on_wans_pages_in_his_order():
     p = cr.plan(DECK, look="teal", eyebrow="Pekeliling NPRA Bil 1/2026", citation=CITE, has_ground=True, has_sticker=True)
@@ -42,7 +44,7 @@ def test_every_field_named_is_one_of_the_template_fields():
 
 
 @pytest.mark.parametrize("bad, why", [
-    ({0: {"title": "Tiga perubahan bahan kosmetik yang anda mesti tahu sekarang", "points": []}}, "cover_title"),
+    ({0: {"title": LONG_HOOK, "points": []}}, "cover_title"),
     ({2: {"title": "Miconazole dan miconazole nitrate", "lead": "x", "points": []}}, "p1_title"),
 ])
 def test_words_that_would_overflow_a_canva_box_are_not_sent(bad, why):
@@ -162,7 +164,7 @@ def test_a_canva_failure_leaves_the_carousel_to_semasa(monkeypatch):
     meta = {"citation": CITE}
     monkeypatch.setattr("semasa.stickers.ensure", lambda *a, **k: None)
     got = mg.canva_carousel(FakeStore(), None, {"id": "r1", "meta": {}}, meta,
-                            [{"title": "Tiga perubahan bahan kosmetik yang anda mesti tahu sekarang", "points": []}] + DECK[1:],
+                            [{"title": LONG_HOOK, "points": []}] + DECK[1:],
                             "teal", "NPRA", None, [])
     assert got == [] and "cover_title" in meta["canva_fallback"] and "canva" not in meta
 
@@ -248,7 +250,7 @@ def test_the_live_check_renders_every_page_of_the_sample(monkeypatch):
 # --- the 4:5 single card and Kak Lin poster, the writer's emphasis, and shortening to fit (16 Dec 2026) --------------------
 
 SINGLE_FIELDS = {"card_label", "card_title", "card_lead", "card_source", "card_bg", "card_pic",
-                 "kl_label", "kl_episode", "kl_title", "kl_source", "kl_image"}     # as published in EAHd6bfUSNE
+                 "kl_label", "kl_episode", "kl_title", "kl_source", "kl_image"}     # as published in EAHejSyXATQ
 
 
 class FakeLLM:
@@ -298,20 +300,20 @@ def test_the_kaklin_poster_names_the_series_episode_and_source():
 
 
 def test_words_too_long_are_shortened_by_the_writer_keeping_every_figure():
-    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    deck = [dict(DECK[0], title=LONG_HOOK)] + DECK[1:]
     with pytest.raises(cr.Skip):
         cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE)                  # strict: as before
     p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
-    llm = FakeLLM({"fields": {"cover_title": "Tiga *perubahan*, 17 Nov 2027"}})
+    llm = FakeLLM({"fields": {"cover_title": "Tiga *perubahan* bahan sebelum 17 Nov 2027"}})
     cr.fit(p, llm)
-    assert p.text["cover_title"] == "Tiga perubahan, 17 Nov 2027" and p.shortened == ["cover_title"]
+    assert p.text["cover_title"] == "Tiga perubahan bahan sebelum 17 Nov 2027" and p.shortened == ["cover_title"]
     assert llm.asked[0]["fields"]["cover_title"]["max_chars"] < len(deck[0]["title"])
     # one try per model (17 Dec 2026): a thinking model's own retries spent the whole budget and the backup was never asked
     assert llm.kw[0]["retries"] == 0
 
 
 def test_a_shortening_that_invents_a_figure_is_refused_and_semasa_draws_it():
-    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    deck = [dict(DECK[0], title=LONG_HOOK)] + DECK[1:]
     p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
     with pytest.raises(cr.Skip, match="cover_title"):
         cr.fit(p, FakeLLM({"fields": {"cover_title": "5 perubahan, had 30 hari"}}))
@@ -320,7 +322,7 @@ def test_a_shortening_that_invents_a_figure_is_refused_and_semasa_draws_it():
 
 
 def test_a_terms_redraw_uses_the_approved_short_wording_again_and_never_asks_the_writer():
-    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    deck = [dict(DECK[0], title=LONG_HOOK)] + DECK[1:]
 
     def fresh():
         return cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
@@ -396,7 +398,7 @@ def test_a_page_titled_like_the_cover_takes_its_first_sentence_as_title():
 
 
 def test_a_shortening_that_brings_in_an_abbreviation_is_refused():
-    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    deck = [dict(DECK[0], title=LONG_HOOK)] + DECK[1:]
     p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
     with pytest.raises(cr.Skip, match="cover_title"):
         cr.fit(p, FakeLLM({"fields": {"cover_title": "Tiga perubahan yg wajib, 17 Nov 2027"}}))
@@ -460,7 +462,7 @@ def test_words_dropped_whole_need_no_footnote():
 
 
 def test_a_title_cut_to_a_stub_is_refused():
-    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    deck = [dict(DECK[0], title=LONG_HOOK)] + DECK[1:]
     p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
     with pytest.raises(cr.Skip, match="cover_title"):
         cr.fit(p, FakeLLM({"fields": {"cover_title": "17 Nov 2027"}}))          # every figure, no meaning left
@@ -469,7 +471,7 @@ def test_a_title_cut_to_a_stub_is_refused():
 
 
 def test_an_abbreviation_off_the_numbered_pages_is_refused():
-    deck = [dict(DECK[0], title="Tiga perubahan bahan kosmetik yang setiap pengeluar mesti tahu sebelum 17 Nov 2027")] + DECK[1:]
+    deck = [dict(DECK[0], title=LONG_HOOK)] + DECK[1:]
     p = cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
     with pytest.raises(cr.Skip, match="cover_title"):
         cr.fit(p, FakeLLM({"fields": {"cover_title": "Tiga perubahan TPK sebelum 17 Nov 2027"}, "abbrev": {"TPK": "tahu"}}))
@@ -502,8 +504,10 @@ def test_a_date_moved_off_the_end_of_a_sentence_is_still_the_same_figure():
     assert cr.figures("Had akhir 17 Nov 2028.") == cr.figures("17 Nov 2028, had akhir") == {"17", "2028"}
     assert cr.figures("had 5%") != cr.figures("had 5")                            # a percentage is not a plain number
     p = law_plan()
-    p.text["p1_body"] = "Semak setiap produk sebelum tarikh akhir 17 Nov 2028 bagi semua jenama dan semua kilang anda. " * 2
-    short = "Semak setiap produk sebelum tarikh akhir 17 Nov 2028, bagi semua jenama dan semua kilang anda."
+    p.text["p1_body"] = "Semak setiap produk sebelum tarikh akhir 17 Nov 2028 bagi semua jenama dan semua kilang anda. " \
+        "Rekod semakan itu disimpan di setiap kilang supaya pemeriksa boleh melihatnya bila-bila masa dia datang ke premis anda."
+    short = "Semak setiap produk sebelum tarikh akhir 17 Nov 2028, bagi semua jenama dan semua kilang anda. " \
+        "Rekod semakan itu disimpan di setiap kilang."
     cr.fit(p, FakeLLM({"fields": {"p1_title": "Patuhi undang-undang", "p1_body": short}}))
     assert p.text["p1_body"].startswith("Semak setiap produk sebelum tarikh akhir 17 Nov 2028,")
 
@@ -540,7 +544,8 @@ def test_the_shortener_may_reword_into_plain_sentences_but_never_lose_a_name_or_
     assert p.text["p1_title"] == "Ikut undang-undang dulu"
     q = law_plan()
     q.text["p1_body"] = ("NPRA kata semua pengeluar yang menjual produk kosmetik di Malaysia mesti membuat notifikasi melalui "
-                         "QUEST3+ sebelum produk itu boleh dijual di pasaran pada 19 Jan 2026 dan seterusnya. ") * 2
+                         "QUEST3+ sebelum produk itu boleh dijual di pasaran pada 19 Jan 2026 dan seterusnya, tanpa mengira "
+                         "saiz syarikat atau jumlah jualannya setahun. ") * 2
     with pytest.raises(cr.Skip, match="p1_body"):
         cr.fit(q, FakeLLM({"fields": {"p1_body": "Buat notifikasi dulu, baru jual. Mula 19 Jan 2026, semua pengeluar kosmetik "
                                                  "kena ikut, tak kira produk kecil atau besar."}}))   # NPRA and QUEST3+ lost
@@ -551,3 +556,19 @@ def test_every_ws_regulab_writer_is_told_to_write_plainly():
     from semasa import comic_writer, compliance, enrich
     assert "BAHASA MUDAH" in compliance.PLAIN_VOICE and "hendaklah" in compliance.PLAIN_VOICE
     assert compliance.PLAIN_VOICE in enrich.ENRICH and "shop counter" in comic_writer.MALAY_RULE
+
+
+def test_a_redraw_offers_the_wording_wan_approved_before_the_writer_is_asked():
+    # Wan, 23 Dec 2026, "Use 05 Lora" for the approved carousels: the approval stays, so the words he read stay where they fit
+    deck = [dict(DECK[0], title=LONG_HOOK)] + DECK[1:]
+
+    def fresh():
+        return cr.plan(deck, look="teal", eyebrow="NPRA", citation=CITE, strict=False)
+    pages, kept = fresh().pages, "Tiga perubahan bahan sebelum 17 Nov 2027"
+    p = cr.fit(cr.prefer(fresh(), {"pages": pages, "shortened": {"cover_title": kept, "p1_title": "Lain"}}), None)
+    assert p.text["cover_title"] == kept and p.shortened == ["cover_title"]
+    assert p.text["p1_title"] == "Miconazole", "a title that fits as written is never replaced"
+    for was in ({"pages": [*pages, "p6"], "shortened": {"cover_title": kept}},                 # its pages were split another way
+                {"pages": pages, "shortened": {"cover_title": "Tiga perubahan bahan"}},        # a figure lost
+                {"pages": pages, "shortened": {"cover_title": kept + " di QUEST3+"}}, {}):       # a name brought in
+        assert cr.prefer(fresh(), was).text["cover_title"] == LONG_HOOK

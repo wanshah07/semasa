@@ -28,7 +28,18 @@ from typing import Any
 
 from PIL import Image
 
-from . import comic, comic_daily, comic_library, comic_writer, db, ideas, motion_captions, motion_review, motion_templates
+from . import (
+    comic,
+    comic_daily,
+    comic_library,
+    comic_writer,
+    db,
+    film_fonts,
+    ideas,
+    motion_captions,
+    motion_review,
+    motion_templates,
+)
 from .log import get_logger
 
 log = get_logger("semasa.comic_film")
@@ -168,9 +179,9 @@ def compose(sb: dict[str, Any], script: dict[str, Any], panels: list[str], *, wo
     names = sb.get("names") or {"A": "A", "B": "B"}
     bubbles = film_bubbles(script, heads) if wordless else [[] for _ in range(comic.PANELS)]
     css = [
-        motion_templates.FONT_CSS,
+        film_fonts.CSS,
         f"html,body{{margin:0;width:{W}px;height:{H}px;overflow:hidden;background:{PAPER};}}",
-        f"body{{font-family:{motion_templates.FAMILY};color:{INK};}}",
+        f"body{{font-family:{film_fonts.SANS};color:{INK};}}",
         f"#root{{position:absolute;left:0;top:0;width:{W}px;height:{H}px;overflow:hidden;background:{PAPER};}}",
         ".sc{position:absolute;inset:0;}",
         f".ey{{position:absolute;left:{SAFE_X}px;width:{W - 2 * SAFE_X}px;font-weight:700;color:{MUTED};letter-spacing:.04em;}}",
@@ -183,7 +194,8 @@ def compose(sb: dict[str, Any], script: dict[str, Any], panels: list[str], *, wo
         ".bsv{position:absolute;left:0;top:0;}",
         f".bt{{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;"
         f"color:{INK};white-space:nowrap;}}",
-        f".ttl{{position:absolute;left:{SAFE_X}px;width:{W - 2 * SAFE_X}px;text-align:center;font-weight:800;line-height:1.14;"
+        f".ttl{{position:absolute;left:{SAFE_X}px;width:{W - 2 * SAFE_X}px;text-align:center;"
+        f"font-family:{film_fonts.TITLE};font-weight:700;line-height:1.14;"
         f"color:{INK};}}",
         f".say{{position:absolute;left:{SAFE_X}px;width:{W - 2 * SAFE_X}px;font-weight:500;line-height:1.22;color:{INK};}}",
         f".say b{{font-weight:800;color:{GREEN};}}",
@@ -403,7 +415,6 @@ def make_film(store: Any, llm: Any, row: dict[str, Any], settings: dict[str, Any
     data = fetch(art["url"]) if fetch else store.storage.from_(db.GENERATED_BUCKET).download(art["path"])
     wordless = bool(art.get("wordless"))
     motion.set_stage(store, row, "film")
-    motion_templates.copy_fonts(folder)
     panels = write_panels(data, folder, wordless=wordless)
     lib = comic_library.library(all_settings.get("comic"))
     series = comic_library.series_of(lib, sb.get("series")) or comic_library.series_of(lib, comic_daily.RULES["series"])

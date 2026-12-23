@@ -311,7 +311,7 @@ def test_canva_redraw_takes_every_draft_carousel_and_single_card_but_not_a_comic
                            _slides("m3", look="threads"), _slides("m4", look="comic"), _slides("m5", look="teal")])
     got = {c["media"]["id"] for c in rerender.canva_candidates(store)}
     assert got == {"m1", "m2"}                                       # an approved post is redrawn only when named
-    assert {c["media"]["id"] for c in rerender.canva_candidates(store, {"pa"})} == {"m5"}
+    assert {c["media"]["id"] for c in rerender.canva_candidates(store, {"pa"}, NOW)} == {"m5"}
 
 
 def test_canva_redraw_keeps_canva_pages_and_turns_a_non_house_look_teal(monkeypatch):
@@ -523,3 +523,95 @@ def test_an_approved_canva_carousel_keeps_the_wording_it_was_shortened_to(monkey
     assert _terms(store, z)["done"] == 1
     kept = {"pages": ["cover", "p1"], "shortened": {"p1_body": "Patch test positif."}}
     assert seen == [kept if status == "scheduled" else None]
+
+
+# ---- every carousel in the Lora templates (Wan, 23 Dec 2026: "Use 05 Lora"): an approved post's queued copy is swapped, safely
+
+def _lora_store(**post):
+    return _store([_post("pq", date="2026-12-28", slot="13:00", media=("m1",), **post)],
+                  [_slides("m1", look="journal", canva={"pages": ["cover", "p1"],
+                                                       "shortened": {"p1_title": "Label perlu tepat"}})])
+
+
+def _canva_draws(monkeypatch, during=None, ok=True):
+    from semasa import canva_render
+    monkeypatch.setattr(canva_render, "ready", lambda st: True)
+    seen = {}
+
+    def draw(st, row, settings, llm):
+        seen.update(prefer=row["meta"].get("canva_prefer"), deleted=list(getattr(seen.get("z"), "deleted", [])))
+        if during:
+            during(st)
+        if not ok:
+            raise RuntimeError("Canva is busy")
+        meta = {k: v for k, v in row["meta"].items() if k != "canva_prefer"}
+        st.table(db.MEDIA).update({"status": "done", "meta": {**meta, "canva": {"pages": ["cover", "p1"]},
+                                                              "slide_urls": [BASE + "lora.jpg"]}}).eq("id", row["id"]).execute()
+        return True
+    monkeypatch.setattr(media_generator, "process_slides", draw)
+    return seen
+
+
+NOW23 = datetime(2026, 12, 23, 14, 0, tzinfo=UTC)
+
+
+def _run_lora(store, z, now=NOW23):
+    return rerender.run_canva(store, only={"pq"}, settings=object(), llm="LLM", now=now, clients={"zernio": z})
+
+
+def test_a_scheduled_post_is_drawn_first_and_its_queued_copy_swapped_after(monkeypatch):
+    store, z = _lora_store(published={"facebook": _rec("f1"), "threads": _rec("t1")}), Zernio()
+    seen = _canva_draws(monkeypatch)
+    seen["z"] = z
+    assert _run_lora(store, z)["done"] == 1
+    assert seen["deleted"] == [], "nothing leaves the queue before the new pictures exist"
+    assert seen["prefer"]["shortened"] == {"p1_title": "Label perlu tepat"}, "the wording Wan approved is offered first"
+    post, media = store.tables["semasa_posts"][0], store.tables["media_generations"][0]
+    assert len(z.deleted) == 2 and post["published"] == {} and post["status"] == "approved"
+    assert (post["date"], post["slot"]) == ("2026-12-28", "13:00")
+    assert media["status"] == "done" and media["meta"]["slide_urls"] == [BASE + "lora.jpg"]
+
+
+def test_a_drawing_canva_refuses_never_touches_the_queued_copy(monkeypatch):
+    store, z = _lora_store(published={"facebook": _rec("f1")}), Zernio()
+    _canva_draws(monkeypatch, ok=False)
+    assert _run_lora(store, z)["failed"] == 1
+    post, media = store.tables["semasa_posts"][0], store.tables["media_generations"][0]
+    assert z.deleted == [] and post["status"] == "scheduled" and post["published"]["facebook"]["id"] == "zf1"
+    assert media["status"] == "done" and media["meta"]["look"] == "journal" and "canva_prefer" not in media["meta"]
+
+
+def test_a_queued_copy_that_cannot_be_taken_out_puts_the_old_artwork_back(monkeypatch):
+    store, z = _lora_store(published={"facebook": _rec("b1", route="buffer")}), Zernio()
+    _canva_draws(monkeypatch)
+    res = _run_lora(store, z)
+    post, media = store.tables["semasa_posts"][0], store.tables["media_generations"][0]
+    assert res["failed"] == 1 and "could not be taken out" in res["lines"][0]
+    assert post["status"] == "scheduled" and post["published"]["facebook"]["id"] == "zb1"
+    assert media["status"] == "done" and media["meta"]["slide_urls"][0] == BASE + "old1.jpg"
+
+
+def test_a_post_sent_or_rejected_while_canva_was_drawing_is_never_queued_again(monkeypatch):
+    for state, rec in (("posted", _rec("f1", status="sent")), ("rejected", _rec("f1"))):
+        store, z = _lora_store(published={"facebook": _rec("f1")}), Zernio()
+
+        def meanwhile(st, state=state, rec=rec):
+            st.table(db.POSTS).update({"status": state, "published": {"facebook": rec}}).eq("id", "pq").execute()
+        _canva_draws(monkeypatch, during=meanwhile)
+        _run_lora(store, z)
+        assert z.deleted == [] and store.tables["semasa_posts"][0]["status"] == state
+        assert store.tables["media_generations"][0]["status"] == "done"
+
+
+def test_a_post_due_within_two_hours_is_not_offered(monkeypatch):
+    store, z = _lora_store(published={"facebook": _rec("f1")}), Zernio()
+    _canva_draws(monkeypatch)
+    res = _run_lora(store, z, now=datetime(2026, 12, 28, 3, 30, tzinfo=UTC))        # 11:30 MYT, slot 13:00
+    assert res["candidates"] == 0 and z.deleted == []
+
+
+def test_an_approved_post_not_queued_yet_only_gets_its_new_pictures(monkeypatch):
+    store, z = _lora_store(status="approved", published={}), Zernio()
+    _canva_draws(monkeypatch)
+    assert _run_lora(store, z)["done"] == 1
+    assert z.deleted == [] and store.tables["semasa_posts"][0]["status"] == "approved"

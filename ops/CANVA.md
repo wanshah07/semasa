@@ -42,5 +42,5 @@ Canva is driven from a Claude session that has the Canva connector. Semasa canno
 
 * The repo is public, so the queue's step summary (the first post's words) and the import's inputs (Canva export addresses,
   which expire within the hour) are readable in the workflow run while it exists.
-* Canva's API cannot set a font family on text, so a font the generator picked cannot be changed from a session; the brand kit is
-  what pulls the fonts toward the house look.
+* A session can set the font of a text box: find it with `search_fonts`, then `format_text` with its `font_ref` (23 Dec 2026: Lora
+  is `YACgEXvxf8Q,0`, Open Sans `YAFdJt8dAY0,1`). A Brand Template is edited through a draft made from it, then published again.

@@ -25,7 +25,7 @@ import { Input, Label, Select, TextArea } from "./ui/Field";
    and how it is drawn. Empty = the look decides. */
 const DESIGN = [...Object.keys(SLIDE_WORDS), "template", "scrim", "bg", "mascot", "type_size", "font", "mascot_pos", "mascot_size", "layout", "photos"];
 /* The compact-text preset (Wan, 3 Oct 2026): smaller type in the narrower face, and a smaller character. */
-const COMPACT = { type_size: "80", font: "sans", mascot_size: "80" };
+const COMPACT = { type_size: "80", mascot_size: "80" };
 const STYLE_KEYS = ["type_size", "font", "mascot_pos", "mascot_size"];
 
 /** Editor rows <-> stored slides. The editor keeps empty rows while typing; the scan and the save
@@ -394,8 +394,8 @@ function SlideDesign({ r, i, n, set, locked, bgOptions, onBgAll, onStyleAll, str
           <p className="text-xs font-semibold text-muted">{MASCOTS_ON ? t("Teks dan maskot pada kad", "Text and mascot on the card") : t("Teks pada kad", "Text on the card")}</p>
           <Button type="button" size="sm" variant={compact ? "primary" : "soft"} disabled={locked}
             onClick={() => set(compact ? Object.fromEntries(Object.keys(COMPACT).map((k) => [k, ""])) : COMPACT)}
-            title={MASCOTS_ON ? t("Teks 80%, fon sempit, maskot lebih kecil: lebih banyak ruang untuk gambar", "Text 80%, narrow face, smaller mascot: more room for the picture")
-              : t("Teks 80%, fon sempit: lebih banyak ruang untuk gambar", "Text 80%, narrow face: more room for the picture")}>
+            title={MASCOTS_ON ? t("Teks 80%, maskot lebih kecil: lebih banyak ruang untuk gambar", "Text 80%, smaller mascot: more room for the picture")
+              : t("Teks 80%: lebih banyak ruang untuk gambar", "Text 80%: more room for the picture")}>
             <Minimize2 size={12} /> {compact ? t("Padatkan: hidup (klik untuk kembali)", "Compact: on (click to undo)") : t("Padatkan teks", "Compact the text")}</Button>
           {n > 1 && STYLE_KEYS.some((k) => r[k]) && (
             <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={onStyleAll}>
@@ -408,11 +408,6 @@ function SlideDesign({ r, i, n, set, locked, bgOptions, onBgAll, onStyleAll, str
               aria-label={t("Saiz teks slaid {n}", "Slide {n} text size", { n: i + 1 })}
               options={[["", t("100% (templat)", "100% (the template's)")], ["120", "120%"], ["110", "110%"], ["90", "90%"], ["80", t("80% · padat", "80% · compact")],
                 ["70", "70%"], ["60", t("60% · terkecil", "60% · smallest")]]} /></label>
-          <label className="block min-w-0"><Label>{t("Jenis fon", "Font")}</Label>
-            <Select value={r.font} onChange={(v) => set({ font: v })} disabled={locked} className="w-full"
-              aria-label={t("Fon slaid {n}", "Slide {n} font", { n: i + 1 })}
-              options={[["", t("Asal templat", "The template's own")], ["sans", t("Sempit (Instrument Sans): muat lebih banyak", "Narrow (Instrument Sans): fits more")],
-                ["round", t("Bulat (Poppins)", "Round (Poppins)")], ["hand", t("Tulisan tangan (Caveat)", "Handwritten (Caveat)")]]} /></label>
           {mascotOk && (
             <label className="block min-w-0"><Label>{t("Kedudukan maskot", "Mascot position")}</Label>
               <Select value={r.mascot_pos} onChange={(v) => set({ mascot_pos: v })} disabled={locked} className="w-full"

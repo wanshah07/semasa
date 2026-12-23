@@ -206,7 +206,8 @@ def closing_card(index: int, total: int, *, ground: bytes | None = None, size: t
         d.text((w - slides.MARGIN - small.getlength(page_no), slides.MARGIN), page_no, font=small, fill=muted)
 
     logo = _logo(round(w * 0.78), white=on_ground)
-    big, body = slides._font(slides.DISPLAY, 66), slides._font(slides.BODY, 32)
+    from . import house_frame as hf
+    big, body = hf.serif(62), hf.sans(32, bold=False)       # the faces of the Canva pages before it
     lines = _balanced(TAGLINE, big, w - 2 * slides.MARGIN - 40)
     rule_gap, line_gap, lh = 60, 30, round(big.size * 1.14)
     block = logo.height + rule_gap + 4 + rule_gap + lh * len(lines) + line_gap + round(body.size * 1.3)
@@ -220,7 +221,6 @@ def closing_card(index: int, total: int, *, ground: bytes | None = None, size: t
         y += lh
     y += line_gap
     _centred(d, FOLLOW_EN, body, w // 2, y, muted)
-    from . import house_frame as hf
     hf.footer(canvas)
     return canvas
 
@@ -243,7 +243,7 @@ def closing_jpeg(index: int, total: int, *, ground: bytes | None = None, size: t
 # --- the house styles (Wan, 16 Dec 2026: "Template 2 teal", then "9 posting teal next 9 posting green next 9 posting black") --
 # The three Canva carousels built that day, drawn as they are (Wan: "MAKE SURE TEMPLATE CANVA IMPLEMENT 100% DEKAT SEMASA"): the
 # cover and the closing card are the Canva FRONT page, the post's picture softened under a veil of the style's colour at 86%, the
-# logo at the top left and the page count at the top right in white, the small label and an italic serif headline flush left, a
+# logo at the top left and the page count at the top right in white, the small label and a serif headline (Lora) flush left, a
 # short rule, and the teal footer band (house_frame.py). With no picture the veil is the flat colour. The inside pages are the
 # matching look (web/src/lib/cards/studio.js, HOUSE and HOUSE_F). Only a carousel drawn in one of these looks takes this cover and
 # card: every other look keeps the white cover and its own card.
@@ -281,7 +281,7 @@ def house_ground(size: tuple[int, int], ground: bytes | None = None, theme: str 
 
 
 def _front_words(canvas: Image.Image, text: str, size: float, y: int, room: float, most: int = 4) -> int:
-    """An italic serif headline flush left on a front page, from `size` down until it fits `room` in at most `most` lines;
+    """A serif headline flush left on a front page, from `size` down until it fits `room` in at most `most` lines;
     returns the y under it. A word is never split: the size comes down instead."""
     from . import house_frame as hf
     w = canvas.size[0]
@@ -330,7 +330,7 @@ def house_cover(title: str, eyebrow: str = "", *, ground: bytes | None = None, s
     art_h = round(h * ART_BAND) if art else 0
     y = round(375 * k)
     room = h - y - art_h - round((hf.FOOT_H + 120) * k)
-    y = _front_words(canvas, title, 100 * k, y, room)
+    y = _front_words(canvas, title, 80 * k, y, room)
     y += round(30 * k)
     ImageDraw.Draw(canvas).line([round(hf.M * k), y, round((hf.M + 80) * k), y], fill=hf.PAPER, width=max(1, round(2 * k)))
     if art_h:
@@ -354,7 +354,7 @@ def house_closing(index: int, total: int, *, ground: bytes | None = None, size: 
     canvas = house_ground((w, h), ground, theme)
     _front_top(canvas, (index + 1, total))
     hf.label(canvas, hf.HANDLE, round(hf.LABEL_FRONT_Y * k), hf.PAPER)
-    y = _front_words(canvas, TAGLINE, 76 * k, round(375 * k), h - round(375 * k) - round((hf.FOOT_H + 200) * k), most=3)
+    y = _front_words(canvas, TAGLINE, 72 * k, round(375 * k), h - round(375 * k) - round((hf.FOOT_H + 200) * k), most=3)
     y += round(30 * k)
     d = ImageDraw.Draw(canvas)
     d.line([round(hf.M * k), y, round((hf.M + 80) * k), y], fill=hf.PAPER, width=max(1, round(2 * k)))

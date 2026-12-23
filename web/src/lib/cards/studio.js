@@ -37,20 +37,12 @@ function sizeOf(spec) {
    deleted line never changes the type still holds: the person chooses the size, the text never does. */
 export const TYPE_SIZES = [60, 70, 80, 90, 100, 110, 120];
 export const MASCOT_SIZES = [60, 80, 100, 130, 160];
-/* THE TWO FACES OF EVERY CAROUSEL AND POSTER (Wan, 6 Dec 2026: "semua carousel poster ... title guna serif tapi besar sikit dan
-   jelas", then "text font change to calibri for content, title font remain"). Every title is Newsreader, a clear editorial serif,
-   at 600 to 700; every other word (points, leads, notes, captions, table cells, point numbers) is Calibri. Calibri is Microsoft's
-   and is not shipped: Carlito, made to Calibri's exact metrics (OFL, fonts.css), is what the worker draws with, and a viewer
-   that has Calibri sees Calibri. The looks keep their colours, grounds and shapes; small labels (the slide's place, a station
-   badge, the source line) stay sans. */
-export const TITLE_SERIF = 'Newsreader, "Playfair Display", Georgia, serif';
-export const BODY_SANS = 'Calibri, Carlito, "Instrument Sans", system-ui, sans-serif';
-export const FONT_CHOICES = ["sans", "round", "hand"];
-const FONT_SWAP = {
-  sans: { family: '"Instrument Sans", system-ui, sans-serif', maxWeight: 600 },     // narrower: more words per line
-  round: { family: 'Poppins, "Instrument Sans", system-ui, sans-serif', maxWeight: 800 },
-  hand: { family: 'Caveat, "Instrument Sans", cursive', maxWeight: 700, only: 700 },
-};
+/* THE TWO FACES OF EVERY CARD, CAROUSEL AND POSTER: Lora bold for titles and big numbers, Open Sans for every other word (Wan, 23 Dec
+   2026: "Use 05 Lora", then "MAKE SURE ALL SINGLE CARD, MOTION, VIDEO ALSO APPLY SAME FONTS"). They replace Newsreader and Calibri (6 Dec
+   2026) and the older styles' Poppins, Instrument Sans, JetBrains Mono, Playfair and handwriting. The looks keep their colours,
+   grounds and shapes. Lora has no Greek, so a letter it lacks (α, β) is drawn in Open Sans beside it. The Quran keeps its own face. */
+export const TITLE_SERIF = 'Lora, "Open Sans", Georgia, serif';
+export const BODY_SANS = '"Open Sans", "Instrument Sans", system-ui, sans-serif';
 const pct = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n / 100 : 1; };
 /* AUTO-FIT (Wan, 16 Nov 2026: "for all poster, single card, comic, image make auto-fit application"). Whatever words a card is
    given, it fits by itself: a card with little to say grows its type until the card is full, a card with too much shrinks it
@@ -64,22 +56,6 @@ export const FIT_MIN = 0.6;                 // a 30u body line at this scale is 
 const fillOf = (spec) => { const f = Number(spec && spec._fill); return Number.isFinite(f) && f >= FIT_MIN - 0.001 && f <= 3 ? f : 1; };
 function textScale(spec) { return pct(spec && spec.type_size, 60, 120) * fillOf(spec); }
 function mascotScale(spec) { return pct(spec && spec.mascot_size, 50, 160); }
-/* The canvas context with its `font` rewritten on the way in: only a font that names Poppins or Instrument Sans (the
-   words) is touched; the handwritten bubble note and the monospace table keep their own faces. */
-function styleCtx(ctx, spec) {
-  const f = FONT_SWAP[spec && spec.font];
-  if (!f) return ctx;
-  const swap = (v) => {
-    const m = /^(\d{3})\s+(\d+(?:\.\d+)?px)\s+(.*)$/.exec(v);
-    if (!m || !/Poppins|Instrument Sans/.test(m[3])) return v;
-    return `${f.only || Math.min(Number(m[1]), f.maxWeight)} ${m[2]} ${f.family}`;
-  };
-  return new Proxy(ctx, {
-    get(t, k) { const v = t[k]; return typeof v === "function" ? v.bind(t) : v; },
-    set(t, k, v) { t[k] = k === "font" ? swap(String(v)) : v; return true; },
-  });
-}
-
 /* ======================= COPIED FROM STUDIO (begin) ======================= */
 /* ---------- card templates: rendered in-page to a real PNG ---------- */
 // ws.regulab posts go to Instagram, Facebook and Threads; Instagram's grid is portrait now and cut the square cards at the
@@ -379,10 +355,9 @@ function coverSoft(ctx, im, w, h, light) {
 
    These draw through renderGridCard and share nothing with the older layout but the
    canvas. Put *asterisks* round a word in the headline to give it the accent colour. */
-const G_HEAD = 'Poppins, "Instrument Sans", system-ui, sans-serif';
-const G_BODY = '"Instrument Sans", system-ui, sans-serif';
-const G_MONO = '"JetBrains Mono", ui-monospace, monospace';
-const G_MARK = 'Caveat, "Instrument Sans", cursive';
+const G_TITLE = TITLE_SERIF;                       // headlines, big numbers, day of an event (23 Dec 2026: one pair of faces everywhere)
+const G_HEAD = BODY_SANS, G_BODY = BODY_SANS;      // the heading of a point, labels and badges in bold; every other word
+const G_MONO = BODY_SANS, G_MARK = BODY_SANS;      // the source line (was a monospace) and the notes (were handwriting)
 
 /* Draw a photograph as the card's ground, with the same scrim the photo family uses.
    **Grid and ERA ignored `spec.bg` entirely until 22 Sep 2026**, and that is what Wan hit:
@@ -507,7 +482,7 @@ function gTokens(text, base, accent) {
   return out.length ? out : [{ t: "", c: base }];
 }
 function gHeadline(ctx, text, x, y, maxW, px, lh, base, accent) {
-  ctx.font = "800 " + px + "px " + G_HEAD; ctx.textBaseline = "top";
+  ctx.font = "800 " + px + "px " + G_TITLE; ctx.textBaseline = "top";
   const words = [];
   for (const tk of gTokens(text, base, accent)) {
     for (const w of tk.t.split(/(\s+)/)) {
@@ -581,15 +556,16 @@ function gSourceLine(ctx, W, H, M, u, label, ref, dark) {
   }
 }
 function gSticky(ctx, x, y, w, text, fill, rot, px) {
+  px = Math.round(px * 0.7);                       // sized for handwriting, which is small for its size
   ctx.save(); ctx.font = "700 " + px + "px " + G_MARK;
   const lines = gWrap(ctx, text, w - px);
-  const h = lines.length * Math.round(px * 1.1) + Math.round(px * 1.1);
+  const nlh = Math.round(px * 1.3), h = lines.length * nlh + Math.round(px * 1.1);
   ctx.translate(x + w / 2, y + h / 2); ctx.rotate(rot); ctx.translate(-w / 2, -h / 2);
   ctx.shadowColor = "rgba(21,23,27,.2)"; ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
   ctx.fillStyle = fill; ctx.fillRect(0, 0, w, h); ctx.shadowColor = "transparent";
   ctx.fillStyle = "#2A2340"; ctx.textBaseline = "top";
   let yy = Math.round(px * 0.55);
-  for (const l of lines) { ctx.fillText(l, Math.round(px * 0.55), yy); yy += Math.round(px * 1.1); }
+  for (const l of lines) { ctx.fillText(l, Math.round(px * 0.55), yy); yy += nlh; }
   ctx.restore();
   return h;
 }
@@ -680,7 +656,7 @@ function centreShift(H, u, contentEndY, topU, floor) {
 async function renderGridCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = styleCtx(c.getContext("2d"), spec);                  // SEMASA: the slide's own face, when it chose one
+  const ctx = c.getContext("2d");                  // SEMASA: the slide's own face, when it chose one
   try { await document.fonts.ready; } catch (e) { }
   const u = W / 1080;
   /* Wan, 19 Sep 2026: "make sure the design and render ensure the text is middle of card".
@@ -722,7 +698,7 @@ function gridWordCap(ctx, spec, W) {
   const u = W / 1080, maxW = W - Math.round(72 * u) * 2, t = spec.template;
   const rows = (spec.items || []).map((x) => String(x || "").trim()).filter(Boolean).map(gCells);
   const figure = t === "g_stat" && rows.length;
-  const parts = [[spec.title, figure ? 58 : 80, 800, G_HEAD, maxW], [t === "g_bars" ? "" : spec.lead, 34, 500, G_BODY, Math.round(maxW * 0.92)]];
+  const parts = [[spec.title, figure ? 58 : 80, 800, G_TITLE, maxW], [t === "g_bars" ? "" : spec.lead, 34, 500, G_BODY, Math.round(maxW * 0.92)]];
   if (t === "g_rows") for (const r of rows) parts.push([r[0], 36, 700, G_HEAD, maxW - Math.round(160 * u)], [r.slice(1).join(" "), 30, 500, G_BODY, maxW - Math.round(160 * u)]);
   if (t === "g_table") for (const r of rows) parts.push([r[1], 34, 700, G_HEAD, maxW - Math.round(180 * u)], [r[2], 27, 500, G_BODY, maxW - Math.round(180 * u)]);
   if (t === "g_bars") for (const r of rows) parts.push([r[0], 30, 600, G_BODY, maxW - Math.round(76 * u)]);
@@ -895,8 +871,8 @@ async function gridCardPaint(ctx, spec, W, H, yShift, canvasOut) {
       const unit = items[1] || "";
       /* The figure is as large as the column allows, up to 300u: "RM240,000" at the full size ran off the right edge. Its unit
          sits beside it when there is room and under it, wrapped, when there is not. */
-      const fpx = fitFigure(ctx, figure, maxW, Math.round(300 * us), G_HEAD);
-      ctx.font = "800 " + fpx + "px " + G_HEAD; ctx.textBaseline = "top";
+      const fpx = fitFigure(ctx, figure, maxW, Math.round(300 * us), G_TITLE);
+      ctx.font = "800 " + fpx + "px " + G_TITLE; ctx.textBaseline = "top";
       ctx.fillStyle = ink; ctx.fillText(figure, M, y);
       const fw = ctx.measureText(figure).width, upx = Math.round(54 * us);
       ctx.font = "700 " + upx + "px " + G_HEAD;
@@ -920,7 +896,7 @@ async function gridCardPaint(ctx, spec, W, H, yShift, canvasOut) {
     y = gHeadline(ctx, spec.title || "", M, y, headW, HEAD_PX, HEAD_LH, ink, accent);
     y += Math.round(18 * us);
     if (spec.lead) {
-      ctx.font = "700 " + Math.round(40 * us) + "px " + G_MARK; ctx.fillStyle = muted; ctx.textBaseline = "top";
+      ctx.font = "500 " + Math.round(32 * us) + "px " + G_MARK; ctx.fillStyle = muted; ctx.textBaseline = "top";
       for (const l of gWrap(ctx, spec.lead, maxW)) { ctx.fillText(l, M, y); y += Math.round(46 * us); }
       y += Math.round(14 * us);
     }
@@ -971,7 +947,7 @@ async function gridCardPaint(ctx, spec, W, H, yShift, canvasOut) {
       ctx.font = "500 " + ITEM_BODY_PX + "px " + G_BODY; const bl = detail ? gWrap(ctx, detail, textW) : [];
       const rowH = Math.max(Math.round(168 * us), padT + hl.length * headLh + (bl.length ? Math.round(7 * us) + bl.length * ITEM_BODY_LH : 0) + padB);
       gPanel(ctx, M, y, maxW, rowH);
-      ctx.font = "800 " + Math.round(44 * us) + "px " + G_HEAD; ctx.fillStyle = accent; ctx.textBaseline = "top";
+      ctx.font = "800 " + Math.round(44 * us) + "px " + G_TITLE; ctx.fillStyle = accent; ctx.textBaseline = "top";
       ctx.fillText(String(i + 1), M + Math.round(38 * us), y + Math.round(54 * us));
       ctx.font = "700 " + ITEM_HEAD_PX + "px " + G_HEAD; ctx.fillStyle = GRID_PAL.ink;
       let ty = y + padT;
@@ -1102,8 +1078,8 @@ function eraBadge(ctx, W, u, M, text, spec) {
 /* A highlighter stroke, not a neat rectangle: it overshoots at both ends and rides a little
    off-level, which is the single detail that makes this family read as marker on paper
    rather than as a web page. *Asterisks* still take the accent, the same as everywhere. */
-function eraMark(ctx, text, x, y, maxW, px, lh, base, accent, fill) {
-  ctx.font = "800 " + px + "px " + G_HEAD; ctx.textBaseline = "top";
+function eraMark(ctx, text, x, y, maxW, px, lh, base, accent, fill, face) {      // face: a point's own heading is the sans, a title the serif
+  ctx.font = "800 " + px + "px " + (face || G_TITLE); ctx.textBaseline = "top";
   const words = [];
   for (const tk of gTokens(text, base, accent)) {
     for (const w of tk.t.split(/(\s+)/)) {
@@ -1139,7 +1115,7 @@ function eraMark(ctx, text, x, y, maxW, px, lh, base, accent, fill) {
 /* A solid block, white on red, hugging its own text rather than running the full column --
    a full-width bar reads as a navigation strip, a hugged one reads as a stamp. */
 function eraBand(ctx, x, y, w, text, px, fill, colour) {
-  ctx.font = "800 " + px + "px " + G_HEAD; ctx.textBaseline = "top";
+  ctx.font = "800 " + px + "px " + G_TITLE; ctx.textBaseline = "top";
   const padX = Math.round(px * 0.52), padY = Math.round(px * 0.4), lh = Math.round(px * 1.16);
   const lines = gWrap(ctx, text, w - padX * 2);
   let widest = 0;
@@ -1220,7 +1196,7 @@ function eraBullet(ctx, text, x, y, maxW, px, lh) {
 async function renderEraCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = styleCtx(c.getContext("2d"), spec);                  // SEMASA: the slide's own face, when it chose one
+  const ctx = c.getContext("2d");                  // SEMASA: the slide's own face, when it chose one
   try { await document.fonts.ready; } catch (e) { }
   /* THIS FAMILY IS NEVER CENTRED, and the attempt on 19 Sep made it visibly worse.
      ERA already distributes itself across the whole card, from the top and from the bottom
@@ -1275,17 +1251,17 @@ function eraWordCap(ctx, spec, W) {
   if (t === "e_vs") {
     // two notes side by side: a label and a figure in each, in a column of fixed width whose inner margin grows with the type
     const colW = Math.round((maxW - Math.round(30 * u)) / 2);
-    cap(wide(spec.title, 56, 800, G_HEAD), maxW, 0);
-    rows.slice(0, 2).forEach((r, i) => { cap(wide(r[0], 25, 600, G_BODY), colW, Math.round(44 * u)); cap(wide(r[1], i ? 60 : 50, 800, G_HEAD), colW, Math.round(36 * u)); });
+    cap(wide(spec.title, 56, 800, G_TITLE), maxW, 0);
+    rows.slice(0, 2).forEach((r, i) => { cap(wide(r[0], 25, 600, G_BODY), colW, Math.round(44 * u)); cap(wide(r[1], i ? 60 : 50, 800, G_TITLE), colW, Math.round(36 * u)); });
     for (const r of rows.slice(2)) cap(wide(r.join(" "), 27, 700, G_BODY), Math.round(maxW * 0.92), Math.round(27 * u * 1.9));
-    cap(wide(spec.note, 34, 800, G_HEAD), maxW, Math.round(34 * u * 1.04));
+    cap(wide(spec.note, 34, 800, G_TITLE), maxW, Math.round(34 * u * 1.04));
     return caps.length ? Math.min(...caps) * 0.97 : Infinity;
   }
   const inset = t === "e_flow" ? Math.round(150 * u) : 0, col = t === "e_flow" ? maxW : Math.round(maxW * 0.9);
-  if (rows.length || t === "e_flow") cap(wide(spec.title, 44, 800, G_HEAD), maxW, Math.round(44 * u * 1.04));    // the red band and its padding
-  else { cap(wide(spec.title, 62, 800, G_HEAD), maxW, 0); cap(wide(spec.lead, 33, 500, G_BODY), col, 0); }
+  if (rows.length || t === "e_flow") cap(wide(spec.title, 44, 800, G_TITLE), maxW, Math.round(44 * u * 1.04));    // the red band and its padding
+  else { cap(wide(spec.title, 62, 800, G_TITLE), maxW, 0); cap(wide(spec.lead, 33, 500, G_BODY), col, 0); }
   for (const r of rows) { cap(wide(r[0], 40, 800, G_HEAD), col, inset); cap(wide(r[1], 29, 500, G_BODY), col, inset); }
-  cap(wide(spec.note, 32, 800, G_HEAD), maxW, Math.round(32 * u * 1.04));
+  cap(wide(spec.note, 32, 800, G_TITLE), maxW, Math.round(32 * u * 1.04));
   return caps.length ? Math.min(...caps) * 0.97 : Infinity;
 }
 /* A CHARACTER NEVER COSTS A FACT.
@@ -1393,7 +1369,7 @@ async function eraCardPaint(ctx, spec, W, H, yShift, canvasOut) {
        the mascot's own box so they follow it wherever it lands instead of guessing. */
     if (mascot) {
       ctx.save();
-      ctx.font = "800 " + Math.round(84 * u) + "px " + G_HEAD; ctx.fillStyle = red;
+      ctx.font = "800 " + Math.round(84 * u) + "px " + G_TITLE; ctx.fillStyle = red;
       ctx.textBaseline = "top"; ctx.textAlign = "center";
       ctx.fillText("?", mascotX - Math.round(36 * u), mTop + Math.round(34 * u));
       ctx.fillText("?", mascotX + mascotMw + Math.round(36 * u), mTop + Math.round(6 * u));
@@ -1410,7 +1386,7 @@ async function eraCardPaint(ctx, spec, W, H, yShift, canvasOut) {
     else { y = eraMark(ctx, spec.title || "", M, y, maxW, Math.round(62 * uf), Math.round(76 * uf), ink, red); y += Math.round(26 * uf); }
     if (blocks.length) {
       for (const cells of blocks) {
-        y = eraMark(ctx, cells[0] || "", M, y, Math.round(maxW * 0.9), ITEM_HEAD_PX, Math.round(ITEM_HEAD_PX * 1.26), ink, red);
+        y = eraMark(ctx, cells[0] || "", M, y, Math.round(maxW * 0.9), ITEM_HEAD_PX, Math.round(ITEM_HEAD_PX * 1.26), ink, red, null, G_HEAD);
         y += Math.round(14 * uf);
         if (cells[1]) y = gPara(ctx, cells[1], M, y, Math.round(maxW * (mascot ? 0.78 : 0.9)), ITEM_BODY_PX, ITEM_BODY_LH, muted);
         y += Math.round(30 * uf);
@@ -1472,7 +1448,7 @@ async function eraCardPaint(ctx, spec, W, H, yShift, canvasOut) {
       ctx.font = "600 " + Math.round(25 * uf) + "px " + G_BODY;
       const lab = gWrap(ctx, p[0] || "", colW - Math.round(44 * uf)).length * Math.round(32 * uf);
       const fpx = Math.round((i ? 60 : 50) * uf);
-      ctx.font = "800 " + fpx + "px " + G_HEAD;
+      ctx.font = "800 " + fpx + "px " + G_TITLE;
       const fig = gWrap(ctx, p[1] || "", colW - Math.round(36 * uf)).length * Math.round(fpx * 1.14);
       return Math.round(26 * uf) + lab + Math.round(14 * uf) + fig + Math.round(26 * uf);
     };
@@ -1491,7 +1467,7 @@ async function eraCardPaint(ctx, spec, W, H, yShift, canvasOut) {
         for (const l of gWrap(k, p[0] || "", cw - Math.round(44 * uf))) { k.fillText(l, Math.round(24 * uf), ty); ty += Math.round(32 * uf); }
         ty += Math.round(14 * uf);
         const fpx = Math.round((i ? 60 : 50) * uf);
-        k.font = "800 " + fpx + "px " + G_HEAD; k.fillStyle = i ? ERA_PAL.red : ERA_PAL.ink;
+        k.font = "800 " + fpx + "px " + G_TITLE; k.fillStyle = i ? ERA_PAL.red : ERA_PAL.ink;
         for (const l of gWrap(k, p[1] || "", cw - Math.round(36 * uf))) { k.fillText(l, Math.round(24 * uf), ty); ty += Math.round(fpx * 1.14); }
       });
     });
@@ -1524,7 +1500,7 @@ async function eraCardPaint(ctx, spec, W, H, yShift, canvasOut) {
 async function renderPhotoCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = styleCtx(c.getContext("2d"), spec);                  // SEMASA: the slide's own face, when it chose one
+  const ctx = c.getContext("2d");                  // SEMASA: the slide's own face, when it chose one
   try { await document.fonts.ready; } catch (e) { }
   const u = W / 1080, M = Math.round(74 * u), maxW = W - M * 2;
   const measure = async (sp) => { ctx.save(); try { return await photoCardPaint(measureProxy(ctx), sp, W, H, 0); } finally { ctx.restore(); } };
@@ -1534,7 +1510,7 @@ async function renderPhotoCard(spec) {
        a long fact shrinks until it clears the source line, a short one grows, and the block is centred in the panel. */
     const floor = cardFloor(ctx, spec, W, H, M, u), topU = (Math.round(H * 0.46) + Math.round(58 * u)) / u;
     const rows = (spec.items || []).map((x) => [x, 28, 600, G_BODY, maxW - Math.round(34 * u)]);
-    const max = Math.min(FILL_BODY_MAX, wordCap(ctx, u, [[spec.title, 56, 800, G_HEAD, maxW], [spec.lead, 32, 500, G_BODY, Math.round(maxW * 0.92)], ...rows]));
+    const max = Math.min(FILL_BODY_MAX, wordCap(ctx, u, [[spec.title, 56, 800, G_TITLE, maxW], [spec.lead, 32, 500, G_BODY, Math.round(maxW * 0.92)], ...rows]));
     const fill = spec.type_size ? 1 : await fillScale(spec, H, u, topU, probe.y, measure, max, FILL_FROM, FILL_TARGET, floor);
     const drawn = fill !== 1 ? { ...spec, _fill: fill } : spec;
     const end = fill !== 1 ? (await measure(drawn)).y : probe.y;
@@ -1545,7 +1521,7 @@ async function renderPhotoCard(spec) {
      may use, measured the same way as the grid family; a chosen text size is respected. A block taller than its room shrinks (16 Nov
      2026): a long headline used to be pushed against the top clamp and run under the source line. */
   const quote = spec.template === "p_quote";
-  const cap = wordCap(ctx, u, [[quote ? "“" + String(spec.title || "") + "”" : spec.title, quote ? 62 : 72, 800, G_HEAD, maxW], [spec.lead, 32, 500, G_BODY, Math.round(maxW * 0.86)]]);
+  const cap = wordCap(ctx, u, [[quote ? "“" + String(spec.title || "") + "”" : spec.title, quote ? 62 : 72, 800, G_TITLE, maxW], [spec.lead, 32, 500, G_BODY, Math.round(maxW * 0.86)]]);
   const fill = spec.type_size ? 1
     : await fitSearch(async (f) => (await measure({ ...spec, _fill: f })).block, probe.block, probe.room, capFill(spec, Math.min(FILL_MAX, cap)), 0.6, 0.8);
   return photoCardPaint(ctx, fill !== 1 ? { ...spec, _fill: fill } : spec, W, H, 0, c);
@@ -1603,7 +1579,7 @@ async function photoCardPaint(ctx, spec, W, H, yShift, canvasOut) {
     scrim(0, 0, W, H, spec.scrim || (spec.stream === "linkedin" ? "heavy" : "medium"));
     const hp = quote ? Math.round(62 * u * TS) : HEAD_PX, hl = quote ? Math.round(78 * u * TS) : HEAD_LH;
     const headText = quote ? "“" + String(spec.title || "") + "”" : String(spec.title || "");
-    ctx.font = "800 " + hp + "px " + G_HEAD;
+    ctx.font = "800 " + hp + "px " + G_TITLE;
     const hLines = gWrap(ctx, headText, maxW);
     ctx.font = "500 " + LEAD_PX + "px " + G_BODY;
     const lLines = spec.lead ? gWrap(ctx, spec.lead, Math.round(maxW * 0.86)) : [];
@@ -1648,7 +1624,7 @@ const moreLabels = (spec) => (spec.stream === "linkedin" ? { myth: "MYTH", fact:
 async function renderMoreCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = styleCtx(c.getContext("2d"), spec);
+  const ctx = c.getContext("2d");
   try { await document.fonts.ready; } catch (e) { }
   const u = W / 1080, t = spec.template, era = t[0] === "e";
   const measure = async (sp) => { ctx.save(); try { return await morePaint(measureProxy(ctx), sp, W, H, 0); } finally { ctx.restore(); } };
@@ -1681,7 +1657,7 @@ function moreWordCap(ctx, spec, W) {
   const u = W / 1080, maxW = W - Math.round(72 * u) * 2, t = spec.template;
   const rows = (spec.items || []).map((x) => String(x || "").trim()).filter(Boolean).map(gCells);
   const headPx = t[0] === "e" ? 56 : t === "p_stat" ? 58 : t === "p_list" ? 66 : t === "p_split" ? 54 : 74;
-  const parts = [[spec.title, headPx, 800, G_HEAD, maxW], [spec.lead, 32, 500, G_BODY, Math.round(maxW * 0.9)]];
+  const parts = [[spec.title, headPx, 800, G_TITLE, maxW], [spec.lead, 32, 500, G_BODY, Math.round(maxW * 0.9)]];
   const half = Math.round((maxW - Math.round(24 * u)) / 2) - Math.round(56 * u), col = maxW - Math.round(170 * u);
   for (const r of rows) {
     if (t === "g_myth") parts.push([r[0], 28, 600, G_BODY, half], [r[1], 28, 700, G_BODY, half]);
@@ -1750,7 +1726,7 @@ export function initialsOf(name) {
 }
 /* The headline in two weights. Every *bold* phrase takes its own line(s); the words between wrap freely in the light face. */
 function eventHeadline(ctx, text, x, y, maxW, px, lh, ink) {
-  const bold = "800 " + px + "px " + G_HEAD, light = "400 " + Math.round(px * 1.04) + "px " + G_BODY;
+  const bold = "800 " + px + "px " + G_TITLE, light = "400 " + Math.round(px * 1.04) + "px " + G_BODY;
   ctx.textBaseline = "top"; ctx.fillStyle = ink;
   const groups = [];
   for (const tk of gTokens(String(text || "").toUpperCase(), 0, 1)) {
@@ -2069,7 +2045,7 @@ async function morePaint(ctx, spec, W, H, yShift, canvasOut) {
       let dy = foot - tall;
       if (dy < topEnd + Math.round(20 * u)) warn.push("The slide is fuller than the card: shorten the headline or the topic.");
       if (dt.day) {
-        ctx.font = "800 " + dayPx + "px " + G_HEAD; ctx.textBaseline = "top"; ctx.fillStyle = ink;
+        ctx.font = "800 " + dayPx + "px " + G_TITLE; ctx.textBaseline = "top"; ctx.fillStyle = ink;
         const dayW = ctx.measureText(dt.day).width;
         ctx.fillText(dt.day, colR, dy);
         const mx = colR + dayW + Math.round(14 * u);
@@ -2091,8 +2067,8 @@ async function morePaint(ctx, spec, W, H, yShift, canvasOut) {
     y += Math.round(30 * us);
     const figure = items[0] || "", unit = items[1] || "";
     if (figure) {
-      const px = fitFigure(ctx, figure, maxW, Math.round(330 * u * TS), G_HEAD);
-      ctx.font = "800 " + px + "px " + G_HEAD; ctx.textBaseline = "top"; ctx.fillStyle = red; ctx.fillText(figure, M, y);
+      const px = fitFigure(ctx, figure, maxW, Math.round(330 * u * TS), G_TITLE);
+      ctx.font = "800 " + px + "px " + G_TITLE; ctx.textBaseline = "top"; ctx.fillStyle = red; ctx.fillText(figure, M, y);
       const fw = ctx.measureText(figure).width;
       eraArrow(ctx, M + Math.min(fw, maxW - Math.round(60 * us)) + Math.round(34 * us), y + Math.round(px * 1.18), M + Math.min(fw, maxW - Math.round(60 * us)) - Math.round(6 * us), y + Math.round(px * 0.9), -Math.round(16 * us), ERA_PAL.ink, Math.max(3, Math.round(6 * us)));
       y += Math.round(px * 1.12) + Math.round(8 * us);
@@ -2106,8 +2082,8 @@ async function morePaint(ctx, spec, W, H, yShift, canvasOut) {
     y = gEyebrow(ctx, spec.eyebrow, M, y, "#FFFFFF", Math.round(24 * u));
     const figure = items[0] || "", unit = items[1] || "";
     if (figure) {
-      const px = fitFigure(ctx, figure, maxW, Math.round(320 * u * TS), G_HEAD);
-      ctx.font = "800 " + px + "px " + G_HEAD; ctx.textBaseline = "top"; ctx.fillStyle = "#FFFFFF"; ctx.fillText(figure, M, y);
+      const px = fitFigure(ctx, figure, maxW, Math.round(320 * u * TS), G_TITLE);
+      ctx.font = "800 " + px + "px " + G_TITLE; ctx.textBaseline = "top"; ctx.fillStyle = "#FFFFFF"; ctx.fillText(figure, M, y);
       const fw = ctx.measureText(figure).width, upx = Math.round(54 * u * TS);
       if (unit) {
         ctx.font = "700 " + upx + "px " + G_HEAD;
@@ -2130,7 +2106,7 @@ async function morePaint(ctx, spec, W, H, yShift, canvasOut) {
       ctx.font = "500 " + IB + "px " + G_BODY; const bl = r[1] ? gWrap(ctx, r[1], textW) : [];
       const h = Math.max(Math.round(110 * us), Math.round(36 * us) + hl.length * Math.round(IH * 1.2) + (bl.length ? Math.round(4 * us) + bl.length * IBL : 0));
       gPanel(ctx, M, y, maxW, h, { fill: "rgba(255,255,255,.11)", shadow: false, stroke: "rgba(255,255,255,.2)", r: 22 });
-      ctx.font = "800 " + Math.round(48 * us) + "px " + G_HEAD; ctx.fillStyle = GRID_PAL.yellow; ctx.textBaseline = "top";
+      ctx.font = "800 " + Math.round(48 * us) + "px " + G_TITLE; ctx.fillStyle = GRID_PAL.yellow; ctx.textBaseline = "top";
       ctx.fillText(String(i + 1), M + Math.round(34 * us), y + Math.round((h - 48 * us) / 2 - 4 * us));
       let ty = y + Math.round(18 * us); ctx.font = "700 " + IH + "px " + G_HEAD; ctx.fillStyle = "#FFFFFF";
       for (const l of hl) { ctx.fillText(l, textX, ty); ty += Math.round(IH * 1.2); }
@@ -2179,12 +2155,11 @@ async function morePaint(ctx, spec, W, H, yShift, canvasOut) {
               tilted before print, hand-lettered labels and arrows
    The picture is the slide's own (spec.bg, the post's picture or the one chosen): a slide with no picture is still complete,
    it simply has no panel. Words keep the ordinary fields (eyebrow, title, lead, items, note, footnote) so nothing about the
-   writer changes. Fonts are the ones already loaded for the other families (Poppins, Instrument Sans, JetBrains Mono, Caveat,
-   Playfair Display). No ctx.filter anywhere (iPhone Safari before 18 has none). */
+   writer changes. Fonts are the two every card uses. No ctx.filter anywhere (iPhone Safari before 18 has none). */
 const PIC_TPL = { i_title: 1, i_note: 1, i_hero: 1, i_step: 1 };
 const PIC_NOTE_MAX = 84, PIC_NOTE_PHOTO = 0.62, PIC_NOTE_PRINTS = [0.36, 0.24], PIC_NOTE_READ = 40;
 const PIC_PAL = { cream: "#F3ECE0", ink: "#15110E", muted: "#5F574D", blue: "#2F6BE0", mono: "#2E4B47", orange: "#F28A24", paper: "#F4F4F2" };
-const PIC_SERIF = '"Playfair Display", Georgia, "Times New Roman", serif';
+const PIC_SERIF = TITLE_SERIF;
 
 function picRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 /* Crumpled paper without an image file: a pale base, many faint triangular facets in slightly lighter and darker greys, and a few
@@ -2285,7 +2260,7 @@ function picCentered(ctx, lines, cx, y, lh) { ctx.textAlign = "center"; ctx.text
 async function renderPicCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = styleCtx(c.getContext("2d"), spec);
+  const ctx = c.getContext("2d");
   try { await document.fonts.ready; } catch (e) { }
   /* Each of these layouts already sizes its own headline to its room (picFit). What it could not do was give way as a whole: a
      long lead ran on under the picture, the pill or the source line. So the finished layout is measured, and a card that is
@@ -2372,15 +2347,15 @@ async function picCardPaint(ctx, spec, W, H, canvasOut) {
     /* The type is the largest that fits the room (16 Nov 2026: a note with two short lines sat small at the top of a bare card).
        It starts well above the old 44 and comes down until every paragraph fits; a chosen text size starts where it always did. */
     const px00 = Math.round((spec.type_size ? 44 : PIC_NOTE_MAX) * u * TS);
-    const longest = (size) => { ctx.font = "500 " + size + "px " + G_MONO; try { ctx.letterSpacing = Math.round(size * 0.06) + "px"; } catch (e) { }
-      return Math.max(0, ...paras.join(" ").split(/\s+/).map((x) => ctx.measureText(x).width)); };
+    // the note's first paragraph is its title when the slide has one: the serif, like every title
+    const noteFont = (i, size) => { ctx.font = (i === 0 && title ? "700 " + size + "px " + G_TITLE : "500 " + size + "px " + G_MONO); try { ctx.letterSpacing = Math.round(size * 0.06) + "px"; } catch (e) { } };
+    const longest = (size) => Math.max(0, ...paras.map((p, i) => { noteFont(i, size); return Math.max(...p.split(/\s+/).map((x) => ctx.measureText(x).width)); }));
     let pxTop = px00;
     while (pxTop > Math.round(44 * u) && longest(pxTop) > maxW) pxTop -= 2;          // never so large that a word is cut in two
     let px = pxTop, lines = [], lh = 0, gap = 0, noteH = 0, photoW = 0, photoH = 0;
     const fitWords = (roomH) => {
       for (px = pxTop; ; px -= 2) {
-        ctx.font = "500 " + px + "px " + G_MONO; try { ctx.letterSpacing = Math.round(px * 0.06) + "px"; } catch (e) { }
-        lh = Math.round(px * 1.5); gap = Math.round(px * 0.9); lines = paras.map((p) => gWrap(ctx, p, maxW));
+        lh = Math.round(px * 1.5); gap = Math.round(px * 0.9); lines = paras.map((p, i) => { noteFont(i, px); return gWrap(ctx, p, maxW); });
         noteH = lines.reduce((a, l) => a + l.length * lh, 0) + gap * Math.max(0, lines.length - 1);
         if (noteH <= roomH || px <= Math.round(28 * u)) return;
       }
@@ -2396,7 +2371,7 @@ async function picCardPaint(ctx, spec, W, H, canvasOut) {
     const noteShift = Math.max(0, Math.round((bottom - top - noteH - (showPrint ? photoGap + photoH : 0)) / 2));
     y += noteShift;
     ctx.fillStyle = PIC_PAL.mono; let yy = top + noteShift;
-    for (const block of lines) { for (const l of block) { ctx.fillText(l, M, yy); yy += lh; } yy += gap; }
+    for (const [i, block] of lines.entries()) { noteFont(i, px); for (const l of block) { ctx.fillText(l, M, yy); yy += lh; } yy += gap; }
     try { ctx.letterSpacing = "0px"; } catch (e) { }
     if (showPrint) {
       const px0 = W - M - photoW - Math.round(10 * u), py0 = Math.min(bottom - photoH, y + photoGap);
@@ -2440,7 +2415,7 @@ async function picCardPaint(ctx, spec, W, H, canvasOut) {
     const accentTitle = /\*[^*]+\*/.test(spec.title || "") ? String(spec.title) : String(spec.title || "").replace(/^(\S+(?:\s+\S+)?)/, "*$1*");
     let hpx = Math.round(112 * u * TS), lines;
     for (; ; hpx -= 4) {
-      ctx.font = "800 " + hpx + "px " + G_HEAD; lines = gWrap(ctx, stripEmph(accentTitle), colW);
+      ctx.font = "800 " + hpx + "px " + G_TITLE; lines = gWrap(ctx, stripEmph(accentTitle), colW);
       const widest = Math.max(0, ...stripEmph(accentTitle).split(/\s+/).map((w) => ctx.measureText(w).width));      // never break a word in two
       if ((widest <= colW && lines.length * Math.round(hpx * 1.0) <= Math.round(H * 0.4)) || hpx <= Math.round(40 * u * K)) break;
     }
@@ -2452,12 +2427,12 @@ async function picCardPaint(ctx, spec, W, H, canvasOut) {
     if (heroText) { y += Math.round(28 * u * K); y = gPara(ctx, heroText, x0, y, colW, Math.round(34 * u * TS), Math.round(46 * u * TS), PIC_PAL.ink, 500); }
     if (stat) {
       // the pill hangs at 70% of the card when the words end above it, and follows them when they run longer; never past the floor
-      const spx = Math.round(40 * u * K); ctx.font = "800 " + spx + "px " + G_HEAD;
+      const spx = Math.round(40 * u * K); ctx.font = "800 " + spx + "px " + G_TITLE;
       const pw2 = Math.min(colW, Math.round(ctx.measureText(stat).width + 150 * u * K)), ph2 = Math.round(88 * u * K);
       const py2 = Math.max(y + Math.round(44 * u * K), Math.min(Math.round(H * 0.7), limit - ph2));
       ctx.save(); ctx.shadowColor = "rgba(150,70,0,.25)"; ctx.shadowBlur = Math.round(18 * u); ctx.shadowOffsetY = Math.round(8 * u);
       ctx.fillStyle = PIC_PAL.orange; gRound(ctx, x0, py2, pw2, ph2, Math.round(20 * u)); ctx.fill(); ctx.restore();
-      ctx.fillStyle = "#FFFFFF"; ctx.font = "800 " + spx + "px " + G_HEAD; ctx.fillText(stat, x0 + Math.round(26 * u * K), py2 + Math.round((ph2 - spx) / 2) - Math.round(spx * 0.06));
+      ctx.fillStyle = "#FFFFFF"; ctx.font = "800 " + spx + "px " + G_TITLE; ctx.fillText(stat, x0 + Math.round(26 * u * K), py2 + Math.round((ph2 - spx) / 2) - Math.round(spx * 0.06));
       picBolt(ctx, x0 + pw2 - Math.round(96 * u * K), py2 - Math.round(20 * u * K), Math.round(110 * u * K), "#2A1606");
       y = Math.max(y, py2 + ph2);
     }
@@ -2465,8 +2440,8 @@ async function picCardPaint(ctx, spec, W, H, canvasOut) {
     gPaper(ctx, W, H, false);
     const label = String(spec.eyebrow || "").trim() || (spec.stream === "linkedin" ? "step" : "langkah");
     const phW = Math.round(W * 0.46), labelMax = W - M - phW - M;           // the label stays left of the phone
-    let lpx = Math.round(130 * u); ctx.font = "700 italic " + lpx + "px " + G_MARK;
-    while (ctx.measureText(label).width > labelMax && lpx > Math.round(60 * u)) { lpx -= 4; ctx.font = "700 italic " + lpx + "px " + G_MARK; }
+    let lpx = Math.round(100 * u); ctx.font = "700 " + lpx + "px " + G_TITLE;
+    while (ctx.measureText(label).width > labelMax && lpx > Math.round(60 * u)) { lpx -= 4; ctx.font = "700 " + lpx + "px " + G_TITLE; }
     ctx.fillStyle = PIC_PAL.ink; ctx.fillText(gWrap(ctx, label, labelMax)[0] || "", M, Math.round(96 * u));
     const colW = Math.round(W * 0.4), ty = Math.round(250 * u);
     yTop = ty;
@@ -2482,15 +2457,15 @@ async function picCardPaint(ctx, spec, W, H, canvasOut) {
        label ended under the floor whatever the words were. The print takes the room that is left, between 16% and 30% of the
        card's width, and whatever still does not fit is the whole card's to shrink. */
     const after = spec.stream === "linkedin" ? "after" : "selepas", before = spec.stream === "linkedin" ? "before" : "sebelum";
-    const aPx = Math.round(58 * u * K), bPx = Math.round(54 * u * K);
+    const aPx = Math.round(40 * u * K), bPx = Math.round(38 * u * K);
     const lx = M + Math.round(colW * 0.35), ly = Math.max(y + Math.round(30 * u * K), Math.min(Math.round(H * 0.4), limit - Math.round(W * 0.16 * 1.12) - aPx - bPx - Math.round(70 * u * K)));
-    ctx.font = "700 italic " + aPx + "px " + G_MARK; ctx.fillStyle = PIC_PAL.ink; ctx.fillText(after, lx, ly);
+    ctx.font = "700 " + aPx + "px " + G_MARK; ctx.fillStyle = PIC_PAL.ink; ctx.fillText(after, lx, ly);
     picArrow(ctx, lx + Math.round(150 * u * K), ly + Math.round(30 * u * K), phx - Math.round(10 * u), ly + Math.round(80 * u * K), PIC_PAL.ink, Math.round(4 * u), 0.2);
     const polTop = ly + aPx + Math.round(34 * u * K), bRoom = bPx + Math.round(26 * u * K);
     const polW = Math.round(Math.max(W * 0.16, Math.min(W * 0.3, (limit - polTop - bRoom) / 1.12)));
     const polY = Math.max(polTop, Math.min(limit - bRoom - Math.round(polW * 1.12), Math.round(H * 0.56)));
     const polH = picPolaroid(ctx, im, M, polY, polW, -0.05, 1.8, 0.2, 0.4);
-    ctx.font = "700 italic " + bPx + "px " + G_MARK; ctx.fillStyle = PIC_PAL.ink; ctx.fillText(before, M + Math.round(polW * 0.3), polY + polH + Math.round(10 * u * K));
+    ctx.font = "700 " + bPx + "px " + G_MARK; ctx.fillStyle = PIC_PAL.ink; ctx.fillText(before, M + Math.round(polW * 0.3), polY + polH + Math.round(10 * u * K));
     y = Math.max(y, polY + polH + Math.round(10 * u * K) + bPx);
   }
   gSourceLine(ctx, W, H, M, u, spec.chip_label || (spec.footnote ? "Sumber" : ""), spec.footnote || "", false);
@@ -2500,9 +2475,9 @@ async function picCardPaint(ctx, spec, W, H, canvasOut) {
 
 /* ===================== the hand-drawn family =================================
    Wan, 13 Nov 2026: the Excalidraw look he approved for posters — grey-blue board, a white card with wobbly
-   hand-drawn borders, Permanent Marker headings with a yellow highlighter phrase, Open Sans body, a
+   hand-drawn borders, Lora headings with a yellow highlighter phrase, Open Sans body, a
    "HEAD TO HEAD" ✓/✗ table and a green RECOMMENDED box. It draws with canvas (no ctx.filter — iPhone Safari
-   before 18 has none), reusing the fonts.css faces (Permanent Marker + Open Sans added for this family).
+   before 18 has none).
    Three templates:
      h_poster  the one-card 4:5 poster: hook headline (marker, highlighted key phrase), a wobbly card of points,
                a "HEAD TO HEAD" two-column ✓/✗ table when the points are "Label | detail" pairs, and a green
@@ -2512,8 +2487,8 @@ async function picCardPaint(ctx, spec, W, H, canvasOut) {
    A slide with no picture is still complete (this family does not use spec.bg). */
 const HAND_PAL = { board: "#dbe4eb", card: "#ffffff", ink: "#111111", muted: "#4a4a4a", hl: "#f1c40f", hlEdge: "#e0b50c",
   navy: "#2c3e50", blue: "#2980b9", green: "#27ae60", orange: "#d35400", purple: "#8e44ad", red: "#c0392b", line: "#bdc3c7" };
-const HAND_HEAD = TITLE_SERIF;                       // 6 Dec 2026: the serif title (was Permanent Marker)
-const HAND_BODY = BODY_SANS;                         // ... and Calibri for the words (was Open Sans)
+const HAND_HEAD = TITLE_SERIF;
+const HAND_BODY = BODY_SANS;
 
 /* A hand-drawn wobbly rounded rectangle: two passes, the second offset, so the border reads as marker ink. */
 function handCard(ctx, x, y, w, h, colour, lw) {
@@ -2543,7 +2518,7 @@ function handHl(ctx, x, y, w, h) {
 function handTitle(ctx, title, x, y, maxW, px, centre) {
   const t = stripEmph(title || "").trim();
   if (!t) return y;
-  ctx.font = "400 " + px + "px " + HAND_HEAD; ctx.textBaseline = "top";
+  ctx.font = "700 " + px + "px " + HAND_HEAD; ctx.textBaseline = "top";
   const words = t.split(/\s+/).filter(Boolean).flatMap((w) => hardSplit(ctx, w, maxW));      // a long reference is split, never run off the card
   // find the phrase the writer marked with *asterisks*, else highlight the first two words
   let hlSpan = [0, 0];
@@ -2590,7 +2565,7 @@ function handTable(ctx, title, items, x, y, maxW, maxH, u, f = 1) {
   const pairs = rows.filter((s) => s.includes("|")).map((s) => { const [a, b] = s.split("|"); return [a.trim(), b.trim()]; });
   if (pairs.length < 2 || !pairs.some(([, b]) => skMarkOf(b))) return y;      // not a yes/no table: the caller draws heading + detail
   ctx.save();
-  ctx.font = "400 " + Math.round(30 * u * f) + "px " + HAND_HEAD; ctx.fillStyle = HAND_PAL.ink; ctx.textBaseline = "top";
+  ctx.font = "700 " + Math.round(30 * u * f) + "px " + HAND_HEAD; ctx.fillStyle = HAND_PAL.ink; ctx.textBaseline = "top";
   ctx.textAlign = "center"; ctx.fillText(t, x + maxW / 2, y); ctx.textAlign = "left"; y += Math.round(44 * u * f);
   const labs = pairs.map(([a]) => (a[0] === "*" ? stripEmph(a) : a));
   // a tick or a cross only where the cell IS a yes or a no (16 Nov 2026: "NPRA tidak menilai keselamatan" was getting a cross)
@@ -2652,7 +2627,7 @@ function handPaint(ctx, spec, W, H, fill, shift) {
   ctx.textBaseline = "top";
   // the headline grows with the rest, but never past the size at which its longest word still fits (its wrapper does not cut
   // a word, so "BERTANGGUNGJAWAB" would run off the card); the points keep growing without it
-  ctx.font = "400 " + Math.round(48 * u) + "px " + HAND_HEAD;
+  ctx.font = "700 " + Math.round(48 * u) + "px " + HAND_HEAD;
   const wordW = Math.max(0, ...stripEmph(title).split(/\s+/).filter(Boolean).map((x) => ctx.measureText(x).width));
   const tf = f < 1 ? f : Math.max(1, Math.min(f, wordW > 0 ? (innerW / wordW) * 0.97 : f));
   y = handTitle(ctx, title, cardX + pad, y, innerW, Math.round(48 * u * tf), true);
@@ -2691,7 +2666,7 @@ function handPaint(ctx, spec, W, H, fill, shift) {
 async function renderHandCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = styleCtx(c.getContext("2d"), spec);
+  const ctx = c.getContext("2d");
   try { await document.fonts.ready; } catch (e) { }
   const u = W / 1080, z = handZone(H, u);
   const probe = handPaint(measureProxy(ctx), spec, W, H, 1, 0);
@@ -2711,7 +2686,7 @@ async function renderHandCard(spec) {
 /* ---- FOUR POSTER LOOKS: MARKER, TORN PAPER, COLOUR BLOCKS, NEON (Wan, 16 Nov 2026: four pictures of one comparison poster,
    "masukkan semua jenis style design sebagai single card, carousel"). The four pictures are ONE layout in four dresses, so this
    is one layout engine with four skins, not four painters that would drift apart:
-     marker  cream paper, Permanent Marker headline, red rings and ruled rows, a solid red block for the pick;
+     marker  cream paper, Lora headline, red rings and ruled rows, a solid red block for the pick;
      torn    beige ground, each point on its own torn strip of pastel paper, a dark green strip for the pick;
      block   cream ground, solid rounded colour blocks with white type, white pills for the ticks, a yellow pick;
      neon    a dark ground, glowing outlined boxes in white, blue, green and orange, a pink pick.
@@ -2746,11 +2721,6 @@ const SKIN_TPL = Object.fromEntries(Object.keys(SKIN_OF).flatMap((p) => SKIN_PAR
 const HOUSE_PARTS = ["time", "heat", "flow", "fact"];
 const HOUSE_LETTERS = ["w", "f", "x"];
 for (const p of HOUSE_LETTERS) for (const part of HOUSE_PARTS) SKIN_TPL[p + "_" + part] = 1;
-const SK_MARK = '"Permanent Marker", Caveat, cursive';
-const SK_HAND = 'Caveat, "Permanent Marker", cursive';
-const SK_SANS = 'Poppins, "Instrument Sans", system-ui, sans-serif';
-const SK_TEXT = '"Open Sans", "Instrument Sans", sans-serif';
-/* headK / bodyK: Caveat is drawn small for its size, so a Caveat line is set this much larger to read as large as the others */
 /* The three house styles share their inside pages (the Canva carousels did) and differ in the veil of their front pages and the
    colour of the eyebrow, the bullets and the marked word: teal #00585C, green #064329, black (charcoal) #12211C. */
 const HOUSE = { teal: { veil: [0, 88, 92], accent: "#00585C", pick: "#064329" },
@@ -2760,23 +2730,20 @@ export const HOUSE_LOOKS = Object.keys(HOUSE);
 function houseSkins() {
   return Object.fromEntries(Object.entries(HOUSE).map(([k, h]) => [k, {
     ground: "#F2F2F4", ink: "#064329", muted: "#3D5A50", accent: h.accent, eyebrow: h.accent, yes: "#00585C", no: "#C0392B",
-    head: SK_SANS, headW: 700, headK: 1, body: SK_TEXT, bodyW: 400, bodyK: 1, house: true,
+    house: true,
     fills: ["#064329", h.accent, "#008080"], onFill: "#064329", pick: { fill: h.pick, ink: "#FFFFFF" },
     front: { ground: "rgb(" + h.veil.join(",") + ")", ink: "#FFFFFF", muted: "#DCEFEC", eyebrow: "#DCEFEC", accent: "#F6CEA0", dark: true,
       veil: "rgba(" + h.veil.join(",") + ",.86)" } }]));
 }
 const SKINS = {
   marker: { ground: "#F5EFE2", ink: "#171717", muted: "#4E4A44", accent: "#D7263D", yes: "#171717", no: "#D7263D",
-    head: SK_MARK, headW: 400, headK: 1, body: SK_HAND, bodyW: 700, bodyK: 1.24, caps: true,
     fills: null, onFill: "#171717", pick: { fill: "#D7263D", ink: "#FFFFFF" } },
   torn: { ground: "#E9DFCB", ink: "#1E2A24", muted: "#55584F", accent: "#C8553D", yes: "#2E7D4F", no: "#C8553D",
-    head: SK_HAND, headW: 700, headK: 1.2, body: SK_HAND, bodyW: 700, bodyK: 1.24, caps: true,
     fills: ["#F7C8C2", "#BFD9EE", "#CBE3C3", "#F6E3A1", "#D9CBEA"], onFill: "#1E2A24", pick: { fill: "#23473A", ink: "#FFFFFF" } },
   block: { ground: "#F4EDE1", ink: "#14213D", muted: "#4B5568", accent: "#F26B21", yes: "#1E9E5A", no: "#D7263D",
-    head: SK_SANS, headW: 800, headK: 0.9, body: SK_SANS, bodyW: 600, bodyK: 0.94,
     fills: ["#14213D", "#2F6FDE", "#1E9E5A", "#F26B21"], onFill: "#FFFFFF", pill: "#FFFFFF", pick: { fill: "#FFC93C", ink: "#14213D" } },
   neon: { ground: "#0B0E17", ink: "#F4F7FF", muted: "#A9B4CC", accent: "#FF4FA3", yes: "#4DFFA1", no: "#FF5C7A",
-    head: SK_HAND, headW: 700, headK: 1.2, body: SK_SANS, bodyW: 600, bodyK: 0.94, glow: true, dark: true,
+    glow: true, dark: true,
     fills: ["#F4F7FF", "#4DB8FF", "#4DFFA1", "#FFA63D"], pick: { fill: "#FF4FA3", ink: "#FFD3E8" } },
   /* FOUR MORE (Wan, 16 Nov 2026, four further posters: "add these poster design also"). The same five slides, four more dresses:
        deck   a white card on a grey-blue board; each point an outlined card in its own colour with a marker heading (two to a
@@ -2789,18 +2756,18 @@ const SKINS = {
        strip  torn strips again, but a comparison is ONE strip per row: the name, a value at the right, the details, and the
               yes and no answers in a line as "tick, column name". */
   deck: { ground: "#DCE3EB", ink: "#2C3E50", muted: "#66727F", accent: "#2C3E50", hilite: "#F4D03F", yes: "#27AE60", no: "#C0392B",
-    head: SK_MARK, headW: 400, headK: 0.96, body: SK_TEXT, bodyW: 400, boldW: 700, bodyK: 0.92, caps: true, itemHead: SK_MARK, headFromBox: true, grid: true,
-    fills: ["#2C3E50", "#2E86C1", "#27AE60", "#D35400", "#8E44AD"], onFill: "#2C3E50", rowRule: "line", tableHead: { face: SK_MARK, w: 400, k: 1.05 },
+    itemHead: true, headFromBox: true, grid: true,
+    fills: ["#2C3E50", "#2E86C1", "#27AE60", "#D35400", "#8E44AD"], onFill: "#2C3E50", rowRule: "line", tableHead: {},
     pick: { fill: "#27AE60", ink: "#2C3E50", head: "#1E8E4E" } },
   chalk: { ground: "#2F4A3D", ink: "#F4F1E6", muted: "#C5D0C2", accent: "#F2DC7A", yes: "#9FE0A6", no: "#F29AA6",
-    head: SK_HAND, headW: 700, headK: 1.2, body: SK_HAND, bodyW: 700, bodyK: 1.24, dark: true, headFromBox: true,
-    fills: ["#F4F1E6", "#8EC5F0", "#9FE0A6", "#F2B880"], onFill: "#F4F1E6", rowRule: "dash", tableHead: { face: SK_HAND, w: 700, k: 1.4 },
+    dark: true, headFromBox: true,
+    fills: ["#F4F1E6", "#8EC5F0", "#9FE0A6", "#F2B880"], onFill: "#F4F1E6", rowRule: "dash", tableHead: {},
     pick: { fill: "#F2DC7A", ink: "#F4F1E6", head: "#9FE0A6" } },
   metro: { ground: "#FAF8F2", ink: "#1F2A33", muted: "#56616B", accent: "#1F7A3E", yes: "#1F7A3E", no: "#C0392B",
-    head: SK_HAND, headW: 700, headK: 1.25, body: SK_HAND, bodyW: 700, bodyK: 1.24, rail: true,
+    rail: true,
     fills: ["#1F2A33", "#2D62E0", "#1F7A3E", "#C2410C"], onFill: "#FFFFFF", pick: { fill: "#17502F", ink: "#FFFFFF", head: "#FFFFFF" } },
   strip: { ground: "#E4D6BA", ink: "#3A2A22", muted: "#6A5A4A", accent: "#9A4F2A", yes: "#2E7D4F", no: "#C0392B",
-    head: SK_HAND, headW: 700, headK: 1.25, body: SK_HAND, bodyW: 700, bodyK: 1.24, inline: true,
+    inline: true,
     fills: ["#F1E9DB", "#A9C8E8", "#A9D29B", "#EDB58B"], onFill: "#3A2A22", pick: { fill: "#2B5F3F", ink: "#FFFFFF" } },
   /* TEAL, GREEN AND BLACK, THE HOUSE STYLES (Wan, 16 Dec 2026: "Template 2 teal" as the house carousel style, then "9 posting
      teal next 9 posting green next 9 posting black", the three Canva carousels built that day; see houseSkins). The inside pages are pale paper (#F2F2F4): a dark-green serif headline (#064329), the eyebrow and the marked word
@@ -2813,18 +2780,18 @@ const SKINS = {
    hook slide: "make sure no space excess, make it fill the page, can add image if possible"). ERA's own paper, its black
    label, its red, and the supporting line in the red block, so the page still opens the ERA slides that follow it. */
 SKINS.kraft = { ground: "#EFE8DC", ink: "#151515", muted: "#5C574E", accent: "#D8232A", yes: "#151515", no: "#D8232A",
-  head: SK_SANS, headW: 800, headK: 0.9, body: SK_SANS, bodyW: 700, bodyK: 0.94, fills: null, onFill: "#151515",
+  fills: null, onFill: "#151515",
   pick: { fill: "#D8232A", ink: "#FFFFFF" }, eraPaper: true, badge: true, leadBlock: true };
-// 6 Dec 2026: every poster look, the Line map a guideline carousel is drawn in among them, takes the serif title and
-// Calibri for its words. caps off: a serif set in capitals reads worse, and Wan asked for it clear.
+// Every poster look, the Line map a guideline carousel is drawn in and the house styles among them, sets its titles in Lora bold and
+// its words in Open Sans (23 Dec 2026). caps off: a serif set in capitals reads worse, and Wan asked for it clear (6 Dec 2026).
 for (const S of Object.values(SKINS)) {
-  Object.assign(S, { head: TITLE_SERIF, headW: 700, headK: 1.0, body: BODY_SANS, bodyW: 400, boldW: 700, bodyK: 1.1, caps: false });
+  Object.assign(S, { head: TITLE_SERIF, headW: 700, body: BODY_SANS, bodyW: 400, boldW: 700, caps: false });
   if (S.itemHead) S.itemHead = BODY_SANS;
-  if (S.tableHead) S.tableHead = { face: BODY_SANS, w: 700, k: 1.08 };
+  if (S.tableHead) S.tableHead = { face: BODY_SANS, w: 700, k: 1 };
 }
-// THE CANVA LAYOUT (Wan, 16 Dec 2026: "MAKE SURE TEMPLATE CANVA IMPLEMENT 100% DEKAT SEMASA"): the house styles set their headline in
-// the Canva carousels' italic serif, flush left, as the Canva pages do; see houseChrome for the header, the rule and the footer
-for (const S of Object.values(SKINS)) if (S.house) Object.assign(S, { headW: "italic 400", left: true });
+// THE CANVA LAYOUT (Wan, 16 Dec 2026: "MAKE SURE TEMPLATE CANVA IMPLEMENT 100% DEKAT SEMASA"): the house styles set their words flush
+// left, as the Canva pages do; see houseChrome for the header, the rule and the footer
+for (const S of Object.values(SKINS)) if (S.house) S.left = true;
 /** The skin a spec is drawn in: its own override (the ERA front page), else the look its template belongs to. */
 const skinOf = (spec) => (spec.skin && SKINS[spec.skin] ? spec.skin : SKIN_OF[spec.template[0]]);
 /* SKIN_MAX was 1.7 until 16 Nov 2026 (auto-fit): a slide of one short point then filled a third of its card. */
@@ -3057,7 +3024,7 @@ function skNum(ctx, S, look, n, cx, cy, r, colour, u, rnd) {
     ctx.globalAlpha = 1; ctx.fillStyle = S.accent; ctx.font = "700 " + Math.round(r * 1.1) + "px " + BODY_SANS; ctx.fillText(label, cx, cy + r * 0.06);
   } else if (look === "deck") {
     ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#FFFFFF"; ctx.font = "800 " + Math.round(r * 1.05) + "px " + SK_SANS; ctx.fillText(label, cx, cy + r * 0.06);
+    ctx.fillStyle = "#FFFFFF"; ctx.font = "800 " + Math.round(r * 1.05) + "px " + BODY_SANS; ctx.fillText(label, cx, cy + r * 0.06);
   } else if (look === "chalk") {
     ctx.strokeStyle = colour; ctx.lineWidth = Math.max(2, 3 * u); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = colour; ctx.font = "700 " + Math.round(r * 1.2) + "px " + BODY_SANS; ctx.fillText(label, cx, cy + r * 0.04);
@@ -3071,11 +3038,11 @@ function skNum(ctx, S, look, n, cx, cy, r, colour, u, rnd) {
     ctx.fillStyle = "#FFFFFF"; ctx.font = "700 " + Math.round(r * 1.15) + "px " + BODY_SANS; ctx.fillText(label, cx, cy + r * 0.04);
   } else if (look === "block") {
     ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = S.ink; ctx.font = "800 " + Math.round(r * 1.05) + "px " + SK_SANS; ctx.fillText(label, cx, cy + r * 0.06);
+    ctx.fillStyle = S.ink; ctx.font = "800 " + Math.round(r * 1.05) + "px " + BODY_SANS; ctx.fillText(label, cx, cy + r * 0.06);
   } else {
     ctx.strokeStyle = colour; ctx.lineWidth = Math.max(2, 3.5 * u); ctx.shadowColor = colour; ctx.shadowBlur = Math.round(14 * u);
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = colour; ctx.font = "700 " + Math.round(r * 1.05) + "px " + SK_SANS; ctx.fillText(label, cx, cy + r * 0.06);
+    ctx.fillStyle = colour; ctx.font = "700 " + Math.round(r * 1.05) + "px " + BODY_SANS; ctx.fillText(label, cx, cy + r * 0.06);
   }
   ctx.restore();
 }
@@ -3098,14 +3065,12 @@ function skTitle(ctx, S, look, text, x, y, w, px, u, ink, accent) {
   for (const tok of gTokens(S.caps ? raw.toUpperCase() : raw, ink, accent)) {
     const lead = /^\s/.test(tok.t), trail = /\s$/.test(tok.t);
     tok.t.split(/\s+/).filter(Boolean).forEach((wd, k) => {
-      hardSplit(ctx, wd, w - skLean(S, px)).forEach((part, j) => words.push({ t: part, c: tok.c, glue: k === 0 && j === 0 && !lead && !spaced && words.length > 0 }));
+      hardSplit(ctx, wd, w).forEach((part, j) => words.push({ t: part, c: tok.c, glue: k === 0 && j === 0 && !lead && !spaced && words.length > 0 }));
     });
     spaced = trail || !tok.t.trim();
   }
   const sp = ctx.measureText(" ").width, lines = [];
-  /* A handwriting face leans past its own advance width (the l of "label" in Caveat ends well right of where the next letter
-     would start), and at hook size that lean reached the edge of the card. Its lines are wrapped a little short of the column. */
-  const wFit = w - skLean(S, px);
+  const wFit = w;
   let line = [], lw = 0;
   for (let i = 0; i < words.length; i++) {
     // a word and the pieces glued to it are measured and placed as one
@@ -3116,7 +3081,7 @@ function skTitle(ctx, S, look, text, x, y, w, px, u, ink, accent) {
     i = j;
   }
   if (line.length) lines.push({ line, lw });
-  const lh = Math.round(px * (S.head === SK_HAND ? 0.98 : 1.14));
+  const lh = Math.round(px * 1.14);
   ctx.save(); ctx.textAlign = "left";
   for (const L of lines) {
     let cx = S.left ? x : x + (w - L.lw) / 2;
@@ -3127,8 +3092,6 @@ function skTitle(ctx, S, look, text, x, y, w, px, u, ink, accent) {
       ctx.fillStyle = lit ? ink : wd.c;
       if (S.glow) { ctx.shadowColor = wd.c; ctx.shadowBlur = Math.round(20 * u); }
       ctx.fillText(wd.t, cx, y);
-      // Caveat has one weight and it is a light one at headline size: a stroke in the same colour gives it the weight of a brush
-      if (S.head === SK_HAND) { ctx.strokeStyle = wd.c; ctx.lineWidth = Math.max(1, px * 0.022); ctx.lineJoin = "round"; ctx.strokeText(wd.t, cx, y); }
       cx += ctx.measureText(wd.t).width + sp;
     }
     y += lh;
@@ -3136,12 +3099,11 @@ function skTitle(ctx, S, look, text, x, y, w, px, u, ink, accent) {
   ctx.restore();
   return y;
 }
-const skLean = (S, px) => (S.head === SK_HAND ? px * 0.2 : S.head === SK_MARK ? px * 0.06 : 0);
-const skBodyFont = (S, px, bold) => (bold ? (S.boldW || (S.body === SK_SANS ? 800 : S.bodyW)) : S.bodyW) + " " + Math.round(px * S.bodyK) + "px " + S.body;
+const skBodyFont = (S, px, bold) => (bold ? S.boldW : S.bodyW) + " " + Math.round(px) + "px " + S.body;
 /* the heading of one point: a look may set it in its marker face (deck), else it is the body face in bold */
-const skItemFont = (S, px) => (S.itemHead ? "400 " + Math.round(px * 1.02) + "px " + S.itemHead : skBodyFont(S, px, true));
+const skItemFont = (S, px) => (S.itemHead ? "700 " + Math.round(px) + "px " + S.itemHead : skBodyFont(S, px, true));
 const skItemHead = (S, t) => (S.itemHead ? String(t).toUpperCase() : t);
-const skBodyLh = (S, px) => Math.round(px * S.bodyK * (S.body === SK_HAND ? 1.02 : 1.3));
+const skBodyLh = (S, px) => Math.round(px * 1.3);
 
 /* The points as a column of containers. `numbered` puts the look's number in front. Every point is drawn, whole.
    Three looks lay the column out their own way: deck sets four or more points two to a row; metro puts the numbers on a line
@@ -3182,7 +3144,7 @@ function skList(ctx, S, look, items, x, y, w, u, f, rnd, numbered) {
       const top = Math.max(c.hl.length, c.vl.length);
       let ty = y + Math.round((h - (top + c.dl.length) * lh) / 2);
       const tx = bx + padX + numW, glow = S.glow ? colour : "";
-      const headC = S.headFromBox ? fill : (S.body === SK_HAND && !S.rail && !S.inline ? S.accent : colour);   // one-weight handwriting cannot go bold: the heading takes the accent
+      const headC = S.headFromBox ? fill : colour;
       if (c.hl.length) { ctx.font = skItemFont(S, px); skLines(ctx, c.hl, tx, ty, c.tw, lh, headC, centred, glow, u); }
       if (c.vl.length) {
         ctx.save(); ctx.font = skItemFont(S, px); ctx.fillStyle = colour; ctx.textAlign = "right"; ctx.textBaseline = "top";
@@ -3220,7 +3182,7 @@ function skTable(ctx, S, look, items, x, y, w, u, f, rnd) {
   const px = 30 * u * f, lh = skBodyLh(S, px);
   if (header) {
     // the headings come down in size until their longest word fits its column: a heading broken mid-word reads as a mistake
-    const TH = S.tableHead || { face: SK_SANS, w: 700, k: 1 };
+    const TH = S.tableHead || { face: BODY_SANS, w: 700, k: 1 };
     const thFont = (hp) => TH.w + " " + Math.round(hp * TH.k) + "px " + TH.face;
     let hpx = 23 * u * f;
     const fitsCol = () => header.every((c, k) => String(c).toUpperCase().split(/\s+/).every((wd) => ctx.measureText(wd).width <= (k ? restW : firstW) - Math.round(10 * u)));
@@ -3374,8 +3336,8 @@ function skLineMap(ctx, S, look, header, rows, x, y, w, u, f, rnd) {
 /* The highlight block with words in it: an optional headline and a body, both centred. */
 function skPick(ctx, S, look, head, body, x, y, w, u, f, rnd, headPx) {
   const padX = Math.round(34 * u * f), padY = Math.round(26 * u * f), tw = w - padX * 2;
-  const hpx = Math.round((headPx || 50) * u * f * S.headK), bpx = 33 * u * f, blh = skBodyLh(S, bpx);
-  const hlh = Math.round(hpx * (S.head === SK_HAND ? 0.98 : 1.14));
+  const hpx = Math.round((headPx || 50) * u * f), bpx = 33 * u * f, blh = skBodyLh(S, bpx);
+  const hlh = Math.round(hpx * 1.14);
   const headText = S.caps ? stripEmph(head).toUpperCase() : stripEmph(head);
   ctx.font = S.headW + " " + hpx + "px " + S.head; const hl = head ? gWrap(ctx, headText, tw) : [];
   ctx.font = skBodyFont(S, bpx, false); const bl = body ? gWrap(ctx, body, tw) : [];
@@ -3423,7 +3385,7 @@ function skFoot(ctx, spec, W, H, u, M, band) {
   const footnote = String(spec.footnote || "").trim();
   if (!footnote) return { lines: [], lh: 0, y: H, bottom: H - Math.round((band ? 40 : 84) * u) };
   const px = Math.round(22 * u), lh = Math.round(30 * u);
-  ctx.font = "400 " + px + "px " + SK_TEXT;
+  ctx.font = "400 " + px + "px " + BODY_SANS;
   const lines = gWrap(ctx, (spec.stream === "linkedin" ? "Source: " : "Sumber: ") + footnote, W - M * 2);
   const y = H - Math.round(50 * u) - lines.length * lh;
   return { lines, lh, y, px, bottom: y - Math.round(26 * u) };
@@ -3437,10 +3399,10 @@ function skWordCap(ctx, spec, W) {
   const u = W / 1080, w = W - Math.round(64 * u) * 2 - (part === "pick" ? Math.round(34 * u) * 2 : 0);
   const raw = stripEmph(spec.title || "").trim();
   if (!raw) return Infinity;
-  const px = Math.round((SKIN_TITLE_PX[part] || 66) * u * S.headK);
+  const px = Math.round((SKIN_TITLE_PX[part] || 66) * u);
   ctx.font = S.headW + " " + px + "px " + S.head;
   // the lean of a handwriting face grows with the type, so it is added to the word, not taken off the column
-  const widest = Math.max(...(S.caps ? raw.toUpperCase() : raw).split(/\s+/).map((x) => ctx.measureText(x).width)) + skLean(S, px);
+  const widest = Math.max(...(S.caps ? raw.toUpperCase() : raw).split(/\s+/).map((x) => ctx.measureText(x).width));
   return widest > 0 ? (w / widest) * 0.97 : Infinity;
 }
 function skinPaint(ctx, spec, W, H, f, shift) {
@@ -3462,18 +3424,18 @@ function skinPaint(ctx, spec, W, H, f, shift) {
     // the Canva label: capitals, bold, flush left under the rule (on a front page, lower, over the picture)
     ctx.save(); ctx.fillStyle = S.eyebrow || S.muted; ctx.textBaseline = "top"; ctx.textAlign = "left";
     const ebText = String(spec.eyebrow).toUpperCase();
-    fitLinePx(ctx, ebText, w, Math.round(28 * u), Math.round(16 * u), (q) => "700 " + q + "px " + SK_TEXT);
+    fitLinePx(ctx, ebText, w, Math.round(28 * u), Math.round(16 * u), (q) => "700 " + q + "px " + BODY_SANS);
     ctx.fillText(gWrap(ctx, ebText, w)[0] || "", M, Math.round((front ? HOUSE_F.labelFront : HOUSE_F.label) * u)); ctx.restore();
   } else if (spec.eyebrow && S.badge) eraBadge(ctx, W, u, M, spec.eyebrow, spec);
   else if (spec.eyebrow) {
-    ctx.save(); ctx.font = "700 " + Math.round(21 * u) + "px " + SK_SANS; ctx.fillStyle = S.eyebrow || S.muted; ctx.textBaseline = "top"; ctx.textAlign = "center";
+    ctx.save(); ctx.font = "700 " + Math.round(21 * u) + "px " + BODY_SANS; ctx.fillStyle = S.eyebrow || S.muted; ctx.textBaseline = "top"; ctx.textAlign = "center";
     // a long label comes down in size until it fits (its second line used to be dropped without a word)
     const ebText = String(spec.eyebrow).toUpperCase();
-    fitLinePx(ctx, ebText, w, Math.round(21 * u), Math.round(13 * u), (q) => "700 " + q + "px " + SK_SANS);
+    fitLinePx(ctx, ebText, w, Math.round(21 * u), Math.round(13 * u), (q) => "700 " + q + "px " + BODY_SANS);
     ctx.fillText(gWrap(ctx, ebText, w)[0] || "", W / 2, Math.round(98 * u)); ctx.restore();
   }
   const foot = skFoot(ctx, spec, W, H, u, M, S.house && !spec._noFoot ? Math.round(HOUSE_F.foot * u) : 0);
-  if (foot.lines.length) { ctx.font = "400 " + foot.px + "px " + SK_TEXT; skLines(ctx, foot.lines, M, foot.y, w, foot.lh, S.muted, !S.left, "", u); }
+  if (foot.lines.length) { ctx.font = "400 " + foot.px + "px " + BODY_SANS; skLines(ctx, foot.lines, M, foot.y, w, foot.lh, S.muted, !S.left, "", u); }
   // on the cover only the hook follows `f`; the supporting line, any points and the note keep to reading size
   const fr = part === "cover" ? Math.min(f, SKIN_COVER_REST) : f;
   const gapL = Math.round(30 * u * fr), gapS = Math.round(18 * u * fr);
@@ -3500,9 +3462,9 @@ function skinPaint(ctx, spec, W, H, f, shift) {
       y = skLines(ctx, gWrap(ctx, note, w), M, y, w, skBodyLh(S, 34 * u * f), S.accent, true, S.glow ? S.accent : "", u);
     }
   } else {
-    // the Canva headline at Semasa's sizes: 100 on a front page, 76 inside, one colour (the Canva pages mark no word)
-    const tpx = S.house ? (front ? 100 : 76) : SKIN_TITLE_PX[part] || 66;
-    y = skTitle(ctx, S, look, title, M, y, w, Math.round(tpx * u * f * S.headK), u, S.ink, S.house ? S.ink : S.hilite || S.accent);
+    // the Canva headline at the Canva sizes: 80 on a front page, 64 inside, one colour (the Canva pages mark no word)
+    const tpx = S.house ? (front ? 80 : 64) : SKIN_TITLE_PX[part] || 66;
+    y = skTitle(ctx, S, look, title, M, y, w, Math.round(tpx * u * f), u, S.ink, S.house ? S.ink : S.hilite || S.accent);
     if (S.house && front && title && (lead || items.length || note)) {
       // the Canva front page's short rule between the headline and the line under it
       y += Math.round(26 * u); ctx.save(); ctx.strokeStyle = "#F2F2F4"; ctx.lineWidth = Math.max(1, Math.round(2 * u));
@@ -3547,7 +3509,7 @@ function houseIcons(ctx, x, cy, s) {
   const top = cy - s / 2, lw = Math.max(1.5, s * 0.1);
   // Facebook: a filled rounded square with the f knocked out
   roundRect(ctx, x, top, s, s, s * 0.22); ctx.fill();
-  ctx.fillStyle = HOUSE_F.footFill; ctx.font = "700 " + Math.round(s * 0.92) + "px " + SK_TEXT; ctx.textBaseline = "alphabetic"; ctx.textAlign = "center";
+  ctx.fillStyle = HOUSE_F.footFill; ctx.font = "700 " + Math.round(s * 0.92) + "px " + BODY_SANS; ctx.textBaseline = "alphabetic"; ctx.textAlign = "center";
   ctx.fillText("f", x + s * 0.58, top + s * 0.98);
   // Instagram: an outlined rounded square, a ring and a dot
   const ix = x + s * 1.45; ctx.lineWidth = lw;
@@ -3557,7 +3519,7 @@ function houseIcons(ctx, x, cy, s) {
   // Threads: a white disc with the @-like mark in the band's colour
   const tx = x + s * 2.9;
   ctx.beginPath(); ctx.arc(tx + s / 2, cy, s / 2, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = HOUSE_F.footFill; ctx.font = "700 " + Math.round(s * 0.78) + "px " + SK_TEXT;
+  ctx.fillStyle = HOUSE_F.footFill; ctx.font = "700 " + Math.round(s * 0.78) + "px " + BODY_SANS;
   ctx.fillText("@", tx + s / 2, top + s * 0.8);
   ctx.restore();
   return x + s * 3.9;
@@ -3569,8 +3531,8 @@ function houseFooter(ctx, spec, W, H, u) {
   if (spec.stream !== "linkedin") {
     const cy = y + fh / 2, x = houseIcons(ctx, Math.round(40 * u), cy, Math.round(30 * u)) + Math.round(14 * u);
     ctx.fillStyle = "#FFFFFF"; ctx.textBaseline = "middle";
-    ctx.font = "700 " + Math.round(27 * u) + "px " + SK_TEXT; ctx.textAlign = "left"; ctx.fillText(HOUSE_F.handle, x, cy);
-    ctx.font = "700 " + Math.round(24 * u) + "px " + SK_TEXT; ctx.textAlign = "right"; ctx.fillText(HOUSE_F.site, W - Math.round(28 * u), cy);
+    ctx.font = "700 " + Math.round(27 * u) + "px " + BODY_SANS; ctx.textAlign = "left"; ctx.fillText(HOUSE_F.handle, x, cy);
+    ctx.font = "700 " + Math.round(24 * u) + "px " + BODY_SANS; ctx.textAlign = "right"; ctx.fillText(HOUSE_F.site, W - Math.round(28 * u), cy);
   }
   ctx.restore();
 }
@@ -3579,7 +3541,7 @@ function houseHeader(ctx, spec, S, W, u, front) {
   ctx.save();
   if (Array.isArray(spec.pager) && spec.pager[1] > 1) {
     const pad = (k) => String(k).padStart(2, "0");
-    ctx.font = "400 " + Math.round(18 * u) + "px " + SK_TEXT; ctx.textBaseline = "top"; ctx.textAlign = "right";
+    ctx.font = "400 " + Math.round(18 * u) + "px " + BODY_SANS; ctx.textBaseline = "top"; ctx.textAlign = "right";
     ctx.fillStyle = front ? "#FFFFFF" : S.ink; ctx.fillText(pad(spec.pager[0]) + " / " + pad(spec.pager[1]), W - Math.round(HOUSE_F.M * u), Math.round(70 * u));
   }
   if (!front) {
@@ -3611,7 +3573,7 @@ function houseTimeline(ctx, S, items, x, y, w, u, f) {
   const colW = Math.min(w / n + (n > 2 ? 0 : w * 0.1), w * 0.48) - pad;
   const align = (k) => (n > 1 && k === 0 ? "left" : n > 1 && k === n - 1 ? "right" : "center");
   const anchor = (k) => (align(k) === "left" ? x : align(k) === "right" ? x + w : xs[k]);
-  ctx.font = "700 " + dpx + "px " + SK_TEXT;
+  ctx.font = "700 " + dpx + "px " + BODY_SANS;
   const dates = rows.map((row) => gWrap(ctx, row[0], colW));
   const dh = Math.max(...dates.map((l) => l.length)) * dlh;
   ctx.font = "400 " + tpx + "px " + BODY_SANS;
@@ -3619,7 +3581,7 @@ function houseTimeline(ctx, S, items, x, y, w, u, f) {
   const line = y + dh + Math.round(30 * u) + r;
   ctx.save(); ctx.textBaseline = "top";
   rows.forEach((_, k) => {
-    ctx.font = "700 " + dpx + "px " + SK_TEXT; ctx.fillStyle = HOUSE_DOTS[k % HOUSE_DOTS.length]; ctx.textAlign = align(k);
+    ctx.font = "700 " + dpx + "px " + BODY_SANS; ctx.fillStyle = HOUSE_DOTS[k % HOUSE_DOTS.length]; ctx.textAlign = align(k);
     dates[k].forEach((t, j) => ctx.fillText(t, anchor(k), y + dh - (dates[k].length - j) * dlh));
   });
   ctx.strokeStyle = S.ink; ctx.lineWidth = Math.max(2, Math.round(6 * u));
@@ -3649,7 +3611,7 @@ function houseHeat(ctx, S, items, x, y, w, u, f) {
   const hpx = Math.round(22 * u * f), cpx = Math.round(24 * u * f), lpx = Math.round(26 * u * f), padY = Math.round(14 * u * f);
   ctx.save(); ctx.textBaseline = "top"; ctx.textAlign = "center";
   if (head) {
-    ctx.font = "700 " + hpx + "px " + SK_TEXT;
+    ctx.font = "700 " + hpx + "px " + BODY_SANS;
     const lines = head.slice(1).map((c) => gWrap(ctx, c, cellW - gap * 2));
     const hh = Math.max(...lines.map((l) => l.length)) * Math.round(hpx * 1.25);
     ctx.fillStyle = S.ink;
@@ -3710,7 +3672,7 @@ function houseFlow(ctx, S, items, x, y, w, u, f, lead) {
       ctx.fillStyle = S.ink; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.font = "700 " + bpx + "px " + BODY_SANS;
       qs[k].forEach((t, j) => ctx.fillText(t, mids[k], qy + (qh - qs[k].length * blh) / 2 + j * blh));
       vline(mids[k], qy + qh, ay);
-      ctx.font = "700 " + Math.round(20 * u * f) + "px " + SK_TEXT; ctx.textAlign = "left"; ctx.fillText("YA", mids[k] + Math.round(10 * u), qy + qh + Math.round(8 * u));
+      ctx.font = "700 " + Math.round(20 * u * f) + "px " + BODY_SANS; ctx.textAlign = "left"; ctx.fillText("YA", mids[k] + Math.round(10 * u), qy + qh + Math.round(8 * u));
       const fill = HOUSE_DOTS[k % 3], ink = fill === "#E0A100" ? "#1C1917" : "#FFFFFF";
       ctx.fillStyle = fill; roundRect(ctx, bx, ay, cw, ah, Math.round(14 * u)); ctx.fill();
       ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.font = "700 " + bpx + "px " + BODY_SANS;
@@ -3752,12 +3714,12 @@ function houseFact(ctx, spec, S, W, H, u, f) {
   let y = band + Math.round(20 * u);
   ctx.save(); ctx.textBaseline = "top"; ctx.textAlign = "center"; ctx.fillStyle = "#FFFFFF";
   if (fig) {
-    let fpx = Math.round(220 * u * f); ctx.font = "700 " + fpx + "px " + SK_TEXT;
-    while (fpx > 60 * u && ctx.measureText(fig).width > w) { fpx = Math.round(fpx * 0.92); ctx.font = "700 " + fpx + "px " + SK_TEXT; }
+    let fpx = Math.round(220 * u * f); ctx.font = "700 " + fpx + "px " + TITLE_SERIF;
+    while (fpx > 60 * u && ctx.measureText(fig).width > w) { fpx = Math.round(fpx * 0.92); ctx.font = "700 " + fpx + "px " + TITLE_SERIF; }
     ctx.fillText(fig, W / 2, y); y += Math.round(fpx * 1.12);
-    if (label) { const lpx = Math.round(92 * u * f); ctx.font = "700 " + lpx + "px " + SK_TEXT; for (const t of gWrap(ctx, label.toUpperCase(), w)) { ctx.fillText(t, W / 2, y); y += Math.round(lpx * 1.1); } }
+    if (label) { const lpx = Math.round(92 * u * f); ctx.font = "700 " + lpx + "px " + BODY_SANS; for (const t of gWrap(ctx, label.toUpperCase(), w)) { ctx.fillText(t, W / 2, y); y += Math.round(lpx * 1.1); } }
   } else if (title) {
-    const tpx = Math.round(92 * u * f); ctx.font = "700 " + tpx + "px " + SK_TEXT;
+    const tpx = Math.round(92 * u * f); ctx.font = "700 " + tpx + "px " + TITLE_SERIF;
     y += Math.round(30 * u);
     for (const t of gWrap(ctx, title, w)) { ctx.fillText(t, W / 2, y); y += Math.round(tpx * 1.1); }
   }
@@ -3767,7 +3729,7 @@ function houseFact(ctx, spec, S, W, H, u, f) {
   const foot = String(spec.footnote || "").trim(), fb = H - Math.round((HOUSE_F.foot + 30) * u);
   let sy = fb;
   if (foot) {
-    const spx = Math.round(24 * u); ctx.font = "400 " + spx + "px " + SK_TEXT; ctx.fillStyle = "#D9EEEE";
+    const spx = Math.round(24 * u); ctx.font = "400 " + spx + "px " + BODY_SANS; ctx.fillStyle = "#D9EEEE";
     const lines = gWrap(ctx, (spec.stream === "linkedin" ? "Source: " : "Sumber: ") + foot, w);
     sy = fb - lines.length * Math.round(spx * 1.4);
     lines.forEach((t, j) => ctx.fillText(t, W / 2, sy + j * Math.round(spx * 1.4)));
@@ -3783,7 +3745,7 @@ const skinFront = (look, part, spec) => !!(SKINS[look] && SKINS[look].front && (
 async function renderSkinCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = styleCtx(c.getContext("2d"), spec);
+  const ctx = c.getContext("2d");
   try { await document.fonts.ready; } catch (e) { }
   const u = W / 1080, look = skinOf(spec);
   // only the cover takes a picture; a picture that will not load leaves a cover with no picture, never a broken card
@@ -4035,7 +3997,7 @@ function seedPath(ctx, L) {
 function seedText(ctx, L) {
   let size = L.size;
   const lh = L.lineHeight || 1.16, left = L.x - L.width / 2;
-  const setFont = () => { ctx.font = `${L.italic ? "italic " : ""}${L.weight} ${size}px "${L.font}", ${L.font === "Playfair Display" ? "serif" : "sans-serif"}`; };
+  const setFont = () => { ctx.font = `${L.italic ? "italic " : ""}${L.weight} ${size}px "${L.font}", ${/Lora|Playfair/.test(L.font) ? "serif" : "sans-serif"}`; };
   let lines = [];
   const wrap = () => {
     setFont(); lines = [];
@@ -4122,7 +4084,7 @@ async function paintLogo(ctx, box) {
 async function renderRefCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = styleCtx(c.getContext("2d"), spec);
+  const ctx = c.getContext("2d");
   try { await document.fonts.ready; } catch (e) { }
   const layout = normLayout(spec.layout);
   if (!layout) return { warn: ["The saved design has no usable layout."], y: 0 };
@@ -4218,7 +4180,6 @@ export function specsFor(slides, o = {}) {
       size: o.size || undefined,
       // SEMASA: the slide's own typography and character placement; absent = the template decides
       type_size: Number(s.type_size) || undefined,
-      font: FONT_CHOICES.includes(s.font) ? s.font : undefined,
       mascot_pos: MASCOT_POS.includes(s.mascot_pos) ? s.mascot_pos : undefined,
       mascot_size: Number(s.mascot_size) || undefined,
       // the picture the worker drew for this slide's own words (illustrated.py), in every look but Diari, which draws it itself in
@@ -4332,7 +4293,7 @@ function ayatStar(ctx, cx, cy, r, colour) {
 async function renderAyatCard(spec) {
   const [W, H] = sizeOf(spec);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = c.getContext("2d");                 // never styleCtx: a slide's own face must not replace the Quran face
+  const ctx = c.getContext("2d");                 // the Quran face is set by name below
   try { await document.fonts.ready; } catch (e) { }
   const warn = [], u = W / 1080, A = spec.ayat || {};
   const english = spec.stream === "linkedin";
@@ -4480,7 +4441,7 @@ export function footLines(ctx, text, maxW) {
   }
   return [];
 }
-const FOOT_FONT = (px) => "400 " + px + 'px "Instrument Sans", system-ui, sans-serif';
+const FOOT_FONT = (px) => "400 " + px + "px " + BODY_SANS;
 async function renderWithFoot(spec, foot) {
   const [W, H] = sizeOf(spec), u = W / 1080;
   const px = Math.round(23 * u), lh = Math.round(px * 1.36), M = Math.round(72 * u);
@@ -4593,7 +4554,7 @@ export async function renderClosingCard(o = {}) {
   const mark = await logoInk();
   const lw = Math.round(W * 0.78);
   const lh = mark.im ? Math.round(lw * mark.sh / mark.sw) : 0;
-  ctx.font = `700 ${Math.round(66 * u)}px "Playfair Display", Georgia, serif`;
+  ctx.font = `700 ${Math.round(66 * u)}px ${TITLE_SERIF}`;
   const lines = gWrap(ctx, CLOSING_TAGLINE, W - Math.round(190 * u));
   const lineH = Math.round(66 * u * 1.14), gap = Math.round(60 * u);
   const block = lh + gap * 2 + Math.round(4 * u) + lines.length * lineH + Math.round(30 * u) + Math.round(42 * u);
@@ -4605,7 +4566,7 @@ export async function renderClosingCard(o = {}) {
   ctx.fillStyle = "#1F1B16"; ctx.textAlign = "center"; ctx.textBaseline = "top";
   for (const line of lines) { ctx.fillText(line, W / 2, y); y += lineH; }
   y += Math.round(30 * u);
-  ctx.font = `400 ${Math.round(32 * u)}px "Instrument Sans", system-ui, sans-serif`;
+  ctx.font = `400 ${Math.round(32 * u)}px ${BODY_SANS}`;
   ctx.fillStyle = "#7A746C";
   ctx.fillText("Follow us for more", W / 2, y);
   return { url: c.toDataURL("image/jpeg", 0.9), warn: [], template: "closing" };
@@ -4658,7 +4619,7 @@ export async function renderCoverCard(o = {}) {
   const words = [];
   for (const [i, part] of raw.split("*").entries()) for (const w of part.split(/\s+/).filter(Boolean)) words.push({ w, em: i % 2 === 1 });
   const gap = Math.round(W * 0.05);
-  const FONT = '"Playfair Display", Georgia, serif', BODY = '"Instrument Sans", system-ui, sans-serif';
+  const FONT = TITLE_SERIF, BODY = BODY_SANS;
   const bodyPx = Math.round(W * 0.036), bodyLh = Math.round(bodyPx * 1.4);
   ctx.font = `400 ${bodyPx}px ${BODY}`;
   let lead = gWrap(ctx, String(o.lead || ""), col);
@@ -4710,23 +4671,21 @@ export async function renderCoverCard(o = {}) {
        visible to read"): the colour of the ws.regulab logo, and halal's own. The deepest tint is still light enough for the type to
        read at 5:1 or better (backend/tests/test_illustrated.py measures it). One place sets it: JN and the two ramps in jnGround;
      * a header row: the series name in italic serif at the left, the slide's place ("04 / 10") in a semibold sans at the right;
-     * the headline in Newsreader (a tight editorial serif, fonts.css), white, left, at most three lines; under it the lead in the same
+     * the headline in the serif every title uses (Lora, 23 Dec 2026), white, left, at most three lines; under it the lead in the same
        face smaller; the illustration card (90% of the width, rounded, a soft shadow) in the middle of what is left; one italic
        line in pale blue at the foot;
      * the illustration is a picture the worker draws for the slide (illustrated.py) and hands in as `art`; a small hand-lettered
-       label under it (Caveat) sits on the card's own paper. The label is drawn here, never inside the picture, so its spelling
+       label under it sits on the card's own paper. The label is drawn here, never inside the picture, so its spelling
        is never a picture maker's.
    The slide's words: title, lead (else the first point), the rest of the points as more lead lines, and `note` (else the last
    point) as the foot line. Nothing is dropped: what does not fit says so with the usual "fuller than the card" warning.
    The page's preview has no picture yet, so it shows the card empty with its place marked. */
 const JN = { base: "#E4F5EA", ink: "#0B3D26", soft: "rgba(11,61,38,.92)", foot: "#0F4A2C", paper: "#EFEBE0", label: "#14532D", hint: "rgba(20,83,45,.42)", shadow: "rgba(8,50,30,.34)" };
-const JN_SERIF = 'Newsreader, "Playfair Display", Georgia, serif', JN_SANS = '"Instrument Sans", system-ui, sans-serif';
+const JN_SERIF = TITLE_SERIF, JN_SANS = BODY_SANS;
 /* Wan, 5 Dec 2026: "betulkan tulisan carousel font lain, jangan italic, besarkan saiz sikit, tulisan sekarang tak nampak". Only the
-   HEADLINE keeps the serif. The header line, the lead, the foot line and the caption under the picture are Instrument Sans (a plain
-   face that reads at phone size), upright, and 10 to 16 per cent larger than before. The caption was Caveat, drawn in dark green on
-   the picture's own bottom edge: on a photograph or a dark picture the edge is dark and the caption could not be read, so its
-   colour now follows the strip's brightness (jnInkOn). */
-const JN_BODY = BODY_SANS;                        // 6 Dec 2026: Calibri (Instrument Sans on 5 Dec)
+   HEADLINE keeps the serif; the header line, the lead, the foot line and the caption under the picture are the sans, upright. The
+   caption's colour follows the strip's brightness (jnInkOn): dark green on a dark picture edge could not be read. */
+const JN_BODY = BODY_SANS;
 /** The ink for type on a strip of this colour ("rgb(r,g,b)"): the Journal's dark green on a light strip, white on a dark one. */
 function jnInkOn(rgb) {
   const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(String(rgb || ""));
@@ -4789,9 +4748,9 @@ async function renderJournalCard(spec) {
   const stripH = label ? Math.round(116 * u) : 0;
   const ratio = art ? Math.min(1.9, Math.max(1.3, art.naturalWidth / art.naturalHeight)) : 1.5;
   const wantH = Math.round(cardW / ratio) + stripH, minH = Math.round(430 * u), gap = Math.round(40 * u);
-  let tpx = Math.round((bare ? 112 : 96) * u), lpx = Math.round(54 * u), fpx = Math.round(52 * u), lay;
+  let tpx = Math.round((bare ? 112 : 96) * u), lpx = Math.round(48 * u), fpx = Math.round(46 * u), lay;
   for (;;) {
-    ctx.font = "600 " + tpx + "px " + JN_SERIF;
+    ctx.font = "700 " + tpx + "px " + JN_SERIF;
     const tl = gWrap(ctx, spec.title || "", colW);
     ctx.font = "400 " + lpx + "px " + JN_BODY;
     const ll = leadText.flatMap((p) => gWrap(ctx, p, colW));
@@ -4804,10 +4763,10 @@ async function renderJournalCard(spec) {
     const avail = footTop - gap - (textBottom + gap);
     lay = { tl, ll, fl, tlh, llh, flh, top, textBottom, footTop, avail };
     if ((tl.length <= 3 && ll.length <= 4 && (bare || avail >= Math.min(wantH, minH))) || tpx <= Math.round(64 * u)) break;
-    tpx -= Math.round(2 * u); lpx = Math.max(Math.round(38 * u), lpx - Math.round(1 * u)); fpx = Math.max(Math.round(38 * u), fpx - Math.round(1 * u));
+    tpx -= Math.round(2 * u); lpx = Math.max(Math.round(34 * u), lpx - Math.round(1 * u)); fpx = Math.max(Math.round(34 * u), fpx - Math.round(1 * u));
   }
   const { tl, ll, fl, tlh, llh, flh, top, textBottom, footTop, avail } = lay;
-  ctx.fillStyle = JN.ink; ctx.font = "600 " + tpx + "px " + JN_SERIF;
+  ctx.fillStyle = JN.ink; ctx.font = "700 " + tpx + "px " + JN_SERIF;
   tl.forEach((l, i) => ctx.fillText(l, M, top + i * tlh));
   ctx.fillStyle = JN.ink; ctx.font = "400 " + lpx + "px " + JN_BODY;
   const ly = top + tl.length * tlh + Math.round(20 * u);
@@ -4838,7 +4797,7 @@ async function renderJournalCard(spec) {
   if (label) {
     const strip = art ? jnPaperOf(art) : JN.paper;
     ctx.fillStyle = strip; ctx.fillRect(cx, cy + ah, cardW, stripH);
-    ctx.fillStyle = jnInkOn(strip); ctx.font = "400 " + Math.round(50 * u) + "px " + JN_BODY; ctx.textAlign = "center";
+    ctx.fillStyle = jnInkOn(strip); ctx.font = "400 " + Math.round(44 * u) + "px " + JN_BODY; ctx.textAlign = "center";
     let lt = label; while (ctx.measureText(lt).width > cardW - Math.round(80 * u) && lt.length > 6) lt = lt.slice(0, -2).trimEnd() + "…";
     ctx.fillText(lt, cx + cardW / 2, cy + ah + Math.round(30 * u)); ctx.textAlign = "left";
   }
@@ -4874,19 +4833,17 @@ function fullWarnFixed(spec, r) {
 
 /* The faces Studio's cards use. The canvas only draws with a face that is already LOADED, and nothing in the DOM
    uses these, so each is asked for by name; the sample text covers latin and latin-ext (ā, ş, ı ...). */
-const FACES = ["600 20px Poppins", "700 20px Poppins", "800 20px Poppins", '400 20px Anton', '700 20px "Playfair Display"', '800 20px "Playfair Display"',
-  '400 20px "Instrument Sans"', '500 20px "Instrument Sans"', '600 20px "Instrument Sans"',
-  '400 20px "JetBrains Mono"', '500 20px "JetBrains Mono"', "700 20px Caveat",
-  '400 20px "Permanent Marker"', '400 20px "Open Sans"', '700 20px "Open Sans"', '800 20px "Open Sans"',
-  '400 20px Newsreader', '500 20px Newsreader', '600 20px Newsreader', '700 20px Newsreader', 'italic 400 20px Newsreader',
-  '400 20px Carlito', '700 20px Carlito'];
+const FACES = ['700 20px Lora', '400 20px "Open Sans"', '700 20px "Open Sans"', '800 20px "Open Sans"',
+  // only for a design saved in Kanvas with one of these
+  "600 20px Poppins", "700 20px Poppins", "800 20px Poppins", '400 20px "Instrument Sans"', '500 20px "Instrument Sans"', '600 20px "Instrument Sans"',
+  "700 20px Caveat", '400 20px "JetBrains Mono"', '500 20px "JetBrains Mono"', '400 20px Anton', '700 20px "Playfair Display"', '800 20px "Playfair Display"'];
 /* the Quran face is Arabic only, so it is asked for and checked with Arabic letters: "Aa" would never load its file */
 const AYAT_FACES = ['400 20px "Amiri Quran"'], AYAT_SAMPLE = "\u0628\u0633\u0645 \u0627\u0644\u0644\u0647";
 let _fonts = null;
 export function ensureFonts(base = "") {
   if (_fonts) return _fonts;
   _fonts = (async () => {
-    // fonts.css: the Studio faces; fragrance-fonts.css: Anton and Playfair, which a design made from a reference may ask for
+    // fonts.css: the Studio faces; fragrance-fonts.css: Anton and Playfair, which a design saved in Kanvas may ask for
     for (const css of ["fonts.css", "fragrance-fonts.css"]) {
       if (document.querySelector(`link[data-studio-cards="${css}"]`)) continue;
       const link = document.createElement("link");

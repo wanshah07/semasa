@@ -1,7 +1,7 @@
 /* THE HOUSE POSTER (Wan, 23 Dec 2026: "do not use poster design as attached anymore, create poster that adapt logo and footer like
  * carousel, more aesthetic - have table comparison, numbering listing or flow (either one)").
  *
- * One 4:5 picture in the carousel's own frame: the logo top left over a thin rule, the teal letter-spaced label, the italic serif
+ * One 4:5 picture in the carousel's own frame: the logo top left over a thin rule, the teal letter-spaced label, the serif (Lora)
  * title, and the teal footer band. Its body is exactly ONE of three things, named in the slide's `layout`:
  *   table  points: the head row "Perkara | col | col", then one row per point, 2 or 3 columns beside the item
  *   list   points: "Heading | detail", numbered in the order given (the detail is optional)
@@ -88,21 +88,21 @@ const dotsHtml = (points) => `<ul>${points.map((p) => { const [a, b] = pair(p); 
 function styles(T, assets) {
   const font = (family, file, weight = "400", style = "normal") => `@font-face{font-family:"${family}";src:url("${assets}fonts/${file}") format("woff2");`
     + `font-weight:${weight};font-style:${style};font-display:block}`;
-  return `${font("Pf", "PlayfairDisplay-italic-latin.woff2", "400 900", "italic")}${font("Mo", "Montserrat-latin.woff2", "100 900")}`
-    + `${font("In", "InstrumentSans-latin-f587e727.woff2", "400 700")}
+  return `${font("Lo", "Lora-latin.woff2", "400 700")}${font("Os", "OpenSans400-latin.woff2", "400")}`
+    + `${font("Os", "OpenSans700-latin.woff2", "700")}
 *{box-sizing:border-box;margin:0;padding:0}
 html{--k:1;--t:1}
-body{width:${SIZE[0]}px;height:${SIZE[1]}px;overflow:hidden;background:#F2F2F4;color:#1B2320;font-family:In,Mo,sans-serif;position:relative}
+body{width:${SIZE[0]}px;height:${SIZE[1]}px;overflow:hidden;background:#F2F2F4;color:#1B2320;font-family:Os,sans-serif;position:relative}
 .sheet{position:absolute;inset:0 0 57px;display:flex;flex-direction:column}
 .top{display:flex;justify-content:space-between;align-items:flex-start;padding:52px 60px 0;min-height:98px}
 .logo{width:282px;height:auto}
-.pg{font:500 19px/1.2 Mo;letter-spacing:.18em;color:#4A5652;margin-left:auto;padding-top:14px}
+.pg{font:400 19px/1.2 Os;letter-spacing:.18em;color:#4A5652;margin-left:auto;padding-top:14px}
 .rule{height:2px;background:#C9CDCC;margin:0 60px}
-.eb{font:700 26px/1.25 Mo;letter-spacing:.22em;text-transform:uppercase;color:${T.accent}}
-h1{font:italic 500 calc(78px*var(--t))/1.12 Pf;letter-spacing:-.01em;color:${T.ink};margin-top:14px;text-wrap:balance}
-h1 em{color:${T.accent};font-style:italic}
+.eb{font:700 26px/1.25 Os;letter-spacing:.22em;text-transform:uppercase;color:${T.accent}}
+h1{font:700 calc(78px*var(--t))/1.12 Lo;letter-spacing:-.01em;color:${T.ink};margin-top:14px;text-wrap:balance}
+h1 em{color:${T.accent}}
 .dash{width:78px;height:3px;background:${T.accent};margin-top:24px}
-.lead{font:400 calc(31px*var(--k))/1.36 In;color:#3C4743;margin-top:20px;text-wrap:pretty}
+.lead{font:400 calc(31px*var(--k))/1.36 Os;color:#3C4743;margin-top:20px;text-wrap:pretty}
 /* a front: the photograph under the theme's veil, white words */
 .front{position:relative;color:#fff;background:rgb(${T.veil});overflow:hidden;isolation:isolate}
 .front .ph{position:absolute;inset:0;z-index:-1;background-size:cover;background-position:center;filter:saturate(.85)}
@@ -115,20 +115,20 @@ h1 em{color:${T.accent};font-style:italic}
 .whole{flex:1;display:flex;flex-direction:column}
 .whole .mid{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:0 84px 60px}
 .whole h1{font-size:calc(116px*var(--t));margin-top:30px}.whole .dash{margin-top:44px}.whole .lead{font-size:36px;margin-top:36px}
-.whole .cite{padding:0 60px 40px;font:400 21px/1.4 In;color:#DCEFEC;text-align:center}.whole .cite b{color:#fff}
+.whole .cite{padding:0 60px 40px;font:400 21px/1.4 Os;color:#DCEFEC;text-align:center}.whole .cite b{color:#fff}
 .inner{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 60px}
 .page .inner{padding-top:34px}
-.num{font:italic 500 150px/1 Pf;color:${T.accent};font-feature-settings:"lnum";margin-bottom:26px}
+.num{font:700 150px/1 Lo;color:${T.accent};font-feature-settings:"lnum";margin-bottom:26px}
 #body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:28px 0 26px}
 .page #body.plain{justify-content:flex-start;padding-top:44px}
 em{font-style:normal;color:${T.accent}}.nb{white-space:nowrap}
-h2{font:700 calc(32px*var(--k))/1.24 In;color:${T.ink};text-wrap:balance}
-p{font:400 calc(28px*var(--k))/1.36 In;color:#3C4743;margin-top:6px;text-wrap:pretty}
+h2{font:700 calc(32px*var(--k))/1.24 Os;color:${T.ink};text-wrap:balance}
+p{font:400 calc(28px*var(--k))/1.36 Os;color:#3C4743;margin-top:6px;text-wrap:pretty}
 svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 table{width:100%;border-collapse:separate;border-spacing:0;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 0 0 2px ${T.deep}}
-thead th{background:${T.deep};color:#fff;font:700 calc(27px*var(--k))/1.2 In;padding:calc(24px*var(--k)) 22px;text-align:left}
+thead th{background:${T.deep};color:#fff;font:700 calc(27px*var(--k))/1.2 Os;padding:calc(24px*var(--k)) 22px;text-align:left}
 thead th em{color:#fff}
-tbody th{font:700 calc(28px*var(--k))/1.24 In;color:${T.ink};text-align:left;padding:calc(26px*var(--k)) 22px;width:32%;background:${T.soft}}
+tbody th{font:700 calc(28px*var(--k))/1.24 Os;color:${T.ink};text-align:left;padding:calc(26px*var(--k)) 22px;width:32%;background:${T.soft}}
 td{font-size:calc(28px*var(--k));line-height:1.28;padding:calc(26px*var(--k)) 22px;border-left:2px solid #E3E6E5;vertical-align:middle}
 tbody tr+tr>*{border-top:2px solid #DDE2E0}
 td span{display:flex;align-items:center;gap:14px}td span.nb{display:inline}td b{font-weight:500}td.ok b,td.bad b{font-weight:700}
@@ -137,13 +137,13 @@ td i svg{stroke-width:4}td.bad i{background:#C0392B}td.ok b{color:#005E5E}td.bad
 ol,ul{list-style:none;display:flex;flex-direction:column}
 ol li{display:grid;grid-template-columns:calc(118px*var(--k)) 1fr;gap:28px;align-items:center;padding:calc(24px*var(--k)) 0;border-top:2px solid #D3D8D6}
 ol li:first-child{border-top:0}
-li .n{font:italic 500 calc(92px*var(--k))/1 Pf;color:${T.accent};font-feature-settings:"lnum"}
+li .n{font:700 calc(92px*var(--k))/1 Lo;color:${T.accent};font-feature-settings:"lnum"}
 ul{gap:calc(26px*var(--k))}
 ul li{padding-left:44px;position:relative}ul li:before{content:"";position:absolute;left:0;top:calc(19px*var(--k));width:26px;height:4px;border-radius:2px;background:${T.accent}}
 ul p.lone{margin:0;font-size:calc(31px*var(--k));color:#1F2A26}
 .steps{display:flex;flex-direction:column;align-items:stretch}
 .step{display:grid;grid-template-columns:calc(66px*var(--k)) 1fr;gap:26px;align-items:center;background:#fff;border:2.5px solid ${T.deep};border-radius:18px;padding:calc(22px*var(--k)) 28px}
-.step .n{width:calc(66px*var(--k));height:calc(66px*var(--k));border-radius:50%;background:${T.accent};color:#fff;display:grid;place-items:center;font:700 calc(32px*var(--k))/1 Mo}
+.step .n{width:calc(66px*var(--k));height:calc(66px*var(--k));border-radius:50%;background:${T.accent};color:#fff;display:grid;place-items:center;font:700 calc(32px*var(--k))/1 Os}
 .step.last{background:${T.deep}}.step.last h2,.step.last p,.step.last em{color:#fff}
 .steps .arrow{width:calc(38px*var(--k));height:calc(44px*var(--k));margin:3px auto;color:${T.deep}}
 .ask{display:grid;grid-template-columns:1fr calc(56px*var(--k)) 1fr;row-gap:calc(22px*var(--k));column-gap:14px;align-items:stretch}
@@ -152,10 +152,10 @@ ul p.lone{margin:0;font-size:calc(31px*var(--k));color:#1F2A26}
 .ask .a h2,.ask .a em{color:#fff}.ask .a{background:#008080}.ask .t1{background:#E9AE27}.ask .t1 h2,.ask .t1 em{color:#1C1917}.ask .t2{background:${T.ink}}
 .ask .arrow{align-self:center;color:${T.deep}}
 .foot{border-top:2px solid #C9CDCC;padding:18px 0 28px;display:flex;flex-direction:column;gap:8px}
-.foot div{font:400 21px/1.36 In;color:#56625D}
+.foot div{font:400 21px/1.36 Os;color:#56625D}
 .foot b{color:${T.ink};font-weight:700}
 .band{position:absolute;left:0;bottom:0;width:${SIZE[0]}px;height:57px;background:${BAND}}
-.me{display:flex;align-items:center;justify-content:center;gap:15px;color:#fff;font:700 26px/1 Mo;letter-spacing:.01em}
+.me{display:flex;align-items:center;justify-content:center;gap:15px;color:#fff;font:700 26px/1 Os;letter-spacing:.01em}
 .me .in{width:31px;height:31px;fill:#fff;stroke:none}`;
 }
 

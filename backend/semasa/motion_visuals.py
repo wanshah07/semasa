@@ -23,7 +23,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import compliance
+from . import compliance, film_fonts
 from .motion_concepts import Block, esc, host_of, whole
 
 GEO_PATH = Path(__file__).resolve().parents[2] / "rules" / "motion" / "geo.json"
@@ -364,7 +364,7 @@ def css(c: VCtx) -> list[str]:
         f".gcl{{display:flex;gap:{c.gap * .5:.0f}px;padding:{pad * .4:.0f}px;}} .gcl div{{flex:1;min-width:0;text-align:center;"
         "overflow-wrap:anywhere;}",
         f".gnews{{background:#f6f1e4;color:#1d1a14;border-radius:{6 * s:.0f}px;padding:{pad * 1.1:.0f}px {pad * 1.2:.0f}px;"
-        f"box-shadow:0 {6 * s:.0f}px {20 * s:.0f}px rgba(0,0,0,.22);font-family:Georgia,'Times New Roman',serif;"
+        f"box-shadow:0 {6 * s:.0f}px {20 * s:.0f}px rgba(0,0,0,.22);font-family:{film_fonts.TITLE};"
         f"position:relative;}}",
         f".gnews .mh{{display:flex;justify-content:space-between;align-items:baseline;gap:{c.gap * .6:.0f}px;"
         f"border-bottom:{max(3, 4 * s):.0f}px double #1d1a14;padding-bottom:{10 * s:.0f}px;margin-bottom:{16 * s:.0f}px;}}",
@@ -382,7 +382,8 @@ def css(c: VCtx) -> list[str]:
         "overflow:hidden;text-align:center;}",
         f".gcal .mo{{background:{accent};color:#fff;font-weight:800;padding:{8 * s:.0f}px {10 * s:.0f}px;"
         f"overflow-wrap:anywhere;}}",
-        f".gcal .dy{{font-weight:900;color:{accent};font-size:{fs * 2.3:.0f}px;line-height:1.05;padding:{6 * s:.0f}px 0;}}",
+        f".gcal .dy{{font-family:{film_fonts.TITLE};font-weight:700;"
+        f"color:{accent};font-size:{fs * 2.3:.0f}px;line-height:1.05;padding:{6 * s:.0f}px 0;}}",
         f".gcal .yr{{padding:0 0 {10 * s:.0f}px;font-weight:700;}}",
     ]
 

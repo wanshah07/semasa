@@ -192,6 +192,10 @@ dict[str, Any]]], settings: Any, llm: Any) -> str:
         if poster:
             said = redraw_poster(store, new, settings)
         elif meta.get("design") or meta.get("canva"):
+            if post["status"] != "draft" and isinstance(was := meta.get("canva"), dict):
+                # Wan approved these pages: the wording they were shortened to stays, only its terms change
+                short = {k: terms.english(v) for k, v in (was.get("shortened") or {}).items()}
+                new["meta"] = {**meta, "canva_keep": {"pages": was.get("pages"), "shortened": short}}
             said = redraw_canva(store, new, settings, llm)
         else:
             said = redraw_same(store, new, settings)

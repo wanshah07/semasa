@@ -2,7 +2,7 @@ Poppins: Copyright 2020 The Poppins Project Authors (https://github.com/itfoundr
 Instrument Sans: Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 Caveat: Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
-Carlito: Copyright 2013 The Carlito Project Authors (https://github.com/googlefonts/carlito), with Reserved Font Name "Carlito"
+Open Sans: Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)
 Playfair Display: Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display)
 Lora: Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora".
 

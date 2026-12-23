@@ -292,10 +292,10 @@ def test_text_size_and_font_choices_really_change_the_picture_and_the_default_do
              "points": ["Satu", "Dua", "Tiga"]}]
     plain = px(base)
     assert not differs(plain, px([{**base[0]}])), "the same slide drew two different pictures"
-    for key, val in (("type_size", "70"), ("font", "sans"), ("font", "hand")):
-        assert differs(plain, px([{**base[0], key: val}])), f"{key}={val} changed nothing"
-    for key, val in (("mascot_size", "60"), ("mascot_pos", "bl"), ("mascot_pos", "bc"), ("mascot_pos", "br")):
-        assert not differs(plain, px([{**base[0], key: val}])), f"{key}={val} drew a mascot"
+    assert differs(plain, px([{**base[0], "type_size": "70"}])), "the text size changed nothing"
+    # "font": the per-slide font menu went on 23 Dec 2026 (every card has the same two fonts); a stored value is ignored
+    for key, val in (("font", "hand"), ("mascot_size", "60"), ("mascot_pos", "bl"), ("mascot_pos", "bc"), ("mascot_pos", "br")):
+        assert not differs(plain, px([{**base[0], key: val}])), f"{key}={val} changed the card"
 
 
 # the twenty-one designs, each on words shaped for it (4 Oct 2026: nine added). A slide the browser calls too full raises.
@@ -828,29 +828,28 @@ def test_the_journal_caption_can_be_read_on_a_dark_picture_and_the_text_is_uprig
 
 
 
-def test_every_carousel_and_poster_look_takes_the_serif_title_and_calibri_for_its_words():
-    # Wan, 6 Dec 2026: serif titles, larger, and "text font change to calibri for content, title font remain"
+def test_every_card_is_set_in_lora_and_open_sans():
+    # Wan, 23 Dec 2026: "Use 05 Lora", then "MAKE SURE ALL SINGLE CARD, MOTION, VIDEO ALSO APPLY SAME FONTS"
+    import re
+
     src = (ROOT / "web" / "src" / "lib" / "cards" / "studio.js").read_text(encoding="utf-8")
-    assert "export const TITLE_SERIF = 'Newsreader" in src and "export const BODY_SANS = 'Calibri, Carlito," in src
-    assert "Patrick" not in src and "HAND_SANS" not in src
+    assert "export const TITLE_SERIF = 'Lora," in src and "export const BODY_SANS = '\"Open Sans\"," in src
     over = src[src.index("for (const S of Object.values(SKINS)) {"):src.index("/** The skin a spec is drawn in")]
     assert "head: TITLE_SERIF" in over and "body: BODY_SANS" in over and "caps: false" in over, "every poster look, Line map too"
-    assert "const HAND_HEAD = TITLE_SERIF;" in src and "const HAND_BODY = BODY_SANS;" in src
-    assert "const JN_BODY = BODY_SANS;" in src
-    num = src[src.index("function skNum("):src.index("function skNum(") + 3000].split("\n}\n")[0]
-    assert "SK_HAND" not in num and "SK_MARK" not in num, "the point numbers too"
-    jn = src[src.index("async function renderJournalCard"):src.index("/* Draw every slide.")]
-    assert '"600 " + tpx + "px " + JN_SERIF' in jn and "Math.round((bare ? 112 : 96) * u)" in jn, "a larger, heavier title"
-    assert "italic" not in jn and "Caveat" not in jn
+    title, words = ("G_TITLE", "PIC_SERIF", "HAND_HEAD", "JN_SERIF"), (
+        "G_HEAD", "G_BODY", "G_MONO", "G_MARK", "HAND_BODY", "JN_SANS", "JN_BODY")
+    for name, face in [(n, "TITLE_SERIF") for n in title] + [(n, "BODY_SANS") for n in words]:
+        assert re.search(rf"\b{name} = {face}\b", src), name
+    # another face is named only where it is loaded for a saved Kanvas design
+    faces = src[src.index("const FACES = ["):src.index("/* the Quran face is Arabic only")]
+    rest = src.replace(faces, "")
+    drawn = re.sub(r"/\*.*?\*/|//[^\n]*", "", rest, flags=re.S)
+    for old in ("Newsreader", "Calibri", "Carlito", "Poppins", "Caveat", "JetBrains", "Permanent"):
+        assert old not in drawn, old
     css = (ROOT / "web" / "public" / "cards" / "fonts.css").read_text(encoding="utf-8")
-    assert "font-family: 'Carlito'" in css and css.count("font-family: 'Lora'") == 2 and "Patrick" not in css
-    for f in ("Carlito400-latin.woff2", "Carlito700-latin.woff2", "Carlito400-latin-ext.woff2", "Carlito700-latin-ext.woff2"):
-        assert (ROOT / "web" / "public" / "cards" / "fonts" / f).stat().st_size > 10_000
-    # Wan, 23 Dec 2026, "Use 05 Lora": the three house styles alone take the Canva templates' faces
-    house = src[src.index("if (S.house) Object.assign(S, {"):][:160]
-    assert "head: HOUSE_SERIF" in house and "body: SK_TEXT" in house and "const HOUSE_SERIF = 'Lora," in src
+    assert css.count("font-family: 'Lora'") == 2 and css.count("font-family: 'Open Sans'") == 6
+    assert not [f for f in ("Newsreader", "Carlito", "Permanent Marker") if f"font-family: '{f}'" in css]
     from semasa import slides
-    assert slides.CONTENT.name == "Carlito-Regular.ttf" and slides.CONTENT.is_file()
     block = slides.layout({"title": "Aliran", "points": ["Hantar melalui QUEST"]}, "point", 900, 1.0, False)
-    assert block.body_font.path.endswith("Carlito-Regular.ttf") and block.title_font.path.endswith("Fraunces-SemiBold.ttf")
-    assert block.title_font.size == 76 and block.body_font.size == 44, "the classic title and words, a size larger"
+    assert block.body_font.path.endswith("OpenSans-Regular.ttf") and block.title_font.path.endswith("Lora-Bold.ttf")
+    assert block.title_font.size == 76 and block.body_font.size == 40, "the classic title and words"

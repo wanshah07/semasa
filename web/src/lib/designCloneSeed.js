@@ -17,12 +17,10 @@
 
 import { FONTS } from "./fonts.js";
 
-export const FONT_OF = { serif: "Playfair Display", display: "Anton", condensed: "Anton", mono: "JetBrains Mono", script: "Caveat" };
-
-/** The font family for a class and weight. "sans" is Poppins when bold (it has 600 to 800 only) and Instrument Sans otherwise. */
-export function fontFor(cls, weight) {
-  if (cls === "sans") return weight >= 650 ? "Poppins" : "Instrument Sans";
-  return FONT_OF[cls] || "Poppins";
+/** The font family for a class: Lora for the headline and for a title's face, Open Sans for everything else (Wan, 23 Dec 2026: the same two fonts on every
+    single card). A rebuilt design keeps the reference's layout, colours and sizes, not its lettering. */
+export function fontFor(cls, role = "") {
+  return role === "headline" || ["serif", "display", "condensed", "script"].includes(cls) ? "Lora" : "Open Sans";
 }
 export const nearestWeight = (family, want) => {
   const ws = FONTS[family] || [400];
@@ -109,7 +107,7 @@ const slotName = (role, i, t) => (role === "headline" ? t("Tajuk", "Headline") :
 
 /** One text element as a seed layer with `text` in place of its reference text. */
 function textLayer(el, text, name, W, H, u) {
-  const font = fontFor(el.font, el.weight);
+  const font = fontFor(el.font, el.role);
   const shown = stripEmph(text);
   return {
     kind: "text", name, text: el.uppercase ? shown.toUpperCase() : shown, font, weight: nearestWeight(font, el.weight), italic: !!el.italic,

@@ -83,15 +83,15 @@ export function pdfHtml(rows, { label, lang = "bm", website = "", cats = [] }) {
     </section>`).join("")}`).join("");
   const title = `FAQ · ${label}`;
   return `<!doctype html><html lang="${lang === "en" ? "en" : "ms"}"><head><meta charset="utf-8"><title>${esc(title)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Lora:wght@700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 @page { size: A4; margin: 18mm 16mm 20mm; }
-body { font: 10.5pt/1.5 Inter, system-ui, sans-serif; color: #1c1917; margin: 0; }
+body { font: 10.5pt/1.5 "Open Sans", system-ui, sans-serif; color: #1c1917; margin: 0; }
 header { border-bottom: 2px solid #b0792a; padding-bottom: 8pt; margin-bottom: 14pt; }
-.eyebrow { color: #b0792a; font: 600 9pt Inter; margin: 0; }
-h1 { font: 600 22pt/1.15 Fraunces, Georgia, serif; margin: 4pt 0 0; }
+.eyebrow { color: #b0792a; font: 600 9pt "Open Sans", sans-serif; margin: 0; }
+h1 { font: 700 22pt/1.15 Lora, Georgia, serif; margin: 4pt 0 0; }
 .meta { color: #78716c; font-size: 8.5pt; margin: 4pt 0 0; }
-h2 { font: 600 13pt Fraunces, Georgia, serif; color: #b0792a; margin: 16pt 0 6pt; break-after: avoid; }
+h2 { font: 700 13pt Lora, Georgia, serif; color: #b0792a; margin: 16pt 0 6pt; break-after: avoid; }
 section { break-inside: avoid; border-bottom: 1px solid #e6ddce; padding: 7pt 0; }
 .q { font-weight: 600; margin: 0 0 3pt; }
 .a { margin: 0; white-space: pre-line; }
@@ -127,13 +127,14 @@ export function exportPdf(rows, opts) {
 
 const W = 1080, H = 1350, M = 88;
 const PAPER = "#FAF7F2", INK = "#1C1917", MUTED = "#78716C", ACCENT = "#B0792A", LINE = "#E6DDCE";
-const DISPLAY = "Fraunces, Georgia, serif", BODY = "Inter, system-ui, sans-serif";
+const DISPLAY = 'Lora, "Open Sans", Georgia, serif', BODY = '"Open Sans", system-ui, sans-serif';      // as on every card (Wan, 23 Dec 2026)
 
 export class PosterError extends Error {}
 
 async function fontsReady() {
   if (!document.fonts?.load) return;
-  await Promise.all(["600 60px Fraunces", "400 36px Inter", "600 24px Inter"].map((f) => document.fonts.load(f).catch(() => null)));
+  const { ensureFonts } = await import("./cards/studio.js");      // the card fonts are this app's own files (public/cards/fonts.css)
+  await ensureFonts(`${import.meta.env.BASE_URL}cards/`);
 }
 
 /** Split a token wider than the column by character; a token that fits comes back whole. */
@@ -216,13 +217,13 @@ export async function posterCard(row, { lang = "bm", catLabel = "", website = ""
   const q = qOf(row, lang), a = aOf(row, lang);
   for (let s = 1; s >= 0.5 - 1e-9; s = Math.round((s - 0.05) * 100) / 100) {
     const qs = Math.round(64 * s), as = Math.round(36 * s);
-    ctx.font = `600 ${qs}px ${DISPLAY}`; const ql = wrap(ctx, q, col);
+    ctx.font = `700 ${qs}px ${DISPLAY}`; const ql = wrap(ctx, q, col);
     ctx.font = `400 ${as}px ${BODY}`; const al = wrap(ctx, a, col);
     const qlh = Math.round(qs * 1.15), alh = Math.round(as * 1.45), gap = Math.round(56 * s);
     const h = ql.length * qlh + gap + al.length * alh;
     if (h > bottom - top) continue;
     let y = top + Math.max(0, Math.floor((bottom - top - h) / 2));
-    ctx.fillStyle = INK; ctx.font = `600 ${qs}px ${DISPLAY}`;
+    ctx.fillStyle = INK; ctx.font = `700 ${qs}px ${DISPLAY}`;
     ql.forEach((ln) => { ctx.fillText(ln, M, y); y += qlh; });
     ctx.fillStyle = ACCENT; ctx.fillRect(M, y + gap / 2 - 2, 60, 4);
     y += gap;
@@ -241,7 +242,7 @@ export async function posterPages(rows, { lang = "bm", label = "", website = "" 
   const measure = document.createElement("canvas").getContext("2d");
   const blockOf = (r, s) => {
     const qs = Math.round(40 * s), as = Math.round(28 * s);
-    measure.font = `600 ${qs}px ${DISPLAY}`; const ql = wrap(measure, qOf(r, lang), col);
+    measure.font = `700 ${qs}px ${DISPLAY}`; const ql = wrap(measure, qOf(r, lang), col);
     measure.font = `400 ${as}px ${BODY}`; const al = wrap(measure, aOf(r, lang), col);
     const qlh = Math.round(qs * 1.18), alh = Math.round(as * 1.45);
     return { ql, al, qs, as, qlh, alh, h: ql.length * qlh + 12 + al.length * alh };
@@ -268,7 +269,7 @@ export async function posterPages(rows, { lang = "bm", label = "", website = "" 
     const [c, ctx] = canvas();
     eyebrow(ctx, "FAQ", pages.length > 1 ? `${i + 1}/${pages.length}` : "");
     if (i === 0) {
-      ctx.fillStyle = INK; ctx.font = `600 72px ${DISPLAY}`;
+      ctx.fillStyle = INK; ctx.font = `700 72px ${DISPLAY}`;
       let t = label;
       while (t.length > 3 && ctx.measureText(t).width > col) t = `${t.slice(0, -2).trimEnd()}…`;
       ctx.fillText(t, M, M + 60);
@@ -277,7 +278,7 @@ export async function posterPages(rows, { lang = "bm", label = "", website = "" 
     }
     for (const { b, y: by } of pages[i]) {
       let yy = by;
-      ctx.fillStyle = INK; ctx.font = `600 ${b.qs}px ${DISPLAY}`;
+      ctx.fillStyle = INK; ctx.font = `700 ${b.qs}px ${DISPLAY}`;
       b.ql.forEach((ln) => { ctx.fillText(ln, M, yy); yy += b.qlh; });
       yy += 12;
       ctx.fillStyle = "#44403C"; ctx.font = `400 ${b.as}px ${BODY}`;

@@ -26,10 +26,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 BAND = ROOT / "rules" / "brand" / "house-footer.png"   # cut from a Canva-drawn page (22 Dec 2026)
-FONTS = ROOT / "web" / "public" / "cards" / "fonts"
 TITLE = Path(__file__).resolve().parent / "fonts" / "Lora-Bold.ttf"      # the Canva headline's face
-SANS_BOLD = FONTS / "OpenSans700-latin.woff2"
-SANS = FONTS / "OpenSans400-latin.woff2"
+SANS_BOLD = TITLE.parent / "OpenSans-Bold.ttf"
+SANS = TITLE.parent / "OpenSans-Regular.ttf"
 
 M, FOOT_H, LABEL_Y, LABEL_FRONT_Y = 60, 57, 185, 330
 FOOT_FILL = (0, 128, 128)            # #008080, the same on all three templates

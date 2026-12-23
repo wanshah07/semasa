@@ -117,8 +117,8 @@ t("new words go into the reference's own blocks, in its own style, at its own pl
   const { seed } = layoutToSeed(LAYOUT, WORDS, { width: 1080, height: 1350 });
   const head = seed.layers.find((l) => l.kind === "text" && l.name === "Headline");
   assert.equal(head.text, "Logo halal tidak boleh dicetak sebarangan");
-  assert.equal(head.font, "Playfair Display");
-  assert.equal(head.weight, 800);
+  assert.equal(head.font, "Lora");
+  assert.equal(head.weight, 700);
   assert.equal(head.size, Math.round(0.1 * 1080));
   assert.equal(head.top, 0.5 * 1350);
   assert.equal(head.x, (0.08 + 0.42) * 1080, "x is the centre of the box");
@@ -130,7 +130,7 @@ t("new words go into the reference's own blocks, in its own style, at its own pl
   const pts = seed.layers.filter((l) => /^Point/.test(l.name));
   assert.equal(pts.length, 3);
   assert.ok(pts[2].top > pts[1].top && pts[2].top > pts[0].top, "the extra point is stacked below the last block");
-  assert.equal(pts[0].font, "Instrument Sans", "a regular-weight sans is Instrument Sans");
+  assert.equal(pts[0].font, "Open Sans", "every word that is not a title is Open Sans");
 });
 
 t("extra points are spread through the room the points had and never land on the source line below them", () => {
@@ -212,13 +212,11 @@ t("gradient end points run through the box for CSS-style angles", () => {
   assert.deepEqual([up.y1, up.y2].map(r0), [200, 0]);
 });
 
-t("fonts: classes map to the faces Kanvas has, bold sans is Poppins, weights snap to what the face offers", () => {
-  assert.equal(fontFor("serif", 800), "Playfair Display");
-  assert.equal(fontFor("sans", 800), "Poppins");
-  assert.equal(fontFor("sans", 400), "Instrument Sans");
-  assert.equal(fontFor("condensed", 700), "Anton");
-  assert.equal(fontFor("mono", 400), "JetBrains Mono");
-  assert.equal(fontFor("nope", 400), "Poppins");
+t("fonts: a rebuilt design takes the two faces of every card, Lora for a title's class and Open Sans for the rest", () => {
+  for (const c of ["serif", "display", "condensed", "script"]) assert.equal(fontFor(c), "Lora");
+  for (const c of ["sans", "mono", "nope", undefined]) assert.equal(fontFor(c), "Open Sans");
+  assert.equal(fontFor("sans", "headline"), "Lora", "a headline is a title whatever the reference set it in");
+  assert.equal(nearestWeight("Lora", 400), 700);
   assert.equal(nearestWeight("Anton", 900), 400);
   assert.equal(nearestWeight("Poppins", 500), 600);
   assert.equal(stripEmph("a *b* c *d*"), "a b c d");

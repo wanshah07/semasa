@@ -5,27 +5,17 @@
    worker mixes the recorded voice and the music afterwards, exactly as it does for HyperFrames. */
 import React, { useState } from "react";
 import { AbsoluteFill, Easing, Img, Sequence, continueRender, delayRender, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import jakarta from "@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2";
-import jakartaExt from "@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-wght-normal.woff2";
 import { SkinCaption, SkinGround, SkinScene, isSkin } from "./Skins.jsx";
 import { Handboard } from "./Handboard.jsx";
+import { SANS as FONT, TITLE, loadFonts } from "./fonts.js";
 
-/* Plus Jakarta Sans for every film, whatever its style (Wan, 11 Nov 2026: "guna font plus jakarta sans untuk semua jenis format") */
-const FONT = '"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 
-/* Plus Jakarta Sans is bundled (the worker's browser has none): one variable file per script range, loaded before the first frame */
+/* no frame is drawn before both faces are in */
 let fontsStarted = false;
 const useFonts = () => {
-  const [handle] = useState(() => (fontsStarted ? null : delayRender("Plus Jakarta Sans")));
-  if (!fontsStarted) {
-    fontsStarted = true;
-    const LATIN = "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD";
-    const EXT = "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF";
-    Promise.all([["Plus Jakarta Sans", jakarta, LATIN, "200 800"], ["Plus Jakarta Sans", jakartaExt, EXT, "200 800"]]
-      .map(([family, url, range, weight]) => new FontFace(family, `url(${url})`, { weight, unicodeRange: range }).load().then((f) => document.fonts.add(f))))
-      .catch(() => {}).finally(() => continueRender(handle));
-  }
+  const [handle] = useState(() => (fontsStarted ? null : delayRender("Lora and Open Sans")));
+  if (!fontsStarted) { fontsStarted = true; loadFonts().finally(() => continueRender(handle)); }
 };
 
 /* the same estimates motion_layout.py uses: a greedy word wrap with an average glyph width */
@@ -136,7 +126,7 @@ const Scene = ({ scene, palette, design, backdrop }) => {
     <AbsoluteFill style={{ color: palette.ink, fontFamily: FONT, opacity: out, transform: punch === 1 ? undefined : `scale(${punch})` }}>
       <div style={{ position: "absolute", left: W * 0.08, top: boxTop, width: boxW, height: boxH, display: "flex",
                     flexDirection: "column", justifyContent: "space-evenly", alignItems: "flex-start", gap: W * 0.028, overflow: "hidden" }}>
-        <Rise at={2} style={{ fontSize: head, fontWeight: 800, lineHeight: 1.12, overflowWrap: "anywhere", maxWidth: "100%", flex: "none" }}>{scene.heading}</Rise>
+        <Rise at={2} style={{ fontFamily: TITLE, fontSize: head, fontWeight: 700, lineHeight: 1.12, overflowWrap: "anywhere", maxWidth: "100%", flex: "none" }}>{scene.heading}</Rise>
         {photo}
         {lines.length ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 18 * u, flex: "none", width: "100%" }}>
@@ -182,7 +172,7 @@ const Outro = ({ outro }) => {
           <Img src={staticFile(outro.logo)} style={{ width: "100%", height: "auto", objectFit: "contain" }} />
         </Rise>
       ) : null}
-      {outro.name && (!brand || !outro.logo) ? <Rise at={4} style={{ fontSize: 54 * u, fontWeight: 700 }}>{outro.name}</Rise> : null}
+      {outro.name && (!brand || !outro.logo) ? <Rise at={4} style={{ fontFamily: TITLE, fontSize: 54 * u, fontWeight: 700 }}>{outro.name}</Rise> : null}
       {outro.line ? <Rise at={8} style={{ fontSize: 54 * u, color: brand ? "#143e35" : "#0f5d4a" }}>{outro.line}</Rise> : null}
     </AbsoluteFill>
   );

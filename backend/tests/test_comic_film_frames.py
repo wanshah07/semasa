@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from semasa import comic, comic_film, comic_library, comic_writer, motion_templates
+from semasa import comic, comic_film, comic_library, comic_writer, film_fonts, motion_templates
 
 browser = pytest.mark.skipif(
     not os.environ.get("SEMASA_CHROME"), reason="set SEMASA_CHROME to measure the frames in a real browser"
@@ -69,7 +69,7 @@ def build(tmp: Path, *, wordless: bool) -> Path:
         website="www.kkmhalalconsultant.com",
         episode_line=comic_library.episode_line(series["name"], 12, "bm"),
     )
-    motion_templates.copy_fonts(folder)
+    film_fonts.copy(folder)
     shutil.copy(GSAP, folder / "gsap.min.js")
     shutil.copy(ROOT / "rules" / "motion" / "official-logo-transparent.png", folder / "assets" / "official-logo-transparent.png")
     (folder / "index.html").write_text(html.replace(motion_templates.GSAP_URL, "gsap.min.js"), encoding="utf-8")

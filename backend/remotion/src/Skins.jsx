@@ -6,12 +6,11 @@
    in front and the logo card at the end. */
 import React from "react";
 import { AbsoluteFill, Easing, Img, interpolate, random, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { SANS, TITLE } from "./fonts.js";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
-/* one letter for every style (Wan, 11 Nov 2026: Plus Jakarta Sans for all formats): a style is told apart by its ground, its
-   colours, its shapes and how it moves, and by the weight and case of the same typeface */
-const SANS = '"Plus Jakarta Sans", system-ui, sans-serif';
-const INTER = SANS, BANGERS = SANS, PIXEL = SANS, CHALK = SANS;
+/* two faces for every style (Wan, 23 Dec 2026: Lora and Open Sans on every card and film): a style is told apart by its ground, its
+   colours, its shapes and how it moves. fonts.js has them. */
 
 /* how wide an average glyph is, as a share of the font size: measured high on purpose, so an estimate never under-counts lines */
 const wrapLines = (text, px, width, factor) => {
@@ -34,30 +33,30 @@ const fit = (texts, max, min, width, height, factor, lh, extra = 0) => {
 };
 
 export const SKINS = {
-  comic: { head: BANGERS, hf: 0.68, hlh: 1.08, hw: 800, headMax: 96, body: INTER, bf: 0.6, bw: 800, lineMax: 54, pic: true,
-           cap: { color: "#111111", fontFamily: INTER, fontWeight: 800 } },
-  pixel: { head: PIXEL, hf: 0.64, hlh: 1.16, hw: 800, headMax: 92, body: PIXEL, bf: 0.58, bw: 500, lineMax: 50, pic: true,
-           cap: { color: "#F4F4F4", fontFamily: PIXEL, fontWeight: 500 } },
-  chalk: { head: CHALK, hf: 0.6, hlh: 1.12, hw: 500, headMax: 100, body: CHALK, bf: 0.56, bw: 400, lineMax: 52, pic: true,
-           cap: { color: "#F2F2EA", fontFamily: CHALK, fontWeight: 500 } },
-  glow: { head: INTER, hf: 0.6, hlh: 1.12, hw: 300, headMax: 104, body: INTER, bf: 0.56, bw: 300, lineMax: 54, pic: true,
-          cap: { color: "#FFE7C2", fontFamily: INTER, fontWeight: 400 } },
-  flat: { head: INTER, hf: 0.63, hlh: 1.08, hw: 800, headMax: 104, body: INTER, bf: 0.58, bw: 600, lineMax: 52, pic: true,
-          cap: { color: "#F2EEE8", fontFamily: INTER, fontWeight: 600 } },
-  papercut: { head: INTER, hf: 0.63, hlh: 1.1, hw: 800, headMax: 96, body: INTER, bf: 0.58, bw: 600, lineMax: 52, pic: true,
-              cap: { color: "#4A2A16", fontFamily: INTER, fontWeight: 700 } },
-  dankoe: { head: INTER, hf: 0.58, hlh: 1.14, hw: 300, headMax: 96, body: INTER, bf: 0.55, bw: 300, lineMax: 54, pic: true,
-            cap: { color: "#FFFFFF", fontFamily: INTER, fontWeight: 300 } },
+  comic: { head: TITLE, hf: 0.74, hlh: 1.08, hw: 700, headMax: 96, body: SANS, bf: 0.6, bw: 800, lineMax: 54, pic: true,
+           cap: { color: "#111111", fontFamily: SANS, fontWeight: 800 } },
+  pixel: { head: TITLE, hf: 0.64, hlh: 1.16, hw: 700, headMax: 92, body: SANS, bf: 0.58, bw: 500, lineMax: 50, pic: true,
+           cap: { color: "#F4F4F4", fontFamily: SANS, fontWeight: 500 } },
+  chalk: { head: TITLE, hf: 0.62, hlh: 1.12, hw: 700, headMax: 100, body: SANS, bf: 0.57, bw: 400, lineMax: 52, pic: true,
+           cap: { color: "#F2F2EA", fontFamily: SANS, fontWeight: 500 } },
+  glow: { head: TITLE, hf: 0.62, hlh: 1.12, hw: 700, headMax: 104, body: SANS, bf: 0.57, bw: 400, lineMax: 54, pic: true,
+          cap: { color: "#FFE7C2", fontFamily: SANS, fontWeight: 400 } },
+  flat: { head: TITLE, hf: 0.63, hlh: 1.08, hw: 700, headMax: 104, body: SANS, bf: 0.58, bw: 600, lineMax: 52, pic: true,
+          cap: { color: "#F2EEE8", fontFamily: SANS, fontWeight: 600 } },
+  papercut: { head: TITLE, hf: 0.63, hlh: 1.1, hw: 700, headMax: 96, body: SANS, bf: 0.58, bw: 600, lineMax: 52, pic: true,
+              cap: { color: "#4A2A16", fontFamily: SANS, fontWeight: 700 } },
+  dankoe: { head: TITLE, hf: 0.62, hlh: 1.14, hw: 700, headMax: 96, body: SANS, bf: 0.57, bw: 400, lineMax: 54, pic: true,
+            cap: { color: "#FFFFFF", fontFamily: SANS, fontWeight: 400 } },
   /* five more looks, after the lemo-opuscar gallery (Wan, 11 Nov 2026: "go with option 1"): our own drawings of the same idioms */
-  riso: { head: SANS, hf: 0.66, hlh: 1.06, hw: 800, headMax: 104, body: SANS, bf: 0.58, bw: 600, lineMax: 52, pic: true,
+  riso: { head: TITLE, hf: 0.66, hlh: 1.06, hw: 700, headMax: 104, body: SANS, bf: 0.58, bw: 600, lineMax: 52, pic: true,
           cap: { color: "#1E2F8F", fontFamily: SANS, fontWeight: 700 } },
-  blueprint: { head: SANS, hf: 0.62, hlh: 1.12, hw: 500, headMax: 96, body: SANS, bf: 0.56, bw: 400, lineMax: 50, pic: true,
+  blueprint: { head: TITLE, hf: 0.62, hlh: 1.12, hw: 700, headMax: 96, body: SANS, bf: 0.57, bw: 400, lineMax: 50, pic: true,
                cap: { color: "#FFFFFF", fontFamily: SANS, fontWeight: 500 } },
-  transit: { head: SANS, hf: 0.66, hlh: 1.08, hw: 800, headMax: 100, body: SANS, bf: 0.58, bw: 600, lineMax: 52, pic: true,
+  transit: { head: TITLE, hf: 0.66, hlh: 1.08, hw: 700, headMax: 100, body: SANS, bf: 0.58, bw: 600, lineMax: 52, pic: true,
              cap: { color: "#1A1A1A", fontFamily: SANS, fontWeight: 600 } },
-  swiss: { head: SANS, hf: 0.68, hlh: 1.0, hw: 800, headMax: 124, body: SANS, bf: 0.58, bw: 500, lineMax: 50, pic: true,
+  swiss: { head: TITLE, hf: 0.68, hlh: 1.06, hw: 700, headMax: 124, body: SANS, bf: 0.58, bw: 500, lineMax: 50, pic: true,
            cap: { color: "#111111", fontFamily: SANS, fontWeight: 600 } },
-  whiteboard: { head: SANS, hf: 0.64, hlh: 1.1, hw: 700, headMax: 100, body: SANS, bf: 0.57, bw: 500, lineMax: 52, pic: true,
+  whiteboard: { head: TITLE, hf: 0.64, hlh: 1.1, hw: 700, headMax: 100, body: SANS, bf: 0.57, bw: 500, lineMax: 52, pic: true,
                 cap: { color: "#1F2A44", fontFamily: SANS, fontWeight: 600 } },
 };
 export const isSkin = (id) => Object.prototype.hasOwnProperty.call(SKINS, id);
@@ -499,7 +498,7 @@ export const SkinScene = ({ scene, skin }) => {
       </div>
     );
   } else if (skin === "flat") {
-    heading = <Arrive skin={skin} at={2} style={{ ...headStyle, color: "#F2EEE8", letterSpacing: "-0.02em" }}>{scene.heading}</Arrive>;
+    heading = <Arrive skin={skin} at={2} style={{ ...headStyle, color: "#F2EEE8", letterSpacing: "-0.01em" }}>{scene.heading}</Arrive>;
   } else if (skin === "papercut") {
     heading = (
       <Arrive skin={skin} at={2} style={{ transform: "rotate(-1.5deg)" }}>
@@ -510,7 +509,7 @@ export const SkinScene = ({ scene, skin }) => {
     );
   } else if (skin === "riso") {
     heading = (
-      <Arrive skin={skin} at={2} style={{ ...headStyle, color: "#2B4CC4", letterSpacing: "-0.03em", textShadow: `${5 * u}px ${4 * u}px 0 rgba(255,92,138,.8)`, mixBlendMode: "multiply" }}>
+      <Arrive skin={skin} at={2} style={{ ...headStyle, color: "#2B4CC4", letterSpacing: "-0.01em", textShadow: `${5 * u}px ${4 * u}px 0 rgba(255,92,138,.8)`, mixBlendMode: "multiply" }}>
         {scene.heading}</Arrive>
     );
   } else if (skin === "blueprint") {
@@ -527,15 +526,15 @@ export const SkinScene = ({ scene, skin }) => {
       <div>
         <Arrive skin={skin} at={0} style={{ display: "inline-block", background: "#E4002B", color: "#fff", fontFamily: SANS, fontWeight: 800, fontSize: 26 * u, letterSpacing: "0.12em", padding: `${8 * u}px ${18 * u}px`, borderRadius: 999, marginBottom: 22 * u }}>
           {String(scene.id || "1").replace(/\D/g, "") || "1"}</Arrive>
-        <Arrive skin={skin} at={3} style={{ ...headStyle, color: "#1A1A1A", letterSpacing: "-0.025em" }}>{scene.heading}</Arrive>
+        <Arrive skin={skin} at={3} style={{ ...headStyle, color: "#1A1A1A", letterSpacing: "-0.01em" }}>{scene.heading}</Arrive>
       </div>
     );
   } else if (skin === "swiss") {
-    heading = <Arrive skin={skin} at={2} style={{ ...headStyle, color: "#111", letterSpacing: "-0.045em" }}>{scene.heading}</Arrive>;
+    heading = <Arrive skin={skin} at={2} style={{ ...headStyle, color: "#111", letterSpacing: "-0.01em" }}>{scene.heading}</Arrive>;
   } else if (skin === "whiteboard") {
     heading = (
       <div>
-        <Arrive skin={skin} at={2} style={{ ...headStyle, color: "#1F3A8A", letterSpacing: "-0.02em" }}>{scene.heading}</Arrive>
+        <Arrive skin={skin} at={2} style={{ ...headStyle, color: "#1F3A8A", letterSpacing: "-0.01em" }}>{scene.heading}</Arrive>
         <Stroke at={Math.round(fps * 0.55)} len={0.45} width={7 * u} colour="#D7263D" box="0 0 100 10" d="M1 5 C 22 2, 40 8, 60 4 S 90 7, 99 4"
                 style={{ width: "64%", height: 18 * u, marginTop: 8 * u }} />
       </div>
@@ -544,7 +543,7 @@ export const SkinScene = ({ scene, skin }) => {
     heading = (
       <div>
         <Stroke at={0} len={1.2} width={1.25 * u} colour="#fff" box="0 0 100 2" d="M0 1 H100" style={{ width: "100%", height: 3 * u, marginBottom: 44 * u }} />
-        <Arrive skin={skin} at={6} style={{ ...headStyle, color: "#fff", letterSpacing: "-0.015em" }}>{scene.heading}</Arrive>
+        <Arrive skin={skin} at={6} style={{ ...headStyle, color: "#fff", letterSpacing: "-0.01em" }}>{scene.heading}</Arrive>
       </div>
     );
   }
@@ -561,7 +560,7 @@ export const SkinScene = ({ scene, skin }) => {
             <svg viewBox="-50 -50 100 100" style={{ width: mark - 10 * u, height: mark - 10 * u, flex: "none", overflow: "visible" }}>
               <polygon points={Array.from({ length: 20 }, (_, k) => { const r = k % 2 ? 34 : 50, a = (k / 20) * Math.PI * 2; return `${Math.cos(a) * r},${Math.sin(a) * r}`; }).join(" ")}
                        fill={COMIC_FILL[i % 3]} stroke="#111" strokeWidth="5" strokeLinejoin="round" />
-              <text x="0" y="14" textAnchor="middle" fontFamily={BANGERS} fontWeight="800" fontSize="40" fill="#fff">{n}</text>
+              <text x="0" y="14" textAnchor="middle" fontFamily={SANS} fontWeight="800" fontSize="40" fill="#fff">{n}</text>
             </svg>
             <span style={{ ...lineText, color: "#111" }}>{line}</span>
           </div>
@@ -571,7 +570,7 @@ export const SkinScene = ({ scene, skin }) => {
     if (skin === "pixel") {
       return (
         <Arrive key={i} skin={skin} at={at} style={row}>
-          <span style={{ width: mark - 10 * u, flex: "none", fontFamily: PIXEL, fontWeight: 700, fontSize: lineSize, color: "#41A6F6" }}>{">"}</span>
+          <span style={{ width: mark - 10 * u, flex: "none", fontFamily: SANS, fontWeight: 700, fontSize: lineSize, color: "#41A6F6" }}>{">"}</span>
           <span style={{ ...lineText, color: "#F4F4F4" }}>{line}</span>
         </Arrive>
       );
@@ -592,7 +591,7 @@ export const SkinScene = ({ scene, skin }) => {
             <Stroke at={at} len={0.6} width={2.5 * u} colour="#FFE7C2" box="0 0 100 100" d="M50 4 A46 46 0 1 1 49.9 4"
                     style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
             <Arrive skin={skin} at={at + 6} style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
-                                                    fontFamily: INTER, fontWeight: 300, fontSize: (mark - 14 * u) * 0.46, color: "#FFE7C2" }}>{n}</Arrive>
+                                                    fontFamily: SANS, fontWeight: 400, fontSize: (mark - 14 * u) * 0.46, color: "#FFE7C2" }}>{n}</Arrive>
           </div>
           <Arrive skin={skin} at={at + 4} style={{ ...lineText, color: "#FFE7C2" }}>{line}</Arrive>
         </div>
@@ -602,7 +601,7 @@ export const SkinScene = ({ scene, skin }) => {
       return (
         <Arrive key={i} skin={skin} at={at} style={{ ...row, background: "#24365E", padding: padL }}>
           <span style={{ width: mark - 24 * u, height: mark - 24 * u, flex: "none", marginRight: 14 * u, background: "#F28C38", color: "#1B2A4A", display: "flex",
-                         alignItems: "center", justifyContent: "center", fontFamily: INTER, fontWeight: 800, fontSize: (mark - 24 * u) * 0.56 }}>{n}</span>
+                         alignItems: "center", justifyContent: "center", fontFamily: SANS, fontWeight: 800, fontSize: (mark - 24 * u) * 0.56 }}>{n}</span>
           <span style={{ ...lineText, color: "#F2EEE8" }}>{line}</span>
         </Arrive>
       );
@@ -613,7 +612,7 @@ export const SkinScene = ({ scene, skin }) => {
         <Arrive key={i} skin={skin} at={at} style={{ transform: `rotate(${PAPER_TILT[i % 3]}deg)`, filter: `drop-shadow(${4 * u}px ${7 * u}px ${7 * u}px rgba(74,42,22,.3))` }}>
           <div style={{ ...row, background: tag, padding: padL, borderRadius: 6 * u }}>
             <span style={{ width: mark - 20 * u, height: mark - 20 * u, flex: "none", marginRight: 10 * u, borderRadius: "50%", background: "#C9773C", color: "#FFF8EA",
-                           display: "flex", alignItems: "center", justifyContent: "center", fontFamily: INTER, fontWeight: 800, fontSize: (mark - 20 * u) * 0.54 }}>{n}</span>
+                           display: "flex", alignItems: "center", justifyContent: "center", fontFamily: SANS, fontWeight: 800, fontSize: (mark - 20 * u) * 0.54 }}>{n}</span>
             <span style={{ ...lineText, color: "#4A2A16" }}>{line}</span>
           </div>
         </Arrive>
@@ -674,7 +673,7 @@ export const SkinScene = ({ scene, skin }) => {
     }
     return (
       <Arrive key={i} skin={skin} at={at} style={{ ...row, alignItems: "baseline", borderTop: `${1.25 * u}px solid rgba(255,255,255,.45)`, paddingTop: gap * 0.8 }}>
-        <span style={{ width: mark - 10 * u, flex: "none", fontFamily: INTER, fontWeight: 300, fontSize: lineSize * 0.62, color: "rgba(255,255,255,.6)",
+        <span style={{ width: mark - 10 * u, flex: "none", fontFamily: SANS, fontWeight: 400, fontSize: lineSize * 0.62, color: "rgba(255,255,255,.6)",
                        letterSpacing: "0.08em" }}>{String(n).padStart(2, "0")}</span>
         <span style={{ ...lineText, color: "#fff" }}>{line}</span>
       </Arrive>

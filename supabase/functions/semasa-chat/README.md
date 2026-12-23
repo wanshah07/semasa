@@ -223,7 +223,7 @@ the switch **Rebuild it the same** sends it here with the target size, the strea
 - Before it opens in Kanvas the words are checked against the post rules in a review step; a hard flag (a call to action, a URL) stops it opening.
 - Poster and single card only (one picture). The AI reads the layout once; everything after is drawn in the browser without AI.
 - What it cannot do in **Rebuilt layers** mode: copy a photograph or an illustration (the area stays an empty box for your own picture),
-  reproduce a font it does not have (the nearest of Playfair Display, Poppins, Instrument Sans, Anton, JetBrains Mono and Caveat is used).
+  reproduce its lettering (titles become Lora and every other word Open Sans, as on every card since 23 Dec 2026).
 
 ### Second pass (same day): "make sure almost 100% serupa", and "inspired ... generate"
 

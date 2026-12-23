@@ -94,7 +94,7 @@ def test_the_caption_under_a_picture_and_the_glossary_note_are_english_too():
 
 @pytest.mark.parametrize("face", ["DISPLAY", "BODY", "BODY_BOLD", "CONTENT"])
 def test_no_letter_is_left_blank_on_the_artwork(face):
-    """23 Dec 2026: Fraunces has no alpha, so a cover read "EFSA semak enzyme -amilase"."""
+    """23 Dec 2026: the title face has no alpha, so a cover read "EFSA semak enzyme -amilase"."""
     from semasa import comic, slides
 
     font = slides._font(getattr(slides, face), 60)
@@ -103,4 +103,4 @@ def test_no_letter_is_left_blank_on_the_artwork(face):
     rows = [r.text for ln in slides.wrap(said, font, 4000) for r in ln.runs]
     assert " ".join(rows) == comic._rows(said, font, 4000)[0]
     assert [c for c in "".join(rows) if bytes(font.getmask(c)) == blank] == []
-    assert rows[0] == ("α-amylase" if face == "CONTENT" else "alpha-amylase")
+    assert rows[0] == ("alpha-amylase" if face == "DISPLAY" else "α-amylase"), "Lora has no Greek, Open Sans does"

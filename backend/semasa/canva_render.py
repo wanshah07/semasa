@@ -178,6 +178,7 @@ class Plan:
     shortened: list[str] = field(default_factory=list)      # the fields `fit` had the writer shorten
     lang: str = "bm"                                        # the footnote's label: "Definisi" (bm) or "Definition" (en)
     feet: dict[str, list[tuple[str, str]]] = field(default_factory=dict)   # page key -> its footnote's (term, meaning)
+    slide_no: dict[str, int] = field(default_factory=dict)  # page key -> the number of the written slide on it (`_n`), when given
 
 
 EMPH = re.compile(r"\*([^*\n]+)\*")
@@ -298,10 +299,47 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
     out.pictures["cover_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
     order = list(SPEC["pages"])
     out.pages.sort(key=order.index)
+    on = {"cover": first, **seen, **{f"p{i}": s for i, s in enumerate(points, 1)}}
+    out.slide_no = {k: s["_n"] for k, s in on.items() if isinstance(s.get("_n"), int)}
     total = len(out.pages) + inserted + appended
     for n, page in enumerate(out.pages, 1):
         t[f"{page}_pager"] = f"{n + (inserted if n > 1 else 0):02d} / {total:02d}"
     return _done(out, strict)
+
+
+def without_verses(slides: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[tuple[int, dict[str, Any]]]]:
+    """(the slides Canva draws, [(its place, the verse slide)]). Canva has no page for an ayat al-Quran and would print the slide
+    without its verse (four approved posts, found 23 Dec 2026 before any was drawn), so Semasa draws that page itself and `placed`
+    puts it back. Each slide Canva draws carries its place in the written set (`_n`)."""
+    verses = [(n, s) for n, s in enumerate(slides) if s.get("ayat")]
+    if not verses:
+        return slides, []
+    if slides[0].get("ayat"):
+        raise Skip("the cover is an ayat al-Quran, which the Canva cover cannot carry")
+    rest = [{**s, "_n": n} for n, s in enumerate(slides) if not s.get("ayat")]
+    if slides[-1].get("ayat"):
+        rest.append({"title": "", "points": []})        # the verse closes the set, so the slide before it is a page of its own
+    return rest, verses
+
+
+def placed(p: Plan, verses: list[tuple[int, dict[str, Any]]], comics: int) -> list[tuple[str, int]]:
+    """The whole set in order, as (what, which one): each Canva page by its place in `p.pages`, the comic pages after the cover,
+    and each verse after the page that holds the slide written before it. The page counts are set to match."""
+    after: dict[int, list[int]] = {}
+    for v, (n, _) in enumerate(verses):
+        before = [k for k in p.pages if p.slide_no.get(k, n) < n]
+        at = max(before, key=lambda k: p.slide_no[k]) if before else "cover"
+        after.setdefault(p.pages.index(at), []).append(v)
+    out: list[tuple[str, int]] = []
+    for i in range(len(p.pages)):
+        out.append(("canva", i))
+        if i == 0:
+            out += [("comic", c) for c in range(comics)]
+        out += [("verse", v) for v in after.get(i, [])]
+    for spot, (what, i) in enumerate(out, 1):
+        if what == "canva":
+            p.text[f"{p.pages[i]}_pager"] = f"{spot:02d} / {len(out) + 1:02d}"         # + 1: the follow card
+    return out
 
 
 def _done(p: Plan, strict: bool) -> Plan:

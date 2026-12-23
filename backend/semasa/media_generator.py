@@ -715,6 +715,9 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
     from . import canva_render, stickers
     row_id = row["id"]
     try:
+        if kind and written[0].get("ayat"):
+            raise canva_render.Skip("the card is an ayat al-Quran, which only Semasa's own renderer can draw")
+        paged, verses = (written, []) if kind else canva_render.without_verses(written)
         # a Canva-only redraw (rerender --canva) spends no picture credit: the post's kept sticker or none, never a new one
         sticker = None if meta.get("canva_only") and not meta.get("sticker_url") else stickers.ensure(store, s, row_id, meta)
         citation = str(meta.get("citation") or "")
@@ -723,7 +726,7 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
                                           has_ground=bool(ground), has_sticker=bool(sticker), strict=False)
         else:
             # Wan, 22 Dec 2026: no SUMBER page, the follow card closes the set, and the comic is its own whole square page
-            plan = canva_render.plan(written, look=look, eyebrow=eyebrow, citation=citation, sumber=False,
+            plan = canva_render.plan(paged, look=look, eyebrow=eyebrow, citation=citation, sumber=False,
                                      inserted=len(comic_pics), appended=1,
                                      has_ground=bool(ground), has_sticker=bool(sticker), strict=False)
         # Canva does not shrink type: a word too long for its box is shortened by the writer first, or Semasa draws it
@@ -731,15 +734,20 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
             canva_render.reuse(plan, was)
         if was := meta.pop("canva_prefer", None):
             canva_render.prefer(plan, was)
+        order = canva_render.placed(plan, verses, len(comic_pics)) if verses else []
+        verse_pics = [verse_page(v, look, str(meta.get("stream") or "regulab")) for _, v in verses]    # before Canva is asked
         canva_render.fit(plan, llm)
         pics = canva_render.render(canva_render.Canva(store), plan, ground=ground, sticker=sticker, comic_art=None,
                                    title=f"Semasa {row_id} ({look})")
         if not kind:
             from . import carousel
-            total = len(pics) + len(comic_pics) + 1
-            pics = [pics[0], *comic_pics, *pics[1:], carousel.follow_jpeg(total - 1, total)]
+            total = len(pics) + len(comic_pics) + len(verse_pics) + 1
+            made = {"canva": pics, "comic": comic_pics, "verse": verse_pics}
+            pics = [made[what][i] for what, i in order] if verses else [pics[0], *comic_pics, *pics[1:]]
+            pics.append(carousel.follow_jpeg(total - 1, total))
         meta.pop("canva_fallback", None)
         meta["canva"] = {"pages": plan.pages, "look": look, "at": datetime.now(UTC).isoformat(),
+                         **({"verses": len(verse_pics)} if verse_pics else {}),
                          **({"shortened": {n: plan.text[n] for n in plan.shortened}} if plan.shortened else {})}
         return pics
     except Exception as exc:  # noqa: BLE001 - Canva is never worth a failed carousel: Semasa draws it
@@ -747,6 +755,24 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
         meta.pop("canva", None)
         log.info("%s: drawn by Semasa, not Canva (%s)", row_id, meta["canva_fallback"])
         return []
+
+
+def verse_page(slide: dict[str, Any], look: str, stream: str, side: int = 1080) -> bytes:
+    """A slide that names an ayat al-Quran as a square page of the Canva carousel: Studio's verse card, with the Quran face and
+    the text process_slides has just checked against its published source, above the footer band every page carries. Raises
+    SlideError when the verse is missing or does not fit; Semasa's own renderer then draws the whole set."""
+    from PIL import Image
+
+    from . import house_frame, studio_cards
+    band = round(house_frame.FOOT_H * side / 1080)
+    card = studio_cards.render([slide], look=look, stream=stream, size=(side, side - band), final=True)[0]
+    page = Image.new("RGB", (side, side), house_frame.PAPER)
+    with Image.open(io.BytesIO(card)) as im:
+        page.paste(im.convert("RGB"), (0, 0))
+    house_frame.footer(page, stream)
+    out = io.BytesIO()
+    page.save(out, "JPEG", quality=92, optimize=True)
+    return out.getvalue()
 
 
 def draw_house_poster(row_id: str, meta: dict[str, Any], words: list[dict[str, Any]], look: str, eyebrow: str,

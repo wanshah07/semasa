@@ -77,6 +77,7 @@ COMMANDS = [
     ("ingat", "Simpan nota tetap / remember a standing note"),
     ("memori", "Lihat nota tetap / the standing notes"),
     ("redraw", "Karusel perlu dilukis semula / carousels to redraw"),
+    ("komen", "Komen Threads menunggu balasan / comments to answer"),
     ("jadual", "Jadual 7 hari / the next 7 days"),
     ("status", "Ringkasan Semasa / Semasa at a glance"),
     ("ralat", "Ralat dan idea gagal / errors and failed ideas"),
@@ -1037,6 +1038,9 @@ def handle_callback(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, A
     if kind == "ex":                                 # an expert recommendation: want it / not now
         from . import expert_advice
         return expert_advice.answer(store, bot, chat, mid, rest, now, cat.lang(store) == "bm")
+    if kind == "cr":                                 # a comment under our own post: send, change or leave the reply
+        from . import comment_replies
+        return comment_replies.tap(store, bot, chat, mid, rest, now)
     if kind == "a":
         return handle_action(store, bot, link, chat, mid, rest, now)
     if kind == "c":
@@ -1254,6 +1258,10 @@ def handle_message(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, An
     pending_answer = cat.waiting(store, text)
     if pending_answer:
         kind, _arg = pending_answer
+        if kind == "reply":                                          # Wan's own words for a comment's reply
+            from . import comment_replies
+            cat.clear_pending(store)
+            return comment_replies.typed(store, bot, chat, mid, _arg, text)
         if kind != "post_edit":
             reply = cat.take_answer(store, link, kind, text, row.get("id"), arg=_arg, lang=cat.lang(store))
             if reply:
@@ -1325,6 +1333,9 @@ def handle_message(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, An
         return "redraw list"
     if cmd in ("draf", "drafts", "draft"):
         return show_drafts(store, bot, chat, now, lang=cat.lang(store))
+    if cmd in ("komen", "comments"):
+        from . import comment_replies
+        return f"comments: {comment_replies.tell(store, bot, chat, now, again=True)}"
     if cmd in ("jadual", "schedule"):
         bot.send(chat, schedule_text(store, now))
         return "schedule"

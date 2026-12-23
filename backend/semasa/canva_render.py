@@ -66,7 +66,9 @@ FLOW = re.compile(r"carta alir|langkah|apa (perlu|patut|harus) (buat|dibuat|dila
 OK = re.compile(r"^(✓|✔|ya\b|yes\b|boleh|dibenarkan|allowed|patuh|lulus|ok\b)", re.I)
 BAD = re.compile(r"^(✗|✘|x\b|tidak|tak\b|dilarang|banned|prohibited|not allowed|gagal|haram)", re.I)
 LABELS = {"time": "GARIS MASA", "heat": "HEATMAP STATUS", "flow": "CARTA ALIR", "comic": "KOMIK", "end": "SUMBER"}
-KEYS = ("Boleh di pasaran", "Tidak dibenarkan di pasaran")
+# the colours' meaning on a table whose writer gave none: only what `tone` reads, never a claim about the market (23 Dec 2026: a
+# table of documents was printed with "Tidak dibenarkan di pasaran" under it)
+KEYS = {"bm": ("Boleh atau ya", "Tidak atau dilarang"), "en": ("Allowed, or yes", "Not allowed, or no")}
 
 
 class Skip(Exception):
@@ -276,7 +278,7 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
         for c in range(3):
             t[f"heat_col{c + 1}"] = head[c + 1] if head else ""
         keys = cells(s.get("note") or "")
-        t["heat_key_ok"], t["heat_key_bad"] = (keys[0], keys[1]) if len(keys) == 2 else KEYS
+        t["heat_key_ok"], t["heat_key_bad"] = (keys[0], keys[1]) if len(keys) == 2 else KEYS[lang]
         for r, row in enumerate(body, 1):
             t[f"heat_row{r}"] = row[0]
             for c, cell in enumerate(row[1:], 1):

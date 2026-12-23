@@ -225,5 +225,5 @@ def test_a_chat_state_write_keeps_keys_another_writer_set_meanwhile():
     tt.save_chat_state(st, {"videos_sent": ["v1"]})  # ...while another writes its own key
     assert stale.get("videos_sent") is None
     tt.take_pending(st, "kulit sensitif")          # the first writer clears only what it owns
-    st_now = tt.chat_state(st)
+    st_now = {k: v for k, v in tt.chat_state(st).items() if k != "pending_at"}      # when it was asked (drop_stale)
     assert st_now == {"thread_id": "t-1", "pending": None, "videos_sent": ["v1"]}

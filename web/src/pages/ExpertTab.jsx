@@ -16,6 +16,7 @@ import SourceLight from "../components/SourceLight";
 import { Input, Label, TextArea } from "../components/ui/Field";
 import ViewToggle, { useView } from "../components/ViewToggle";
 import ExpertReport from "../components/ExpertReport";
+import ExpertAdvice from "../components/ExpertAdvice";
 
 /* Kandungan pakar / Expert content (Wan, 14 Nov 2026: "add another segment Expert Content, under it put AI Expert, Halal
    Expert (will be add more later) - in every subsegment I can add handler username and you will scrape their post (threads, fb,
@@ -442,6 +443,7 @@ export default function ExpertTab({ settings, save, user, onToast, onIdea, go })
         <Card className="p-8 text-center text-sm text-muted">{t("Belum ada kategori. Tambah satu untuk mula.", "No category yet. Add one to start.")}</Card>
       ) : (
         <>
+          {cat.id === "ai" && <ExpertAdvice row={settings.expert_advice} save={save} onToast={onToast} />}
           {/* the open category's own bar: the AI brain switch where it can be seen, and on a phone the way into the account cards */}
           <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-tile bg-surface-2 px-3 py-2" data-category-bar>
             <button type="button" role="switch" aria-checked={cat.brain} disabled={busy || !ready} onClick={() => setBrain(!cat.brain)} data-brain-switch

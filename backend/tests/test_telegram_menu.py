@@ -259,8 +259,9 @@ def test_the_looks_offered_are_looks_the_idea_worker_draws():
         keys = menu.LOOKS[kind]
         assert set(keys) <= set(ideas.LOOKS) and set(keys) <= set(menu.LOOKS["names"])
     assert menu.LOOKS["poster"][0] == ideas.POSTER_DEFAULT_LOOK and menu.LOOKS["carousel"][0] == ideas.DEFAULT_LOOK
-    assert menu.LOOKS["poster"][:4] == ["teal", "green", "black", "hand"], "the house styles first (Wan, 16 Dec 2026)"
-    assert menu.LOOKS["poster"][4:] == ["marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip"], "the eight"
+    assert menu.LOOKS["poster"][:3] == ["teal", "green", "black"], "the house styles first (Wan, 16 Dec 2026)"
+    assert "hand" not in menu.LOOKS["poster"] + menu.LOOKS["post_card"], "the old poster is not offered (Wan, 23 Dec 2026)"
+    assert menu.LOOKS["poster"][3:] == ["marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip"], "the eight"
 
 
 # ---- the worker behind the buttons --------------------------------------------------------------------------------------------

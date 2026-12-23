@@ -38,6 +38,7 @@ from . import (
     guidelines,
     hook_bank,
     hook_learning,
+    house_poster,
     idea_failures,
     language,
     lenggok,
@@ -517,8 +518,38 @@ poster "title" that figure ALONE (e.g. "336", "RM 10,000", "40%"), the FIRST poi
 and the next 1 to 2 points the sentence that explains it. Without such a figure, write the title as a headline as usual."""
 
 
-POSTER_RULES = {
-    "regulab": """
+POSTER_SHAPE = """
+
+POSTER WANTED. Also return "poster": ONE 4:5 poster in Malaysian Malay: {"eyebrow": "a 2 to 4 word label for the topic",
+"title": "the hook: the same hook shape you filled for the caption's first line, at most 10 words", "lead": "one short line
+under the title, at most 14 words", "layout": "table" or "list" or "flow", "points": [the body, shaped as its layout says],
+"foot": "Definisi: term = meaning" (up to 2 terms the poster uses, "" when none; FACTS FIRST rule 4a)}.
+"""
+
+
+# THE HOUSE POSTER'S BODY (Wan, 23 Dec 2026: "create poster that adapt logo and footer like carousel ... have table comparison,
+# numbering listing or flow (either one)"): one of three shapes, drawn by house_poster.py
+POSTER_LAYOUT = """
+POSTER BODY. Exactly ONE of these three, the one the story really is, written in "points" with " | " between the parts:
+- "table": only when the SOURCE compares things side by side (products, ingredients, limits, before and after, who may and may
+  not). First the head row "Perkara | col | col", then 2 to 4 rows "item | cell | cell": 1 or 2 columns beside the item, the
+  same number on every row, each cell at most 4 words. A cell that is allowed or required starts with "Boleh", "Ya" or "Wajib";
+  one that is not starts with "Tidak" or "Dilarang"; any other cell is a short fact with its figure.
+- "flow": only when there is an order to follow or a decision to make. Steps: 3 to 5 rows "Step | one short detail" in the order
+  the SOURCE gives. A decision: 2 to 4 rows "Question? | what to do", every row a question ending in "?".
+- "list": anything else. 3 to 5 rows "Heading | one short detail". Never type the numbers: they are drawn.
+Heading, step or question at most 6 words; a detail at most 10 words, with its figure, entry, clause or date. Every row is a fact
+of the SOURCE: fewer rows rather than one that is made up, never two rows that say the same thing."""
+
+
+POSTER_REST = """
+A poster is read in three seconds (Wan, 22 Nov 2026: "jangan letak semua info dalam 1 card, hanya info penting"): never put the
+whole story on it, the caption carries the rest. The title is drawn big, the lead smaller and the body smallest, so keep each one
+to its own job. Mark the one key word of the title with *asterisks*. The same rules apply to every word: no call to action, no
+follow line, no URL, no fact the SOURCE does not give. The citation is drawn at its foot automatically."""
+
+
+CARD_RULES = """
 
 POSTER WANTED. Also return "poster": ONE 4:5 poster in Malaysian Malay: {"eyebrow": "a 2 to 4 word label for the topic",
 "title": "the hook: the same hook shape you filled for the caption's first line, at most 10 words", "lead": "one short line
@@ -528,7 +559,11 @@ when none; FACTS FIRST rule 4a)}. A poster is read in three seconds (Wan, 22 Nov
 semua info dalam 1 card, hanya info penting"): never put the whole story on it, the caption carries the rest. The title is
 drawn big, the lead smaller and the points smallest, so keep each one to its own job. Mark the one key word of the title with
 *asterisks*. The same rules apply to every word: no call to action, no follow line, no URL, no fact the SOURCE does not give.
-The citation is drawn at its foot automatically.""",
+The citation is drawn at its foot automatically."""
+
+
+POSTER_RULES = {
+    "regulab": POSTER_SHAPE + POSTER_LAYOUT + POSTER_REST,
     "linkedin": """
 
 POSTER WANTED. Also return "poster": ONE 4:5 poster in English: {"eyebrow": "a 2 to 4 word topic label", "title": "the hook:
@@ -1257,9 +1292,12 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         elif look_of(idea) in HOUSE_LOOKS:
             system += HOUSE_RULES
     if want_poster:
-        system += POSTER_RULES.get(stream, POSTER_RULES["regulab"])
-        if look_of(idea) in HOUSE_LOOKS:
-            system += HOUSE_POSTER_RULES
+        # a ws.regulab poster in a house look has the house poster's body; a single card (the Canva fact card) and another version
+        # asked for in a chosen look keep the plain points
+        if stream != "linkedin" and (fmt == "card" or look_of(idea) not in house_poster.LOOKS):
+            system += CARD_RULES + (HOUSE_POSTER_RULES if look_of(idea) in HOUSE_LOOKS else "")
+        else:
+            system += POSTER_RULES.get(stream, POSTER_RULES["regulab"])
     if story:
         system += storyline.block(stream)        # last, so it outranks every hook sentence above it
     # a DRGD post has two fixed slides, a flow chart and a numbered one (Wan, 4 Dec 2026)
@@ -1684,6 +1722,10 @@ POSTER_FROM_CAPTION = (
     "No call to action, no follow line, no URL. Write in %s.")
 
 
+POSTER_LAYOUT_ASK = """Also give "layout" in the poster, and write "points" as that layout says (this replaces the "points" above;
+SOURCE below means the caption)."""
+
+
 def poster_for_post(llm: LLM, post: dict[str, Any], stream: str, lang: str) -> list[dict[str, Any]]:
     """The poster words for a post that has none: the writer is asked for them alone from the post's own caption (nothing new
     can come in); if that gives nothing, the poster is built from the caption's own numbered facts. Never empty while the post
@@ -1694,8 +1736,8 @@ def poster_for_post(llm: LLM, post: dict[str, Any], stream: str, lang: str) -> l
     tongue = "natural English" if stream == "linkedin" else "casual Malaysian Malay (never Bahasa Indonesia)"
     got: list[dict[str, Any]] = []
     try:
-        out = llm.chat_json(POSTER_FROM_CAPTION % tongue, f"HOOK: {hook}\n\nCAPTION:\n{caption[:3500]}", max_tokens=900,
-                            retries=0)
+        ask = POSTER_FROM_CAPTION % tongue + ("" if stream == "linkedin" else "\n" + POSTER_LAYOUT_ASK + POSTER_LAYOUT)
+        out = llm.chat_json(ask, f"HOOK: {hook}\n\nCAPTION:\n{caption[:3500]}", max_tokens=900, retries=0)
         if isinstance(out, dict) and isinstance(out.get("poster"), dict):
             got = slides.normalise([out["poster"]])[:1]
     except Exception as exc:  # noqa: BLE001 - the words built from the caption below always stand in

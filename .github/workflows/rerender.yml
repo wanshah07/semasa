@@ -145,8 +145,10 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
         run: |
           if [ "$EVENT" = "repository_dispatch" ] || [ "$EVENT" = "schedule" ]; then
-            python -m semasa.rerender --requests
-            exit $?
+            code=0
+            python -m semasa.rerender --requests || code=$?
+            python -m semasa.draft_announce      # a draft redrawn on Wan's word goes back to him on Telegram (23 Dec 2026)
+            exit $code
           fi
           args=""
           if [ "$DRY" = "true" ]; then args="--dry"; fi

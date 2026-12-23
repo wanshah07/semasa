@@ -746,12 +746,27 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
         return []
 
 
+def draw_house_poster(row_id: str, meta: dict[str, Any], slide: dict[str, Any], look: str, eyebrow: str) -> list[bytes]:
+    """The poster as house_poster.py draws it, or [] with the reason in meta.poster_fallback: the Canva card draws it then."""
+    from . import house_poster
+    try:
+        pic = house_poster.render(slide, look=look, eyebrow=str(slide.get("eyebrow") or eyebrow),
+                                  source=str(meta.get("citation") or ""))
+    except Exception as exc:  # noqa: BLE001 - never worth a failed poster: the card of the single template stands in
+        meta["poster_fallback"] = f"{type(exc).__name__}: {str(exc)[:280]}"
+        log.warning("%s: no house poster (%s)", row_id, meta["poster_fallback"])
+        return []
+    meta.pop("poster_fallback", None)
+    meta["house_poster"] = True
+    return [pic]
+
+
 def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM | None = None) -> bool:
     """Mode `slides`: draw the snapshot of words in meta.slides with semasa.slides. No provider,
     no key, no cost. Too long to fit is a final error that names the slide, never a cut.
     A Design-tab job (meta.design) may bring only an idea (meta.brief): the writer turns it into words first, and
     those words are saved on the job before drawing, so a retry draws them again instead of writing new ones."""
-    from . import carousel, compliance, design, ideas, illustrated, slides, studio_cards
+    from . import carousel, compliance, design, house_poster, ideas, illustrated, slides, studio_cards
 
     row_id = row["id"]
     meta = dict(row.get("meta") or {})
@@ -908,7 +923,15 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
         # Wan's own Canva template, filled and exported by Canva (canva_render.py). Anything Canva's pages cannot hold, or a
         # Canva failure, leaves canva_pics empty and the carousel is drawn below by Semasa's own house renderer.
         canva_pics: list[bytes] = []
-        if kind in ("", "poster", "card") and stream == "regulab" and look in _canva_looks() and _canva_ready(store):
+        meta.pop("house_poster", None)
+        if (house_poster.wants(kind, stream, look) and not (saved or has_ayat or meta.get("canva_only"))
+                and size in (None, house_poster.SIZE) and not (written[0].get("chip") or written[0].get("note"))):
+            # THE HOUSE POSTER (Wan, 23 Dec 2026): a table, a numbered list or a flow in the carousel's own frame. An event poster
+            # (chip and note: organiser, date, venue) has no room here and keeps its own design.
+            canva_pics = draw_house_poster(row_id, meta, written[0], look, eyebrow)
+            look = look if look in house_poster.THEMES else "teal"      # the hand-drawn poster is gone for ws.regulab
+        if (not canva_pics and kind in ("", "poster", "card") and stream == "regulab" and look in _canva_looks()
+                and _canva_ready(store)):
             # (16 Dec 2026) a single card too: page 1 of the 4:5 single template ("buat template canva untuk ... single card")
             canva_pics = canva_carousel(store, s, row, meta, written, look, eyebrow, ground, comic_pics, llm, kind)
         if meta.get("canva_only") and not canva_pics:
@@ -1057,7 +1080,7 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
         if style.get("url"):
             meta["awaiting_confirm"] = not meta.get("saved")     # waits for Wan's Simpan; never attached before it
         db.finish_media(store, row_id, status="done", generated_media_url=urls[0], provider="semasa",
-                        model=(f"canva-{look}" if canva_pics else
+                        model=("house-poster" if meta.get("house_poster") else f"canva-{look}" if canva_pics else
                                {"classic": "slides-v1", "threads": "threads-v1"}.get(look, f"studio-{look}")),
                         error=None, meta=meta)
         _drop_files(store, row_id, [x for x in before if x not in paths])     # the last version's slides, all of them

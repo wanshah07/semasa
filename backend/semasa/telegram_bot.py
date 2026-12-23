@@ -44,6 +44,7 @@ import requests
 from . import art_guard, billing, caption_fit, compliance, db, motion_review, motion_skins, reject_memory, rollforward
 from . import telegram_catalogue as cat
 from . import telegram_menu as menu
+from . import telegram_talk as talk
 from . import telegram_tools as tt
 from .log import get_logger
 
@@ -86,8 +87,11 @@ COMMANDS = [
     ("help", "Senarai arahan / the commands"),
 ]
 HELP = ("Semasa di Telegram 🤖\n\n" + "\n".join(f"/{c} · {d}" for c, d in COMMANDS) +
-        "\n\nHantar link terus untuk jadikan idea. Tanya apa-apa tentang Semasa dalam BM atau English.\n"
-        "Send a link to make it an idea. Ask anything about Semasa in BM or English.")
+        "\n\nAtau taip sahaja, macam bercakap / or just type it:\n"
+        "• tukar hook draf wet wipes jadi soalan\n• lukis semula yang ni (balas pada kad draf / reply to its card)\n"
+        "• pindah draf TiO2 ke 28 Dis 8 malam\n• buat poster pasal had paraben\n• apa cadangan pakar AI minggu ni?\n\n"
+        "Lulus dan tolak tetap satu klik anda pada kad draf. / Approving stays your own tap.\n"
+        "Hantar link untuk jadikan idea. / Send a link to make it an idea.")
 STREAM_WORDS = {"regulab": "ws.regulab", "linkedin": "LinkedIn"}
 
 
@@ -447,6 +451,7 @@ def queue_fix(store: Any, post_id: str, now: datetime | None = None) -> str:
             "leave that fact out; never guess one. " + " ".join(f"{i}) {h}" for i, h in enumerate(hard[:8], 1)))[:800]
     store.table(db.POSTS).update({"revise_note": note, "revise_state": "new", "revise_error": None}) \
         .eq("id", post_id).eq("status", "draft").execute()
+    talk.watch(store, post_id, "revise")
     return f"🛠 Sent to Semasa: {len(hard)} blocker(s) to fix. The draft comes back here when it is rewritten."
 
 
@@ -465,6 +470,7 @@ def queue_redraw(store: Any, post_id: str) -> str:
     if asks.execute().data:
         return "Already asked: the worker is on it."
     store.table(REDRAWS).insert({"post_id": post_id, "state": "pending"}).execute()
+    talk.watch(store, post_id, "redraw")
     return "🔄 Redraw asked. The worker draws it again within a few minutes; the words, slot and approval stay."
 
 
@@ -696,11 +702,11 @@ SYSTEM = ("You are Semasa's assistant on Telegram for Wan (Registered Chemist, r
           "REGULAB). Semasa is his content and business system: ideas → drafts → his approval → the publisher posts to "
           "ws.regulab (Facebook, Instagram, Threads) and his LinkedIn; billing; FAQ; watchdog. Answer briefly, in the "
           "language he writes: Malaysian Bahasa Malaysia (never Bahasa Indonesia) or English. Plain text, no markdown. "
-          "Use the SNAPSHOT for facts about Semasa; it is current. You cannot approve, post, delete or change anything "
-          "yourself: say which command does it (/menu for the button menu of every Semasa section, /draf to approve, /poster, "
-          "/karusel, /motion, /laporan, /idea, /robot to pick the model, /jadual, /status, /ralat, /kesihatan, /bil, /ingat to "
-          "save a note). On regulations, "
-          "never invent a number, date, limit or reference; say what should be checked and where.")
+          "Use the SNAPSHOT for facts about Semasa; it is current. When he wants something DONE, tell him to say it in one plain "
+          "message or to reply to a draft's card: show, rewrite with a note, fix, redraw or move a draft, make a poster, "
+          "carousel, film or idea, keep a note, set the report hours. Never say you did it. Approving and rejecting "
+          "are always his own tap on the draft's card, and nothing here posts or deletes. /menu shows every button. "
+          "On regulations, never invent a number, date, limit or reference; say what should be checked and where.")
 
 
 def history(store: Any, row_id: int, n: int = 6) -> list[tuple[str, str]]:
@@ -991,6 +997,11 @@ def handle_callback(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, A
     kind, _, rest = data.partition(":")
     if kind in ("m", "n"):                           # n: the same menu as a new message, so the answer above it stays
         return handle_menu(store, bot, link, chat, 0 if kind == "n" else mid, rest)
+    if kind == "tk":                                 # an answer to a question telegram_talk.py asked
+        return talk.callback(store, bot, link, chat, mid, rest, now)
+    if kind == "ex":                                 # an expert recommendation: want it / not now
+        from . import expert_advice
+        return expert_advice.answer(store, bot, chat, mid, rest, now, cat.lang(store) == "bm")
     if kind == "a":
         return handle_action(store, bot, link, chat, mid, rest, now)
     if kind == "c":
@@ -1202,6 +1213,7 @@ def handle_message(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, An
     msg = row["payload"].get("message") or {}
     chat, mid = int(msg["chat"]["id"]), int(msg.get("message_id") or 0)
     text = str(msg.get("text") or msg.get("caption") or "").strip()
+    tt.drop_stale(store)
     pending_answer = cat.waiting(store, text)
     if pending_answer:
         kind, _arg = pending_answer
@@ -1292,6 +1304,11 @@ def handle_message(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, An
     if cmd in ("bil", "billing", "invois"):
         bot.send(chat, billing_text(store))
         return "billing"
+    if not cmd and text:
+        done = talk.handle(store, bot, link, row, text, llm_factory, now)      # a request, not a question (Wan, 23 Dec 2026)
+        if done:
+            tt.log_turn(store, link["user_id"], text, f"(done: {done})")
+            return f"acted: {done}"
     if cmd == "idea" or (not cmd and URL_RE.search(text)):
         return offer_idea(store, bot, chat, row, text, mid)
     if cmd:
@@ -1417,7 +1434,9 @@ def announce(store: Any, bot: Bot | None = None, now: datetime | None = None) ->
     link = link_of(store)
     if not link:
         return {"pushed": 0, "note": "no Telegram account linked yet"}
-    return {"pushed": push_new_drafts(store, bot, link, now)}
+    now = now or datetime.now(UTC)
+    back = follow_up(store, bot, link, now)            # what Wan asked for on Telegram comes back to him when it is done
+    return {"pushed": push_new_drafts(store, bot, link, now), **({"came_back": back} if back else {})}
 
 
 def notify(store: Any, text: str, bot: Bot | None = None) -> bool:
@@ -1489,11 +1508,30 @@ def run(store: Any, bot: Bot | None = None, now: datetime | None = None, llm_fac
                 pass
         store.table(INBOX).update({"status": status, "note": str(note)[:1000], "done_at": now.isoformat()}) \
             .eq("id", row["id"]).execute()
+    out["came_back"] = follow_up(store, bot, link, now)
     if push:
+        out["report"] = digest(store, bot, link, now)
         out["pushed"] = push_new_drafts(store, bot, link, now)
         out["videos"] = push_videos(store, bot, link, now)
         out["storyboards"] = push_storyboards(store, bot, link)
     return out
+
+
+def follow_up(store: Any, bot: Bot, link: dict[str, Any], now: datetime) -> int:
+    """telegram_talk.follow_up, which must never stop the run it ends."""
+    try:
+        return talk.follow_up(store, bot, link, now)
+    except Exception as exc:  # noqa: BLE001 - what was asked for stays asked for; the next run tries again
+        log.warning("follow-up failed: %s", scrub(exc, getattr(bot, "token", ""))[:160])
+        return 0
+
+
+def digest(store: Any, bot: Bot, link: dict[str, Any], now: datetime) -> bool:
+    try:
+        return talk.send_digest(store, bot, link, now)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("report not sent: %s", scrub(exc, getattr(bot, "token", ""))[:160])
+        return False
 
 
 def push_storyboards(store: Any, bot: Bot, link: dict[str, Any]) -> int:

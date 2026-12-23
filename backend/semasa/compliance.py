@@ -299,6 +299,7 @@ SLIDE_STYLE = {
     "font": re.compile(r"^(sans|round|hand)$"),
     "mascot_pos": re.compile(r"^(bl|bc|br)$"),
     "mascot_size": re.compile(r"^(60|80|130|160)$"),
+    "layout": re.compile(r"^(table|list|flow)$"),       # the body of the house poster (house_poster.py, 23 Dec 2026)
 }
 
 

@@ -28,7 +28,7 @@ from typing import Any
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from . import comic_library
-from .slides import BODY, BODY_BOLD, DISPLAY, _font, brand_mark, hard_split
+from .slides import BODY, BODY_BOLD, DISPLAY, _font, brand_mark, drawable, hard_split
 
 LIMITS = comic_library.LIMITS
 PANELS = int(LIMITS["panels"])  # a 2 by 2 page
@@ -502,7 +502,7 @@ def _rows(text: str, font: ImageFont.FreeTypeFont, width: float) -> list[str]:
     """`text` wrapped to `width`. A single token wider than the line (a long reference with no space) is split by character,
     so no row is ever wider than the line."""
     rows, cur = [], ""
-    for word in text.split():
+    for word in drawable(text, font).split():
         for piece in hard_split(word, font, width):
             trial = f"{cur} {piece}".strip()
             if cur and font.getlength(trial) > width:

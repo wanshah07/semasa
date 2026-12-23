@@ -27,7 +27,7 @@ def table() -> dict[str, str]:
 def _rx() -> re.Pattern[str]:
     forms = sorted(table(), key=len, reverse=True)
     body = "|".join(re.escape(f).replace(r"\ ", r"\s+") for f in forms)
-    return re.compile(rf"(?<![\w-])(?:{body})(?![\w])", re.I)
+    return re.compile(rf"(?:(?<![\w-])|(?<=[α-ω]-))(?:{body})(?![\w])", re.I)
 
 
 def _case(found: str, english: str) -> str:
@@ -61,6 +61,16 @@ def slides(items: Any) -> list[dict[str, Any]]:
         out.append({**s, **{k: english(s[k]) for k in ("title", *SLIDE_WORDS) if s.get(k)},
                     **({"points": [english(p) for p in s["points"]]} if isinstance(s.get("points"), list) else {})})
     return out
+
+
+def art(kept: Any) -> dict[str, Any]:
+    """The kept pictures of a carousel (illustrated.py) with the caption under each in English."""
+    return {k: {**v, "label": english(v["label"])} if isinstance(v, dict) and v.get("label") else v
+            for k, v in (kept if isinstance(kept, dict) else {}).items()}
+
+
+def labels(kept: Any) -> str:
+    return "\n".join(str(v.get("label") or "") for v in (kept if isinstance(kept, dict) else {}).values() if isinstance(v, dict))
 
 
 def captions(text: Any, lang: str = "bm") -> dict[str, Any]:

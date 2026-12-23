@@ -19,7 +19,7 @@ Nothing here approves, posts or deletes anything: approval stays semasa_telegram
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from . import db
@@ -63,7 +63,28 @@ def save_chat_state(store: Any, changes: dict[str, Any]) -> None:
 
     The row has several writers (this worker, the webhook's thread_id, earlier the motion worker), and writing back a whole
     copy read minutes before put back stale values of the keys someone else had changed meanwhile."""
-    store.table(db.SETTINGS).upsert({"key": CHAT_KEY, "value": {**chat_state(store), **changes}}, on_conflict="key").execute()
+    asked = {f"{k}_at": datetime.now(UTC).isoformat() for k in ("pending", "await_note") if changes.get(k)}
+    store.table(db.SETTINGS).upsert({"key": CHAT_KEY, "value": {**chat_state(store), **changes, **asked}},
+                                    on_conflict="key").execute()
+
+
+QUESTION_TTL = timedelta(hours=2)
+
+
+def drop_stale(store: Any, now: datetime | None = None) -> None:
+    """A question nobody answered is forgotten after two hours. It used to wait for ever: on 23 Dec 2026 the bot was still waiting
+    for the new caption of a draft deleted weeks before, so whatever Wan typed next would have been taken as that caption, and the
+    message after it as a correction to a 👎 of the same age."""
+    st, now = chat_state(store), now or datetime.now(UTC)
+    old = {}
+    for k in ("pending", "await_note"):
+        try:
+            if st.get(k) and st.get(f"{k}_at") and now - datetime.fromisoformat(str(st[f"{k}_at"])) > QUESTION_TTL:
+                old[k] = None
+        except (TypeError, ValueError):
+            old[k] = None
+    if old:
+        save_chat_state(store, old)
 
 
 # ---- the robots -----------------------------------------------------------------------------------------------------------

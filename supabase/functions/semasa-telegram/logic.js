@@ -3,6 +3,8 @@
 // One rule above all: this function only RECORDS what Telegram sends and answers at once. It never approves, writes an
 // idea or calls a model; the worker (backend/semasa/telegram_bot.py) does that, for the one linked Telegram account only.
 
+import MENU from "./menu_data.js";
+
 /** Constant-time compare of Telegram's X-Telegram-Bot-Api-Secret-Token with ours. */
 export function sameSecret(got, want) {
   if (typeof got !== "string" || typeof want !== "string" || !want || got.length !== want.length) return false;
@@ -74,14 +76,20 @@ export function inboxRow(update, kind, owner) {
    `busy`: a message or tap of his the worker has not finished yet (inbox new/working). pending and await_note are written by
    the worker 30-60 s after a menu tap or a 👎, so until it is done they cannot be trusted: the message waits its turn, else it
    is answered as a question and the NEXT one is misfiled as the topic or the correction. */
-export function fastEligible({ kind, text, owner, state, pin, gwName, busy = false }) {
-  if (kind !== "private" || !owner || busy) return false;
+export function fastEligible({ kind, text, owner, state, pin, gwName, busy = false, reply = false }) {
+  if (kind !== "private" || !owner || busy || reply) return false;
   const t = String(text || "").trim();
   if (!t || t.startsWith("/") || /https?:\/\//i.test(t) || /^[A-Fa-f0-9]{8}$/.test(t)) return false;
   if (state?.pending || state?.await_note) return false;
+  if (asksForSomething(t)) return false;          // "tukar hook draf ini": the worker does it (telegram_talk.py), it is not a question
   if (pin && pin.gateway && String(pin.gateway).toLowerCase() !== String(gwName || "").toLowerCase()) return false;
   return true;
 }
+
+/* Two-way (Wan, 23 Dec 2026): the words that ask for something to be DONE, from rules/telegram_menu.json (telegram_talk.py ACT_WORDS
+   reads the same list). A message that uses one goes to the worker, which acts, or answers when it was only a question. */
+const ACT = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${(MENU.act_words || []).join("|")})(?![\\p{L}\\p{N}_])`, "iu");
+export const asksForSomething = (text) => ACT.test(String(text || "").replace(/\s+/g, " "));
 
 /** 8 Nov 2026: the fast answer draws on the whole AI team (semasa-chat/logic.js assembleTeam: the function's secrets, the page's
     slots, the owner's providers, Mireld), not one gateway. The gates to try, at most `max`, fastest healthy first (pickWorkers: the
@@ -105,8 +113,8 @@ export function fastGatesFor(team, pin, pick, max = 2) {
 
 export const FAST_SYSTEM = "You are Semasa's assistant on Telegram for Wan (Registered Chemist, regulatory affairs specialist, owner of " +
   "WS REGULAB). Answer briefly, in the language he writes: Malaysian Bahasa Malaysia (never Bahasa Indonesia) or English. Plain " +
-  "text, no markdown. You cannot approve, post or change anything yourself: name the command that does it (/menu, /draf, /poster, " +
-  "/karusel, /motion, /laporan, /robot, /ingat). On regulations, never invent a number, date, limit or reference; say what should be " +
+  "text, no markdown. When he wants something done, tell him to say it in one plain message (rewrite, fix, redraw or move a draft, make a " +
+  "poster, carousel, film or idea) or to reply to the draft's card; never say you did it. Approving is always his own tap. On regulations, never invent a number, date, limit or reference; say what should be " +
   "checked and where (NPRA, ACD, EC 1223/2009). Follow WAN'S STANDING NOTES.";
 
 export function fastMessages({ text, notes, turns, snapshot, gwName, model }) {

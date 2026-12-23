@@ -1,0 +1,25 @@
+{
+ "_about": "Technical terms a ws.regulab post writes in ENGLISH, on the carousel, card, poster and caption, whatever language the sentence is in (Wan, 23 Dec 2026: 'the word/term in content (carousel/single card poster) make sure use english - ujian tampal > patch test'). Malay form -> English form, longest first when they overlap. backend/semasa/terms.py puts them right as a post is written; the soft check in rules/compliance.json names the ones that slip through (tested to be the same list). Official Malay regulatory words are NOT here and stay Malay: notifikasi, pendaftaran, garis panduan, sijil halal, fatwa, bahan tambahan makanan. So do everyday words a reader knows: kulit, jerawat, vitamin, mineral, bakteria, kulat, sampel, cecair.",
+ "terms": {
+  "ujian tampalan kulit": "patch test", "ujian tampal kulit": "patch test", "ujian tampalan": "patch test", "ujian tampal": "patch test",
+  "dermatitis sentuhan alergik": "allergic contact dermatitis", "dermatitis sentuhan alergi": "allergic contact dermatitis",
+  "dermatitis sentuhan": "contact dermatitis", "pemekaan kulit": "skin sensitisation", "pemekaan": "sensitisation",
+  "kerengsaan kulit": "skin irritation", "kerengsaan": "irritation", "alergen": "allergen", "ekzema": "eczema",
+  "radikal bebas": "free radical", "tekanan oksidatif": "oxidative stress", "antioksidan": "antioxidant",
+  "asid amino": "amino acid", "asid lemak": "fatty acid", "kolagen": "collagen", "peptida": "peptide", "enzim": "enzyme",
+  "asid hialuronik": "hyaluronic acid", "asid hyaluronik": "hyaluronic acid", "asid salisilik": "salicylic acid",
+  "asid glikolik": "glycolic acid", "asid laktik": "lactic acid", "hidrokuinon": "hydroquinone", "niasinamida": "niacinamide",
+  "gliserin": "glycerin", "fenoksietanol": "phenoxyethanol", "tokoferol": "tocopherol", "pantenol": "panthenol",
+  "metil salisilat": "methyl salicylate", "nitrobenzena": "nitrobenzene", "kitosan": "chitosan", "polisakarida": "polysaccharide",
+  "hemiselulosa": "hemicellulose", "kamfor": "camphor", "minyak kadena": "cade oil", "titanium dioksida": "titanium dioxide",
+  "zink oksida": "zinc oxide", "merkuri": "mercury", "logam berat": "heavy metal", "nanopartikel": "nanoparticle",
+  "polimer": "polymer", "surfaktan": "surfactant", "pengemulsi": "emulsifier",
+  "bahan pengawet": "preservative", "pengawet": "preservative", "bahan pewangi": "fragrance", "pewangi": "fragrance",
+  "bahan aktif": "active ingredient", "penapis uv": "UV filter", "pelindung matahari": "sunscreen",
+  "genotoksisiti": "genotoxicity", "genotoksik": "genotoxic", "ketoksikan": "toxicity", "biokompatibel": "biocompatible",
+  "antimikrob": "antimicrobial", "pencemaran silang": "cross-contamination", "penapaian": "fermentation",
+  "ujian kestabilan": "stability test", "kajian kestabilan": "stability study", "jangka hayat": "shelf life",
+  "nombor kelompok": "batch number", "kajian klinikal": "clinical study", "kumpulan kawalan": "control group", "plasebo": "placebo",
+  "kajian makmal": "lab study", "farmakovigilans": "pharmacovigilance"
+ }
+}

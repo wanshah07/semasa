@@ -444,6 +444,7 @@ function eventLabel(ev, t) {
     case "converted": return t("dijadikan invois", "converted to an invoice");
     case "void": return t("dibatalkan", "voided");
     case "expired": return t("luput", "expired");
+    case "reminder_skipped": return t("peringatan tidak dihantar: keadaan invois berubah", "reminder not sent: the invoice had changed");
     case "accepted": return t("diterima", "accepted");
     case "declined": return t("ditolak", "declined");
     case "pdf": return t("PDF dilukis", "PDF rendered");
@@ -659,10 +660,10 @@ function Viewer({ doc: d, html, events, outbox, onClose, onAction, onRetry, t, l
                   <li key={o.id} className="rounded-tile border border-line/70 p-2">
                     <div className="flex items-center justify-between gap-2">
                       <span>{o.action === "reminder" ? t("Peringatan", "Reminder") : t("Hantar", "Send")} → {o.to_email}</span>
-                      <span className={o.status === "sent" ? "text-ok" : o.status === "error" ? "text-danger" : "text-warn"}>{o.status === "pending" ? t("menunggu pekerja", "waiting for the worker") : o.status === "working" ? t("sedang dihantar", "sending") : o.status === "sent" ? t("dihantar", "sent") : t("gagal", "failed")}</span>
+                      <span className={o.status === "sent" ? "text-ok" : o.status === "error" ? "text-danger" : "text-warn"}>{o.status === "skipped" ? t("tidak perlu dihantar", "not needed") : o.status === "pending" ? t("menunggu pekerja", "waiting for the worker") : o.status === "working" ? t("sedang dihantar", "sending") : o.status === "sent" ? t("dihantar", "sent") : t("gagal", "failed")}</span>
                     </div>
                     <div className="text-muted">{stampMYT(o.updated_at || o.created_at)}</div>
-                    {o.error && <div className="mt-1 text-danger">{o.error}</div>}
+                    {o.error && <div className={`mt-1 ${o.status === "skipped" ? "text-muted" : "text-danger"}`}>{o.error}</div>}
                     {o.status === "error" && <Button variant="ghost" size="sm" className="mt-1" onClick={() => onRetry(o)}>{t("Cuba lagi", "Try again")}</Button>}
                   </li>
                 ))}

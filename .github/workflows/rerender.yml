@@ -46,6 +46,11 @@ on:
         description: "Instead: draw the posters of the posts named in `only` again in the house design (approved ones keep their approval)"
         type: boolean
         default: false
+      terms:
+        description: "Instead: put the technical terms of written posts in English (all, only, or `drafts`); approvals are kept"
+        type: choice
+        options: ["no", "drafts", "all"]
+        default: "no"
       enrich:
         description: "Instead: add the missing heatmap, flow chart and comic page to every draft carousel (words only; then run canva)"
         type: boolean
@@ -146,6 +151,7 @@ jobs:
           ENRICH: ${{ inputs.enrich }}
           PLAIN: ${{ inputs.plain }}
           POSTERS: ${{ inputs.posters }}
+          TERMS: ${{ inputs.terms }}
           SEND_NOW: ${{ inputs.send_now }}
           CHANNEL: ${{ inputs.channel }}
         run: |
@@ -162,6 +168,8 @@ jobs:
           if [ "$ENRICH" = "true" ]; then args="$args --enrich"; fi
           if [ "$PLAIN" = "true" ]; then args="$args --plain"; fi
           if [ "$POSTERS" = "true" ]; then args="$args --posters"; fi
+          if [ "$TERMS" = "drafts" ]; then args="$args --terms --drafts"; fi
+          if [ "$TERMS" = "all" ]; then args="$args --terms"; fi
           if [ -n "$SEND_NOW" ]; then
             python -m semasa.rerender --send-now "$SEND_NOW" --channel "$CHANNEL"
             exit $?

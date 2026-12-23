@@ -35,7 +35,7 @@ from typing import Any
 
 import requests
 
-from . import archive, carousel, db, publisher
+from . import archive, caption_fit, carousel, compliance, db, publisher, terms
 from .config import SupabaseSettings
 from .log import get_logger
 
@@ -87,6 +87,112 @@ def redraw_poster(store: Any, media: dict[str, Any], settings: Any) -> str:
     if said == "done" and not now.get("house_poster"):
         said = f"not the house design: {str(now.get('poster_fallback') or '')[:160]}"
     return said
+
+
+def term_words(post: dict[str, Any], media: list[dict[str, Any]]) -> tuple[dict[str, Any], list[tuple[dict[str, Any], dict[str,
+Any]]]]:
+    """(the post's fields, [(media row, its new meta)]) with every listed term in English; empty when there is nothing to
+    change."""
+    patch: dict[str, Any] = {}
+    hook, text = terms.english(post.get("hook") or ""), terms.captions(post.get("text") or {}, "bm")
+    slides = terms.slides(post.get("slides"))
+    if hook != (post.get("hook") or ""):
+        patch["hook"] = hook
+    if text != (post.get("text") or {}):
+        patch["text"] = caption_fit.fit_text(text, "regulab")
+    if slides != [s for s in (post.get("slides") or []) if isinstance(s, dict)]:
+        patch["slides"] = slides
+    art = []
+    for m in media:
+        meta = m.get("meta") or {}
+        if m.get("mode") != "slides" or m.get("status") != "done" or meta.get("design") == "comic":
+            continue
+        words = terms.slides(meta.get("slides"))
+        if words and words != [s for s in meta["slides"] if isinstance(s, dict)]:
+            art.append((m, {**meta, "slides": words}))
+    return patch, art
+
+
+def run_terms(store: Any, now: datetime | None = None, *, dry: bool = False, only: set[str] | None = None, drafts: bool = False,
+              clients: dict[str, Any] | None = None, settings: Any = None, llm: Any = None) -> dict[str, Any]:
+    """`--terms` (Wan, 23 Dec 2026: "the word/term in content ... make sure use english - ujian tampal > patch test"): the
+    technical
+    terms of ws.regulab posts already written, put in English in the caption and on the artwork. Only those words change and an
+    approved post keeps its approval and slot; its Zernio copy is taken out first and the publisher queues it again. Drafts only
+    with `drafts`; anything close to its slot is not touched. Artwork that cannot be drawn again keeps its old words and picture,
+    the caption included, so what is drawn is always what is written."""
+    now = now or datetime.now(UTC)
+    states = ["draft"] if drafts else ["draft", "approved", "scheduled"]
+    result: dict[str, Any] = {"candidates": 0, "done": 0, "failed": 0, "lines": []}
+    posts = db.fetch_all(lambda: store.table(db.POSTS).select("*").eq("stream", "regulab").in_("status", states).order("date"))
+    zernio = None
+    for post in posts:
+        if (only and post["id"] not in only) or _sent(post) or compliance.lang_of(post) != "bm":
+            continue
+        if post["status"] != "draft":
+            due = publisher.due_utc(post.get("date"), post.get("slot"))
+            if due is None or due < now + MARGIN:
+                continue
+        ids = [i for i in (post.get("media_ids") or []) if i]
+        media = store.table(db.MEDIA).select("*").in_("id", ids).execute().data or [] if ids else []
+        patch, art = term_words(post, media)
+        if not patch and not art:
+            continue
+        result["candidates"] += 1
+        found = terms.left("\n".join([post.get("hook") or "", *((post.get("text") or {}).get("bm") or {}).values(),
+                                      *(compliance.slide_text(s) for m, _ in art for s in
+                                        compliance.normalise_slides(m["meta"]["slides"]))]))
+        label = (f"{post['status']} {post.get('date')} {post.get('slot')} {post['id'][:8]} ({', '.join(found)})"
+                 + (" + artwork" if art else ""))
+        if dry:
+            result["lines"].append(label)
+            continue
+        if zernio is None and post["status"] != "draft":
+            zernio = (clients if clients is not None else publisher.make_clients(publisher.load_settings(store))).get("zernio")
+        why = _apply_terms(store, zernio, post, patch, art, settings, llm)
+        result["failed" if why else "done"] += 1
+        result["lines"].append(f"{label}: {why or 'done'}")
+    if result["done"]:
+        db.log_event(store, "info", "post", "post.terms",
+                     f"Istilah teknikal ditukar ke English pada {result['done']} post (kelulusan kekal)",
+                     detail={"lines": result["lines"][:40]})
+    return result
+
+
+def _apply_terms(store: Any, zernio: Any, post: dict[str, Any], patch: dict[str, Any], art: list[tuple[dict[str, Any],
+dict[str, Any]]], settings: Any, llm: Any) -> str:
+    """"" when done, else why the post was left as it was (its old words and picture both back)."""
+    if len(art) > 1:
+        return "it has more than one artwork: left alone"           # a second that fails could not give the first its files back
+    if post["status"] != "draft":
+        hold = art[0][0] if art else next(iter(store.table(db.MEDIA).select("*").in_("id", post.get("media_ids") or []).limit(1)
+                                               .execute().data or []), None)
+        if hold is None:
+            return "no picture row to hold it with: left alone"
+        try:
+            _hold(store, zernio, post, hold)
+        except Exception as exc:  # noqa: BLE001
+            store.table(db.MEDIA).update({"status": hold.get("status") or "done"}).eq("id", hold["id"]).execute()
+            return f"NOT touched ({str(exc)[:140]})"
+        store.table(db.MEDIA).update({"status": hold.get("status") or "done"}).eq("id", hold["id"]).execute()
+    if art and settings is None:
+        from .media_generator import MediaSettings
+        settings = MediaSettings.load()
+    if art and llm is None:
+        from . import ai_config
+        from .config import LLMSettings
+        from .llm import LLM
+        llm = LLM(ai_config.llm_for(store, LLMSettings.load(), job="ideas"))
+    for row, meta in art:
+        new = {**row, "meta": meta}
+        poster = meta.get("design") == "poster" and meta.get("house_poster")
+        said = redraw_poster(store, new, settings) if poster else redraw_canva(store, new, settings, llm)
+        if said != "done":
+            _restore(store, row)
+            return f"kept as it was ({said})"
+    if patch:
+        store.table(db.POSTS).update(patch).eq("id", post["id"]).execute()
+    return ""
 
 
 def candidates(store: Any, now: datetime, only: set[str] | None = None, force: bool = False) -> list[dict[str, Any]]:
@@ -589,6 +695,8 @@ def main() -> int:
     ap.add_argument("--canva", action="store_true", help="draw every draft's carousel and single card again in Canva only")
     ap.add_argument("--enrich", action="store_true", help="add the missing heatmap, flow chart and comic page to draft carousels")
     ap.add_argument("--posters", action="store_true", help="draw the --only posts' posters in the house design")
+    ap.add_argument("--terms", action="store_true", help="technical terms of written posts in English (terms_en.json)")
+    ap.add_argument("--drafts", action="store_true", help="with --terms: drafts only")
     ap.add_argument("--plain", action="store_true", help="rewrite draft carousels' captions and pages in plain words")
     args = ap.parse_args()
     store = db.client(SupabaseSettings.load())
@@ -630,6 +738,12 @@ def main() -> int:
             print(" ", line)
         return 1 if res["failed"] else 0
     only = {x.strip() for x in args.only.split(",") if x.strip()} or None
+    if args.terms:
+        res = run_terms(store, dry=args.dry, only=only, drafts=args.drafts)
+        print(f"candidates {res['candidates']}, done {res['done']}, kept {res['failed']}")
+        for line in res["lines"]:
+            print(" ", line)
+        return 0
     if args.posters and not only:
         print("--posters needs --only: name the posts")
         return 1

@@ -302,3 +302,58 @@ def test_the_outbox_sends_each_business_through_its_own_sender_with_its_own_from
     assert len(val.sent) == 2 and all(m["from_email"] == VALORITH_MAIL for m in val.sent), "From is the inbox sending"
     assert all(m["cc"] == [VALORITH_MAIL] for m in val.sent), "cc_self as before: a copy in Valorith's own inbox"
     assert asked == ["info@kkmhalalconsultant.com", VALORITH_MAIL, VALORITH_MAIL]
+
+
+# --- the invoice as it is NOW decides a reminder (Wan, 23 Dec 2026: "invoice reminder check") ---
+
+def _reminder(**meta):
+    return {"id": "o9", "doc_id": "d1", "action": "reminder", "to_email": "hello@marosia.my", "cc": [], "subject": "", "body": "",
+            "status": "pending", "attempts": 0, "meta": {"offset": 1, "auto": True, **meta}}
+
+
+DUE = {"status": "sent", "due_date": "2026-10-05"}
+
+
+def _skipped(store, sender):
+    out = store.tables[db.BILLING_OUTBOX][0]
+    return sender.sent == [] and out["status"] == "skipped" and out["error"].startswith("not sent: ")
+
+
+def test_a_client_who_paid_after_the_reminder_was_queued_is_not_asked_again():
+    for status in ("paid", "void", "draft"):
+        store = _store(**{db.BILLING_DOCS: [_doc(**{**DUE, "status": status})], db.BILLING_OUTBOX: [_reminder()]})
+        sender = FakeSender()
+        billing.process_outbox(store, SETTINGS, sender, NOW, render=_render)
+        out = store.tables[db.BILLING_OUTBOX][0]
+        assert sender.sent == [] and out["status"] != "sent" and store.tables[db.BILLING_DOCS][0]["status"] == status, status
+    store = _store(**{db.BILLING_DOCS: [_doc(**{**DUE, "status": "paid"})], db.BILLING_OUTBOX: [_reminder(auto=False)]})
+    assert billing.process_outbox(store, SETTINGS, sender, NOW, render=_render) == {"sent": 0, "error": 0, "skipped": 1}
+    assert _skipped(store, sender) and store.tables[db.BILLING_EVENTS][0]["kind"] == "reminder_skipped"
+
+
+def test_a_payment_marked_while_the_pdf_is_being_drawn_still_stops_it():
+    store = _store(**{db.BILLING_DOCS: [_doc(**DUE)], db.BILLING_OUTBOX: [_reminder()]})
+
+    class Slow(FakeSender):
+        def upload_pdf(self, url, name):
+            store.tables[db.BILLING_DOCS][0]["status"] = "paid"
+            return super().upload_pdf(url, name)
+    sender = Slow()
+    billing.process_outbox(store, SETTINGS, sender, NOW, render=_render)
+    assert _skipped(store, sender)
+
+
+def test_a_due_date_moved_forward_stops_an_automatic_reminder_but_not_one_wan_asked_for():
+    later = {"status": "sent", "due_date": "2026-12-31"}
+    store, sender = _store(**{db.BILLING_DOCS: [_doc(**later)], db.BILLING_OUTBOX: [_reminder()]}), FakeSender()
+    billing.process_outbox(store, SETTINGS, sender, NOW, render=_render)
+    assert _skipped(store, sender)
+    store, sender = _store(**{db.BILLING_DOCS: [_doc(**later)], db.BILLING_OUTBOX: [_reminder(auto=False)]}), FakeSender()
+    billing.process_outbox(store, SETTINGS, sender, NOW, render=_render)
+    assert len(sender.sent) == 1
+
+
+def test_a_reminder_still_owed_goes_as_before():
+    store, sender = _store(**{db.BILLING_DOCS: [_doc(**DUE)], db.BILLING_OUTBOX: [_reminder()]}), FakeSender()
+    assert billing.process_outbox(store, SETTINGS, sender, NOW, render=_render)["sent"] == 1
+    assert store.tables[db.BILLING_DOCS][0]["reminders"]["sent"] == [-3, 1]

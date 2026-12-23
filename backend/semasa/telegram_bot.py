@@ -393,7 +393,8 @@ def send_draft(store: Any, bot: Bot, chat: int, post: dict[str, Any], now: datet
                 bot.photo(chat, picture, label)
             except TelegramError as exc:
                 log.info("picture %d/%d not sent (%s)", index, len(pics), exc)
-    hard = blockers(store, post, now)
+    flags, hard = scan(store, post, now)
+    risky = compliance.risks(flags) if len(hard) == compliance.hard_count(flags) else []     # only the fact checker is left
     text = (f"{intro}\n" if intro else "") + f"📝 Draf · {_where(post)}\n\n{_caption(post)[:3000]}"
     if post.get("citation"):
         text += f"\n\nSumber: {str(post['citation'])[:300]}"
@@ -406,6 +407,10 @@ def send_draft(store: Any, bot: Bot, chat: int, post: dict[str, Any], now: datet
         text += f"\n\n⏰ {moving}"
     if note:
         text += f"\n\n🖼 {note}"
+    from . import fact_check
+    checked = fact_check.summary(post, cat.lang(store) == "bm")
+    if checked:
+        text += f"\n\n{checked}"
     open_btn = [{"text": "🔗 Buka di Semasa", "url": menu.page_url(SITE, post_tab(post))}]
     # LinkedIn never gets a film (the page has no Motion button there either): a carousel or a single card only
     film = [] if post.get("stream") == "linkedin" else [{"text": "🎬 Motion", "callback_data": f"c:pm:{post['id']}"}]
@@ -417,6 +422,9 @@ def send_draft(store: Any, bot: Bot, chat: int, post: dict[str, Any], now: datet
     if hard:
         text += "\n\n⚠️ Approval blocked:\n• " + "\n• ".join(hard[:6])
         fix = [{"text": "🛠 Fix", "callback_data": f"c:fx:{post['id']}"}] if fixable(hard) else []
+        if risky:
+            # Wan, 23 Dec 2026: "give me option to approve with risk". His own tap, for the statements listed above it
+            make = [*make, [{"text": "⚠️ Approve with risk", "callback_data": f"okr:{post['id']}"}]]
         buttons = [*make, [*fix, {"text": "❌ Reject", "callback_data": f"no:{post['id']}"}], open_btn]
     else:
         buttons = [*make, [{"text": "✅ Approve", "callback_data": f"ok:{post['id']}"},
@@ -780,8 +788,33 @@ def same_version(a: Any, b: Any) -> bool:
     return x is not None and x == y
 
 
+def accept_risk(store: Any, post: dict[str, Any], version: Any, now: datetime) -> tuple[dict[str, Any], Any]:
+    """(the post, the version) with the fact checker's open statements accepted by Wan, written only on the version he was
+    shown and
+    only when they are all that blocks it. Anything else comes back as it was, and the ordinary checks answer."""
+    flags, hard = scan(store, post, now)
+    words = compliance.risks(flags) if len(hard) == compliance.hard_count(flags) else []
+    if not words or not same_version(post.get("updated_at"), version):
+        return post, version
+    from . import fact_check
+    patch: dict[str, Any] = {"fact_check": fact_check.accept(post.get("fact_check"), words, "telegram", now)}
+    if "decisions" in post:
+        patch["decisions"] = [*(post.get("decisions") or []), {"at": now.strftime("%Y-%m-%dT%H:%M:%S.000Z"), "by": "telegram",
+                              "action": "risk accepted", "note": " | ".join(words)[:700]}][-50:]
+    got = store.table(db.POSTS).update(patch).eq("id", post["id"]).eq("status", "draft").eq("updated_at", post["updated_at"]) \
+        .execute().data or []
+    if not got:
+        return post, None                        # changed meanwhile: the gate answers "changed" and the newest card is sent
+    new = {**post, **patch, "updated_at": got[0].get("updated_at") or post["updated_at"]}
+    store.table(SENT).update({"version": new["updated_at"]}).eq("post_id", post["id"]).execute()
+    db.log_event(store, "warn", "post", "post.risk_accepted",
+                 f"Telegram: diluluskan dengan risiko: {str(post.get('hook') or '')[:80]}",
+                 ref_table=db.POSTS, ref_id=post["id"], detail={"statements": words})
+    return new, new["updated_at"]
+
+
 def decide(store: Any, bot: Bot, link: dict[str, Any], chat: int, message_id: int, post_id: str, action: str,
-           now: datetime | None = None) -> str:
+           now: datetime | None = None, risk: bool = False) -> str:
     now = now or datetime.now(UTC)
     rows = store.table(db.POSTS).select("*").eq("id", post_id).execute().data or []
     if not rows:
@@ -802,6 +835,8 @@ def decide(store: Any, bot: Bot, link: dict[str, Any], chat: int, message_id: in
     flags: list[dict[str, Any]] = []
     moved_from = ""
     if action == "approve":
+        if risk and post.get("status") == "draft":
+            post, version = accept_risk(store, post, version, now)
         flags, hard = scan(store, post, now)
         if hard:
             bot.send(chat, "⚠️ Belum boleh diluluskan:\n• " + "\n• ".join(hard[:6]), reply_to=message_id)
@@ -1090,6 +1125,8 @@ def handle_callback(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, A
             text_, buttons = cat.home_reply(link, cat.lang(store), SITE)
         bot.send(chat, text_, buttons, reply_to=mid)
         return "catalogue button"
+    if kind == "okr":                                # approve with risk: only over the fact checker (Wan, 23 Dec 2026)
+        return decide(store, bot, link, chat, mid, rest, "approve", now, risk=True)
     if kind in ("ok", "no"):
         return decide(store, bot, link, chat, mid, rest, "approve" if kind == "ok" else "reject", now)
     if kind == reject_memory.PREFIX:

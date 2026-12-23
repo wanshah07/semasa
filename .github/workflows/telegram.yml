@@ -63,10 +63,13 @@ jobs:
           LLM_FALLBACK_ALLOWED_HOSTS: ${{ vars.LLM_FALLBACK_ALLOWED_HOSTS }}
           LLM_TIMEOUT: ${{ vars.LLM_TIMEOUT }}
           SEMASA_SITE_URL: ${{ vars.SEMASA_SITE_URL }}
+          # a reply to a comment on Threads goes out on Wan's tap (comment_replies.py); 1 is the Instagram and Threads login
+          ZERNIO_API_KEY_1: ${{ secrets.ZERNIO_API_KEY_1 }}
           SEMASA_TELEGRAM_TRANSPORT: ${{ vars.SEMASA_TELEGRAM_TRANSPORT }}
         run: |
           if [ "${{ inputs.latency_probe }}" = "true" ]; then
             python -m semasa.telegram_latency_probe
           else
             python -m semasa.telegram_bot
+            python -m semasa.comment_replies      # new comments, at most every 2 hours; exits at once when not due
           fi

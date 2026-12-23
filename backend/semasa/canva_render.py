@@ -598,6 +598,26 @@ def settle(p: Plan) -> Plan:
     return p
 
 
+def reuse(p: Plan, was: dict[str, Any]) -> Plan:
+    """The shortened words of the last drawing (meta.canva: pages, shortened) put back, for a redraw that may change nothing but a
+    term: the writer asked again words an approved page differently (23 Dec 2026: three pages came back as five). Raises Skip when
+    the set cannot come out page for page as it was; the caller then leaves the old artwork."""
+    def numbered(pages: Any) -> list[str]:
+        return [k for k in pages or [] if re.fullmatch(r"p\d", str(k))]
+    if numbered(was.get("pages")) != numbered(p.pages):
+        raise Skip("its pages were split when it was drawn, so the same words cannot be laid out again")
+    kept = was.get("shortened") or {}
+    for n in over_long(p):
+        new = plain(kept.get(n))
+        if not new or names(new) - names(p.text[n]):        # an abbreviation the writer brought in had its own footnote
+            raise Skip(f"{n} has no earlier wording to use again")
+        p.text[n] = new
+        p.shortened.append(n)
+    if left := over_long(p):
+        raise Skip("too long with the new term: " + ", ".join(left))
+    return p
+
+
 def fit(p: Plan, llm: Any, rounds: int = 4) -> Plan:
     """The plan with every over-long field shortened by the writer until it fits its box (Wan, 16 Dec 2026: Canva does not
     shrink type, and the first three live carousels all fell back because a title or a body ran past its box). `accept` holds

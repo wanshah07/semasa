@@ -35,7 +35,7 @@ from typing import Any
 
 import requests
 
-from . import archive, caption_fit, carousel, compliance, db, publisher, terms
+from . import archive, caption_fit, carousel, compliance, db, illustrated, publisher, terms
 from .config import SupabaseSettings
 from .log import get_logger
 
@@ -108,8 +108,11 @@ Any]]]]:
         if m.get("mode") != "slides" or m.get("status") != "done" or meta.get("design") == "comic":
             continue
         words = terms.slides(meta.get("slides"))
-        if words and words != [s for s in meta["slides"] if isinstance(s, dict)]:
-            art.append((m, {**meta, "slides": words}))
+        old = [s for s in meta.get("slides") or [] if isinstance(s, dict)]
+        title = terms.english(meta.get("cover_title") or "")
+        if words and (words != old or title != (meta.get("cover_title") or "")):
+            art.append((m, {**meta, "slides": words, **({"cover_title": title} if title else {}),
+                            **({"art": illustrated.carry_art(meta["art"], old, words, "regulab")} if meta.get("art") else {})}))
     return patch, art
 
 
@@ -186,7 +189,16 @@ dict[str, Any]]], settings: Any, llm: Any) -> str:
     for row, meta in art:
         new = {**row, "meta": meta}
         poster = meta.get("design") == "poster" and meta.get("house_poster")
-        said = redraw_poster(store, new, settings) if poster else redraw_canva(store, new, settings, llm)
+        if poster:
+            said = redraw_poster(store, new, settings)
+        elif meta.get("design") or meta.get("canva"):
+            if post["status"] != "draft" and isinstance(was := meta.get("canva"), dict):
+                # Wan approved these pages: the wording they were shortened to stays, only its terms change
+                short = {k: terms.english(v) for k, v in (was.get("shortened") or {}).items()}
+                new["meta"] = {**meta, "canva_keep": {"pages": was.get("pages"), "shortened": short}}
+            said = redraw_canva(store, new, settings, llm)
+        else:
+            said = redraw_same(store, new, settings)
         if said != "done":
             _restore(store, row)
             return f"kept as it was ({said})"
@@ -298,6 +310,18 @@ def redraw_carousel(store: Any, media: dict[str, Any], settings: Any) -> str:
     if now.get("status") != "done" or not (now.get("meta") or {}).get("slide_urls"):
         _restore(store, media)
         return f"redraw did not finish (status {now.get('status')}): the old artwork is back"
+    return "done"
+
+
+def redraw_same(store: Any, media: dict[str, Any], settings: Any) -> str:
+    """The carousel drawn again in the design it already has, with the pictures it already has: nothing is bought, and one whose
+    pictures are not all kept is left as it was."""
+    said = redraw_carousel(store, {**media, "meta": {**(media.get("meta") or {}), "kept_art_only": True}}, settings)
+    if said != "done":
+        return said
+    row = (store.table(db.MEDIA).select("meta").eq("id", media["id"]).limit(1).execute().data or [{}])[0]
+    store.table(db.MEDIA).update({"meta": {k: v for k, v in (row.get("meta") or {}).items() if k != "kept_art_only"}}) \
+        .eq("id", media["id"]).execute()
     return "done"
 
 

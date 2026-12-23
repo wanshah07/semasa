@@ -386,6 +386,8 @@ def with_art(store: Any, s: Any, row: dict[str, Any], meta: dict[str, Any], item
     kept: dict[str, Any] = dict(meta.get("art") or {}) if isinstance(meta.get("art"), dict) else {}
     keys = {i: key_of(items[i], cut) for i in idx}
     missing = [i for i in idx if not (kept.get(keys[i]) or {}).get("url")]
+    if missing and meta.get("kept_art_only"):
+        raise ArtError(f"slide {missing[0] + 1} has no kept picture, and this redraw buys none")
     scenes = plan(llm, items, missing, stream) if missing else {}
     names = [] if draw_fn else (makers(s, store, True) if cut else makers(s, store))
     if missing and not draw_fn and not names:
@@ -429,6 +431,28 @@ def with_art(store: Any, s: Any, row: dict[str, Any], meta: dict[str, Any], item
     return out
 
 
+def carry_art(art: Any, old: list[dict[str, Any]], new: list[dict[str, Any]], stream: str) -> dict[str, Any]:
+    """The kept pictures of `old` words filed under `new` ones, when only terms inside the slides changed ("ujian tampal" to
+    "patch test"): the picture still fits and is not bought again. Every set the drawing may use is followed (as written,
+    squeezed, split), slide by slide in order; a set whose shape changed is left out, and its pictures then count as missing."""
+    from . import carousel
+    out = dict(art) if isinstance(art, dict) else {}
+
+    def sets(items: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+        items = [s for s in items if isinstance(s, dict) and not carousel.is_follow_slide(s)] or items
+        items = carousel.with_front_cover(items, stream)
+        return [form for part in (items, items[1:]) if part for form in (part, carousel.compact(part, stream)[0],
+                                                                         carousel.split_full(part))]
+    moved: dict[str, str] = {}
+    for a, b in zip(sets(old), sets(new), strict=True):
+        if len(a) != len(b):
+            continue
+        for x, y in zip(a, b, strict=True):
+            moved.update({key_of(x): key_of(y), key_of(x, True): key_of(y, True), "cover|" + key_of(x): "cover|" + key_of(y)})
+    # moved, never copied: a picture left under its old words too would be cleared away as stale, file and all
+    return {moved.get(k, k): v for k, v in out.items()}
+
+
 def stale_paths(meta: dict[str, Any], items: list[dict[str, Any]], stream: str, covered: bool | None = None) -> list[str]:
     """Kept pictures whose slide's words are gone: files to remove once the redraw has used the rest."""
     live = {key_of(items[i], c) for i in slides_needing_art(items, stream, covered) for c in (False, True)}
@@ -447,6 +471,8 @@ def cover_art(store: Any, s: Any, row: dict[str, Any], meta: dict[str, Any], ite
     kept: dict[str, Any] = dict(meta.get("art") or {}) if isinstance(meta.get("art"), dict) else {}
     entry = kept.get(key)
     if not (entry or {}).get("url"):
+        if meta.get("kept_art_only"):
+            raise ArtError("the cover has no kept picture, and this redraw buys none")
         earlier = kept.get(key_of(item)) or kept.get(key_of(item, True)) or {}
         scene = str(earlier.get("scene") or "").strip()
         if not scene:

@@ -496,3 +496,30 @@ def test_drafts_only_leaves_an_approved_post_and_a_clean_post_is_no_candidate(mo
     assert _terms(store, z, drafts=True)["done"] == 1 and store.tables[db.POSTS][0]["status"] == "draft"
     store, z = _terms_world(monkeypatch, words="Kajian patch test")
     assert _terms(store, z)["candidates"] == 0
+
+
+def test_a_carousel_semasa_drew_is_redrawn_in_its_own_design_with_its_own_pictures(monkeypatch):
+    from semasa import illustrated
+    store, z = _terms_world(monkeypatch)
+    old = [{"title": "Kajian ujian tampal"}, {"title": "Hasil", "points": ["Ujian tampal positif"]}]
+    media = store.tables[db.MEDIA][0]
+    media["meta"] = {"look": "journal", "slide_urls": ["old.jpg"], "slides": old, "cover_title": "Ujian tampal 21,397",
+                     "art": {illustrated.key_of(old[1]): {"url": "kept.jpg"}}}
+    monkeypatch.setattr(rerender, "redraw_canva", lambda *a: pytest.fail("Wan approved this design: it must not change"))
+    assert _terms(store, z)["done"] == 1
+    meta = media["meta"]
+    assert meta["look"] == "journal" and meta["cover_title"] == "Patch test 21,397" and "kept_art_only" not in meta
+    assert meta["art"] == {illustrated.key_of(meta["slides"][1]): {"url": "kept.jpg"}}
+    assert meta["slides"][1]["points"] == ["Patch test positif"]
+
+
+@pytest.mark.parametrize("status", ["scheduled", "draft"])
+def test_an_approved_canva_carousel_keeps_the_wording_it_was_shortened_to(monkeypatch, status):
+    store, z = _terms_world(monkeypatch, status=status)
+    media, seen = store.tables[db.MEDIA][0], []
+    media["meta"] = {"look": "teal", "slide_urls": ["old.jpg"], "slides": [{"title": "Kajian ujian tampal"}],
+                     "canva": {"pages": ["cover", "p1"], "shortened": {"p1_body": "Ujian tampal positif."}}}
+    monkeypatch.setattr(rerender, "redraw_canva", lambda st, m, s, llm: seen.append(m["meta"].get("canva_keep")) or "done")
+    assert _terms(store, z)["done"] == 1
+    kept = {"pages": ["cover", "p1"], "shortened": {"p1_body": "Patch test positif."}}
+    assert seen == [kept if status == "scheduled" else None]

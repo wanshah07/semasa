@@ -5,7 +5,8 @@ The three Canva carousels (Template 1 green, 2 teal, 3 black) share one frame, m
 
   * the ws.regulab logo at the top left (60, 52), about 280 wide; white on a front page;
   * the page count "01 / 09" at the top right (18 px);
-  * the small label in capitals (28 px, bold), the headline in an italic serif, both flush left;
+  * the small label in capitals (28 px, bold), the headline in Lora bold (Wan, 23 Dec 2026: "Use 05
+    Lora"), both flush left;
   * a footer band 57 high across the foot in teal #008080 on every page of all three, carrying the channels' marks,
     "ws.regulab" (27 px, bold) and "kkmhalalconsultant.com" (24 px, bold, right) in white.
 
@@ -26,7 +27,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[2]
 BAND = ROOT / "rules" / "brand" / "house-footer.png"   # cut from a Canva-drawn page (22 Dec 2026)
 FONTS = ROOT / "web" / "public" / "cards" / "fonts"
-SERIF_ITALIC = FONTS / "Newsreader-italic-latin.woff2"      # the Canva headline's italic serif
+TITLE = Path(__file__).resolve().parent / "fonts" / "Lora-Bold.ttf"      # the Canva headline's face
 SANS_BOLD = FONTS / "OpenSans700-latin.woff2"
 SANS = FONTS / "OpenSans400-latin.woff2"
 
@@ -44,7 +45,7 @@ def font(path: str, size: int) -> ImageFont.FreeTypeFont:
 
 
 def serif(size: float) -> ImageFont.FreeTypeFont:
-    return font(str(SERIF_ITALIC), round(size))
+    return font(str(TITLE), round(size))
 
 
 def sans(size: float, bold: bool = True) -> ImageFont.FreeTypeFont:

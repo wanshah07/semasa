@@ -432,18 +432,27 @@ def run(store: Any, now: datetime | None = None, *, dry: bool = False, only: set
     return result
 
 
+def _in_time(post: dict[str, Any], now: datetime) -> bool:
+    """True for a post no sender holds, and for an approved or scheduled one more than MARGIN before its slot."""
+    if post.get("status") in NO_SENDER:
+        return True
+    return bool(post.get("date") and post.get("slot")) and publisher.due_utc(post["date"], post["slot"]) >= now + MARGIN
+
+
 CANVA_KINDS = ("", "poster", "card")       # a carousel, and the 4:5 single card (both have a Canva template)
 
 
-def canva_candidates(store: Any, only: set[str] | None = None) -> list[dict[str, Any]]:
+def canva_candidates(store: Any, only: set[str] | None = None, now: datetime | None = None) -> list[dict[str, Any]]:
     """[{post, media}] for `--canva`: every finished carousel or single card on a ws.regulab DRAFT (or a named post) that
     Canva has not drawn yet. A draft has no copy at a sender, so nothing is held or deleted; a carousel built on a picture
-    drawn from a reference is left alone."""
+    drawn from a reference is left alone. An approved or scheduled post is offered only when named, and only while it is more
+    than MARGIN from its slot (`run_canva` swaps its queued copy)."""
+    now = now or datetime.now(UTC)
     states = ["draft"] + (["approved", "scheduled", "rejected"] if only else [])
     posts = db.fetch_all(lambda: store.table(db.POSTS).select("*").eq("stream", "regulab").in_("status", states).order("date"))
     out = []
     for post in posts:
-        if (only and post["id"] not in only) or _sent(post):
+        if (only and post["id"] not in only) or _sent(post) or not _in_time(post, now):
             continue
         ids = [i for i in (post.get("media_ids") or []) if i]
         if not ids:
@@ -483,16 +492,44 @@ def redraw_canva(store: Any, media: dict[str, Any], settings: Any, llm: Any) -> 
     return "done"
 
 
+def _swap_queued(store: Any, zernio: Any, post_id: str, media: dict[str, Any], now: datetime | None = None) -> str:
+    """After the new artwork is on the post: take its queued Zernio copy out, so the publisher queues it again with the new
+    pictures for the same slot. "" when done or when nothing was queued, else why the queued copy could not be swapped (the
+    caller puts the old artwork back, so the post and its queued copy still match).
+    The post is read AGAIN here: Canva takes minutes, and the publisher may have queued, sent or Wan rejected it meanwhile."""
+    now = now or datetime.now(UTC)
+    post = next(iter(store.table(db.POSTS).select("*").eq("id", post_id).limit(1).execute().data or []), None)
+    if post is None:
+        return "the post is gone"
+    if post.get("status") in NO_SENDER:
+        return ""
+    if _sent(post) or post.get("status") not in ("approved", "scheduled"):
+        return "it was sent while Canva was drawing"
+    if not post.get("published"):
+        return ""
+    if not _in_time(post, now):
+        return "its slot is too close to swap the queued copy"
+    try:
+        _hold(store, zernio, post, media)
+    except Exception as exc:  # noqa: BLE001 - what could not be taken out stays queued as it is
+        return f"the queued copy could not be taken out ({str(exc)[:140]})"
+    finally:
+        store.table(db.MEDIA).update({"status": "done"}).eq("id", media["id"]).execute()
+    return ""
+
+
 def run_canva(store: Any, *, dry: bool = False, only: set[str] | None = None, settings: Any = None,
-              llm: Any = None) -> dict[str, Any]:
+              llm: Any = None, now: datetime | None = None, clients: dict[str, Any] | None = None) -> dict[str, Any]:
     """`--canva` (Wan, 17 Dec 2026: "render semua draft guna canva design"): each draft's carousel or single card drawn again in
-    the Canva template, replacing the old artwork only when Canva drew it."""
+    the Canva template, replacing the old artwork only when Canva drew it. A NAMED approved or scheduled post is drawn too (Wan,
+    23 Dec 2026: "Use 05 Lora" for all carousels): its approval, slot and caption stay, the wording of an earlier Canva drawing
+    is kept where it fits, and its queued copy is swapped only after the new pictures exist."""
     from . import canva_render
-    todo = canva_candidates(store, only)
+    todo = canva_candidates(store, only, now)
     result: dict[str, Any] = {"candidates": len(todo), "done": 0, "failed": 0, "lines": []}
     if dry:
-        result["lines"] = [f"{(c['media'].get('meta') or {}).get('look')!s:8} {c['post']['date']} {c['post']['id']}"
-                           for c in todo]
+        result["lines"] = [f"{(c['media'].get('meta') or {}).get('look')!s:8} {c['post'].get('status')!s:9} {c['post']['date']} "
+                           f"{c['post'].get('slot') or '-'} {c['post']['id']}" for c in todo]
         return result
     if not canva_render.ready(store):
         result["lines"].append("Canva is not ready (switched off, not signed in, or no client): nothing touched")
@@ -506,12 +543,30 @@ def run_canva(store: Any, *, dry: bool = False, only: set[str] | None = None, se
         from .config import LLMSettings
         from .llm import LLM
         llm = LLM(ai_config.llm_for(store, LLMSettings.load(), job="ideas"))    # shortens words too long for a Canva box
+    zernio: Any = None
     for c in todo:
         post, media = c["post"], c["media"]
         kind = str((media.get("meta") or {}).get("design") or "carousel")
         label = f"{kind} {post['date']} {post['id'][:8]}"
+        queued = post.get("status") not in NO_SENDER
         try:
-            outcome = redraw_canva(store, media, settings, llm)
+            if queued and not _in_time(post, now or datetime.now(UTC)):        # the posts before it took their time
+                result["failed"] += 1
+                result["lines"].append(f"{label}: NOT touched (its slot is within two hours)")
+                continue
+            if queued and zernio is None:
+                made = clients if clients is not None else publisher.make_clients(publisher.load_settings(store))
+                zernio = made.get("zernio")
+            drawing = media
+            if isinstance(was := (media.get("meta") or {}).get("canva"), dict):
+                drawing = {**media, "meta": {**media["meta"], "canva_prefer": {"pages": was.get("pages"),
+                                                                              "shortened": was.get("shortened") or {}}}}
+            outcome = redraw_canva(store, drawing, settings, llm)
+            if outcome != "done":
+                _restore(store, media)                     # without the note to the renderer
+            elif queued and (why := _swap_queued(store, zernio, post["id"], media, now)):
+                _restore(store, media)
+                outcome = why
         except Exception as exc:  # noqa: BLE001 - the old artwork goes back
             _restore(store, media)
             outcome = f"failed: {str(exc)[:160]}"
@@ -523,7 +578,7 @@ def run_canva(store: Any, *, dry: bool = False, only: set[str] | None = None, se
             result["lines"].append(f"{label}: kept its old artwork ({outcome})")
     if result["done"] or result["failed"]:
         db.log_event(store, "info", "post", "post.rerendered",
-                     f"{result['done']} draf dilukis semula dalam Canva, {result['failed']} kekal seperti dahulu",
+                     f"{result['done']} post dilukis semula dalam Canva (kelulusan kekal), {result['failed']} kekal seperti asal",
                      detail={"done": result["done"], "failed": result["failed"], "lines": result["lines"][:40]})
     return result
 

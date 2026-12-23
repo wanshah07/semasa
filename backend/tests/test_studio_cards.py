@@ -843,9 +843,12 @@ def test_every_carousel_and_poster_look_takes_the_serif_title_and_calibri_for_it
     assert '"600 " + tpx + "px " + JN_SERIF' in jn and "Math.round((bare ? 112 : 96) * u)" in jn, "a larger, heavier title"
     assert "italic" not in jn and "Caveat" not in jn
     css = (ROOT / "web" / "public" / "cards" / "fonts.css").read_text(encoding="utf-8")
-    assert "font-family: 'Carlito'" in css and css.count("font-weight: 400 700;") == 2 and "Patrick" not in css
+    assert "font-family: 'Carlito'" in css and css.count("font-family: 'Lora'") == 2 and "Patrick" not in css
     for f in ("Carlito400-latin.woff2", "Carlito700-latin.woff2", "Carlito400-latin-ext.woff2", "Carlito700-latin-ext.woff2"):
         assert (ROOT / "web" / "public" / "cards" / "fonts" / f).stat().st_size > 10_000
+    # Wan, 23 Dec 2026, "Use 05 Lora": the three house styles alone take the Canva templates' faces
+    house = src[src.index("if (S.house) Object.assign(S, {"):][:160]
+    assert "head: HOUSE_SERIF" in house and "body: SK_TEXT" in house and "const HOUSE_SERIF = 'Lora," in src
     from semasa import slides
     assert slides.CONTENT.name == "Carlito-Regular.ttf" and slides.CONTENT.is_file()
     block = slides.layout({"title": "Aliran", "points": ["Hantar melalui QUEST"]}, "point", 900, 1.0, False)

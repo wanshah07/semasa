@@ -587,7 +587,7 @@ def layout(script: dict[str, Any], *, episode: str = "", stream: str | None = No
 # A Kak Lin episode between the house-style blocks (Wan, 16 Dec 2026: "teal > siri kak lin > green > siri kak lin > black >
 # siri kak lin ... make it aesthetic", then "KAK LIN TEMPLATE PUN SAMA MACAM ADA FOOTER YANG SAMA") is drawn in the Canva frame of
 # the block it follows: the page in that colour, the logo at the top left in white and the series and episode at the top
-# right, the title in the Canva italic serif flush left, the comic inset with a thin gold rule round it, the source line under
+# right, the title in the Canva serif (Lora) flush left, the comic inset with a thin gold rule round it, the source line under
 # it, and the same teal footer band as every house-style page (house_frame.py). The comic itself is not touched.
 FRAME_THEMES: dict[str, tuple[int, int, int]] = {"teal": (0, 88, 92), "green": (6, 67, 41), "black": (18, 33, 28)}
 FRAME_GOLD = (246, 206, 160)
@@ -619,8 +619,8 @@ def frame_house(comic: Image.Image, script: dict[str, Any], *, episode: str, str
         d.text((right, 24 + LOGO_H // 2), rows[0], font=font, fill=FRAME_GOLD, anchor="rm")
     title = _flat(script.get("title"))
     if title:
-        got = (fit_text(title, str(hf.SERIF_ITALIC), range(56, 33, -2), w - 80, 100, 2, 1.05)
-               or fit_text(title, str(hf.SERIF_ITALIC), range(34, 21, -1), w - 80, 100, 3, 1.05))
+        got = (fit_text(title, str(hf.TITLE), range(56, 33, -2), w - 80, 100, 2, 1.05)
+               or fit_text(title, str(hf.TITLE), range(34, 21, -1), w - 80, 100, 3, 1.05))
         if not got:
             raise ComicError("the title is too long for the poster: shorten it")
         font, rows, lh = got
@@ -669,8 +669,8 @@ def frame_square(comic: Image.Image | bytes, script: dict[str, Any], *, episode:
             d.text((SQUARE - 60, 34 + LOGO_H // 2), got[1][0], font=got[0], fill=colour, anchor="rm")
     title = _flat(script.get("title"))
     if title:
-        got = (fit_text(title, str(hf.SERIF_ITALIC), range(48, 29, -2), SQUARE - 120, 100, 2, 1.05)
-               or fit_text(title, str(hf.SERIF_ITALIC), range(30, 19, -1), SQUARE - 120, 100, 3, 1.05))
+        got = (fit_text(title, str(hf.TITLE), range(48, 29, -2), SQUARE - 120, 100, 2, 1.05)
+               or fit_text(title, str(hf.TITLE), range(30, 19, -1), SQUARE - 120, 100, 3, 1.05))
         if not got:
             raise ComicError("the title is too long for the comic page: shorten it")
         font, rows, lh = got

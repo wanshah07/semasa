@@ -75,11 +75,13 @@ def test_the_shortener_is_told_why_its_answer_was_refused():
             import json
             asked.append(json.loads(user)["fields"]["cover_title"])
             assert kw["max_tokens"] >= 6000
-            return {"fields": {"cover_title": "Perubahan besar tahun ni" if len(asked) == 1 else "Had baharu mula 2027"}}
+            return {"fields": {"cover_title": "Perubahan besar untuk semua pengeluar kosmetik tahun ni" if len(asked) == 1
+                               else "Had baharu untuk semua pengeluar kosmetik mula 2027"}}
 
-    p = plan([{"title": "Had baharu untuk semua pengeluar kosmetik mula 2027", "points": []}, *deck("Ayat.")[1:]])
+    long = "Had baharu yang mesti dipatuhi oleh semua pengeluar dan pengimport kosmetik mula 2027"
+    p = plan([{"title": long, "points": []}, *deck("Ayat.")[1:]])
     cr.fit(p, LLM())
-    assert p.text["cover_title"] == "Had baharu mula 2027"
+    assert p.text["cover_title"] == "Had baharu untuk semua pengeluar kosmetik mula 2027"
     assert "refused" not in asked[0] and asked[1]["refused"]["why"] == "these figures must stay: 2027"
 
 

@@ -2750,6 +2750,7 @@ const SK_MARK = '"Permanent Marker", Caveat, cursive';
 const SK_HAND = 'Caveat, "Permanent Marker", cursive';
 const SK_SANS = 'Poppins, "Instrument Sans", system-ui, sans-serif';
 const SK_TEXT = '"Open Sans", "Instrument Sans", sans-serif';
+const HOUSE_SERIF = 'Lora, Newsreader, Georgia, serif';      // the house styles' titles, as on the Canva templates
 /* headK / bodyK: Caveat is drawn small for its size, so a Caveat line is set this much larger to read as large as the others */
 /* The three house styles share their inside pages (the Canva carousels did) and differ in the veil of their front pages and the
    colour of the eyebrow, the bullets and the marked word: teal #00585C, green #064329, black (charcoal) #12211C. */
@@ -2823,8 +2824,8 @@ for (const S of Object.values(SKINS)) {
   if (S.tableHead) S.tableHead = { face: BODY_SANS, w: 700, k: 1.08 };
 }
 // THE CANVA LAYOUT (Wan, 16 Dec 2026: "MAKE SURE TEMPLATE CANVA IMPLEMENT 100% DEKAT SEMASA"): the house styles set their headline in
-// the Canva carousels' italic serif, flush left, as the Canva pages do; see houseChrome for the header, the rule and the footer
-for (const S of Object.values(SKINS)) if (S.house) Object.assign(S, { headW: "italic 400", left: true });
+// the Canva carousels' Lora bold and the words in Open Sans (23 Dec 2026: "Use 05 Lora"), flush left, as the Canva pages do; see houseChrome for the header, the rule and the footer
+for (const S of Object.values(SKINS)) if (S.house) Object.assign(S, { head: HOUSE_SERIF, headW: 700, body: SK_TEXT, bodyK: 1, left: true });
 /** The skin a spec is drawn in: its own override (the ERA front page), else the look its template belongs to. */
 const skinOf = (spec) => (spec.skin && SKINS[spec.skin] ? spec.skin : SKIN_OF[spec.template[0]]);
 /* SKIN_MAX was 1.7 until 16 Nov 2026 (auto-fit): a slide of one short point then filled a third of its card. */
@@ -3500,8 +3501,8 @@ function skinPaint(ctx, spec, W, H, f, shift) {
       y = skLines(ctx, gWrap(ctx, note, w), M, y, w, skBodyLh(S, 34 * u * f), S.accent, true, S.glow ? S.accent : "", u);
     }
   } else {
-    // the Canva headline at Semasa's sizes: 100 on a front page, 76 inside, one colour (the Canva pages mark no word)
-    const tpx = S.house ? (front ? 100 : 76) : SKIN_TITLE_PX[part] || 66;
+    // the Canva headline at the Canva sizes: 80 on a front page, 64 inside, one colour (the Canva pages mark no word)
+    const tpx = S.house ? (front ? 80 : 64) : SKIN_TITLE_PX[part] || 66;
     y = skTitle(ctx, S, look, title, M, y, w, Math.round(tpx * u * f * S.headK), u, S.ink, S.house ? S.ink : S.hilite || S.accent);
     if (S.house && front && title && (lead || items.length || note)) {
       // the Canva front page's short rule between the headline and the line under it
@@ -3614,7 +3615,7 @@ function houseTimeline(ctx, S, items, x, y, w, u, f) {
   ctx.font = "700 " + dpx + "px " + SK_TEXT;
   const dates = rows.map((row) => gWrap(ctx, row[0], colW));
   const dh = Math.max(...dates.map((l) => l.length)) * dlh;
-  ctx.font = "400 " + tpx + "px " + BODY_SANS;
+  ctx.font = "400 " + tpx + "px " + SK_TEXT;
   const texts = rows.map((row) => gWrap(ctx, row.slice(1).join(" "), colW));
   const line = y + dh + Math.round(30 * u) + r;
   ctx.save(); ctx.textBaseline = "top";
@@ -3630,7 +3631,7 @@ function houseTimeline(ctx, S, items, x, y, w, u, f) {
   });
   let bottom = line + r;
   rows.forEach((_, k) => {
-    ctx.font = "400 " + tpx + "px " + BODY_SANS; ctx.fillStyle = S.ink; ctx.textAlign = align(k);
+    ctx.font = "400 " + tpx + "px " + SK_TEXT; ctx.fillStyle = S.ink; ctx.textAlign = align(k);
     let ty = line + r + Math.round(28 * u);
     for (const t of texts[k]) { ctx.fillText(t, anchor(k), ty); ty += tlh; }
     bottom = Math.max(bottom, ty);
@@ -3657,18 +3658,18 @@ function houseHeat(ctx, S, items, x, y, w, u, f) {
     y += hh + Math.round(14 * u);
   }
   for (const row of rows) {
-    ctx.font = "700 " + lpx + "px " + BODY_SANS;
+    ctx.font = "700 " + lpx + "px " + SK_TEXT;
     const label = gWrap(ctx, row[0], labelW - gap * 2);
-    ctx.font = "700 " + cpx + "px " + BODY_SANS;
+    ctx.font = "700 " + cpx + "px " + SK_TEXT;
     const cells = row.slice(1).map((c) => gWrap(ctx, c, cellW - gap * 3));
     const h = Math.max(Math.round(96 * u), label.length * Math.round(lpx * 1.2) + padY * 2, ...cells.map((l) => l.length * Math.round(cpx * 1.2) + padY * 2));
-    ctx.textAlign = "left"; ctx.font = "700 " + lpx + "px " + BODY_SANS; ctx.fillStyle = S.ink;
+    ctx.textAlign = "left"; ctx.font = "700 " + lpx + "px " + SK_TEXT; ctx.fillStyle = S.ink;
     label.forEach((t, j) => ctx.fillText(t, x, y + (h - label.length * Math.round(lpx * 1.2)) / 2 + j * Math.round(lpx * 1.2)));
     row.slice(1).forEach((c, k) => {
       const tone = houseCellTone(c), cx = x + labelW + gap + k * (cellW + gap);
       ctx.fillStyle = tone === "bad" ? "#C0392B" : tone === "ok" ? "#2E8B57" : "#E3EEEB";
       roundRect(ctx, cx, y, cellW, h, Math.round(10 * u)); ctx.fill();
-      ctx.fillStyle = tone ? "#FFFFFF" : S.ink; ctx.textAlign = "center"; ctx.font = "700 " + cpx + "px " + BODY_SANS;
+      ctx.fillStyle = tone ? "#FFFFFF" : S.ink; ctx.textAlign = "center"; ctx.font = "700 " + cpx + "px " + SK_TEXT;
       cells[k].forEach((t, j) => ctx.fillText(t, cx + cellW / 2, y + (h - cells[k].length * Math.round(cpx * 1.2)) / 2 + j * Math.round(cpx * 1.2)));
     });
     y += h + gap;
@@ -3691,7 +3692,7 @@ function houseFlow(ctx, S, items, x, y, w, u, f, lead) {
     return by + h;
   };
   const vline = (lx, y0, y1) => { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(lx, y0); ctx.lineTo(lx, y1); ctx.stroke(); };
-  ctx.save(); ctx.font = "700 " + bpx + "px " + BODY_SANS;
+  ctx.save(); ctx.font = "700 " + bpx + "px " + SK_TEXT;
   const pairs = rows.length <= 3 && rows.every((r) => r.length === 2);
   if (pairs) {
     if (lead) { y = box(x, y, w, gWrap(ctx, lead, w - pad * 2), S.ink, "#FFFFFF"); vline(x + w / 2, y, y + Math.round(36 * u)); y += Math.round(36 * u); }
@@ -3707,13 +3708,13 @@ function houseFlow(ctx, S, items, x, y, w, u, f, lead) {
       if (lead) vline(mids[k], y, qy);
       ctx.fillStyle = "#FFFFFF"; roundRect(ctx, bx, qy, cw, qh, Math.round(14 * u)); ctx.fill();
       ctx.strokeStyle = S.ink; ctx.lineWidth = Math.max(2, Math.round(3 * u)); roundRect(ctx, bx, qy, cw, qh, Math.round(14 * u)); ctx.stroke();
-      ctx.fillStyle = S.ink; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.font = "700 " + bpx + "px " + BODY_SANS;
+      ctx.fillStyle = S.ink; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.font = "700 " + bpx + "px " + SK_TEXT;
       qs[k].forEach((t, j) => ctx.fillText(t, mids[k], qy + (qh - qs[k].length * blh) / 2 + j * blh));
       vline(mids[k], qy + qh, ay);
       ctx.font = "700 " + Math.round(20 * u * f) + "px " + SK_TEXT; ctx.textAlign = "left"; ctx.fillText("YA", mids[k] + Math.round(10 * u), qy + qh + Math.round(8 * u));
       const fill = HOUSE_DOTS[k % 3], ink = fill === "#E0A100" ? "#1C1917" : "#FFFFFF";
       ctx.fillStyle = fill; roundRect(ctx, bx, ay, cw, ah, Math.round(14 * u)); ctx.fill();
-      ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.font = "700 " + bpx + "px " + BODY_SANS;
+      ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.font = "700 " + bpx + "px " + SK_TEXT;
       as[k].forEach((t, j) => ctx.fillText(t, mids[k], ay + (ah - as[k].length * blh) / 2 + j * blh));
     });
     ctx.restore();
@@ -3722,7 +3723,7 @@ function houseFlow(ctx, S, items, x, y, w, u, f, lead) {
   const steps = [...(lead ? [lead] : []), ...rows.map((r) => r.filter(Boolean).join(": "))];
   steps.forEach((t, k) => {
     if (k) { vline(x + w / 2, y, y + Math.round(30 * u)); ctx.fillStyle = stroke; ctx.beginPath(); ctx.moveTo(x + w / 2 - 10 * u, y + 20 * u); ctx.lineTo(x + w / 2 + 10 * u, y + 20 * u); ctx.lineTo(x + w / 2, y + 32 * u); ctx.closePath(); ctx.fill(); y += Math.round(34 * u); }
-    ctx.font = "700 " + bpx + "px " + BODY_SANS;
+    ctx.font = "700 " + bpx + "px " + SK_TEXT;
     y = k === 0 ? box(x, y, w, gWrap(ctx, t, w - pad * 2), S.ink, "#FFFFFF") : box(x, y, w, gWrap(ctx, t, w - pad * 2), "#FFFFFF", S.ink, S.ink);
   });
   ctx.restore();
@@ -3752,18 +3753,18 @@ function houseFact(ctx, spec, S, W, H, u, f) {
   let y = band + Math.round(20 * u);
   ctx.save(); ctx.textBaseline = "top"; ctx.textAlign = "center"; ctx.fillStyle = "#FFFFFF";
   if (fig) {
-    let fpx = Math.round(220 * u * f); ctx.font = "700 " + fpx + "px " + SK_TEXT;
-    while (fpx > 60 * u && ctx.measureText(fig).width > w) { fpx = Math.round(fpx * 0.92); ctx.font = "700 " + fpx + "px " + SK_TEXT; }
+    let fpx = Math.round(220 * u * f); ctx.font = "700 " + fpx + "px " + HOUSE_SERIF;
+    while (fpx > 60 * u && ctx.measureText(fig).width > w) { fpx = Math.round(fpx * 0.92); ctx.font = "700 " + fpx + "px " + HOUSE_SERIF; }
     ctx.fillText(fig, W / 2, y); y += Math.round(fpx * 1.12);
     if (label) { const lpx = Math.round(92 * u * f); ctx.font = "700 " + lpx + "px " + SK_TEXT; for (const t of gWrap(ctx, label.toUpperCase(), w)) { ctx.fillText(t, W / 2, y); y += Math.round(lpx * 1.1); } }
   } else if (title) {
-    const tpx = Math.round(92 * u * f); ctx.font = "700 " + tpx + "px " + SK_TEXT;
+    const tpx = Math.round(92 * u * f); ctx.font = "700 " + tpx + "px " + HOUSE_SERIF;
     y += Math.round(30 * u);
     for (const t of gWrap(ctx, title, w)) { ctx.fillText(t, W / 2, y); y += Math.round(tpx * 1.1); }
   }
   y += Math.round(18 * u);
   ctx.fillRect(W / 2 - Math.round(100 * u), y, Math.round(200 * u), Math.max(2, Math.round(6 * u))); y += Math.round(30 * u);
-  if (words) { const bpx = Math.round(44 * u * f); ctx.font = "400 " + bpx + "px " + BODY_SANS; for (const t of gWrap(ctx, words, w)) { ctx.fillText(t, W / 2, y); y += Math.round(bpx * 1.38); } }
+  if (words) { const bpx = Math.round(44 * u * f); ctx.font = "400 " + bpx + "px " + SK_TEXT; for (const t of gWrap(ctx, words, w)) { ctx.fillText(t, W / 2, y); y += Math.round(bpx * 1.38); } }
   const foot = String(spec.footnote || "").trim(), fb = H - Math.round((HOUSE_F.foot + 30) * u);
   let sy = fb;
   if (foot) {
@@ -4879,7 +4880,7 @@ const FACES = ["600 20px Poppins", "700 20px Poppins", "800 20px Poppins", '400 
   '400 20px "JetBrains Mono"', '500 20px "JetBrains Mono"', "700 20px Caveat",
   '400 20px "Permanent Marker"', '400 20px "Open Sans"', '700 20px "Open Sans"', '800 20px "Open Sans"',
   '400 20px Newsreader', '500 20px Newsreader', '600 20px Newsreader', '700 20px Newsreader', 'italic 400 20px Newsreader',
-  '400 20px Carlito', '700 20px Carlito'];
+  '400 20px Carlito', '700 20px Carlito', '700 20px Lora'];
 /* the Quran face is Arabic only, so it is asked for and checked with Arabic letters: "Aa" would never load its file */
 const AYAT_FACES = ['400 20px "Amiri Quran"'], AYAT_SAMPLE = "\u0628\u0633\u0645 \u0627\u0644\u0644\u0647";
 let _fonts = null;

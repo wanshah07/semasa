@@ -805,7 +805,7 @@ export default {
     }
   ],
   "looks": {
-    "_about": "The looks the Poster and Carousel buttons offer, by the worker's own key (backend/semasa/ideas.py LOOKS, web/src/lib/lookChoice.js BUILTIN_LOOKS; both tested). `poster` is the eight poster looks behind the hand-drawn default; `carousel` adds the looks whose first slide is the poster front page, and starts with Teal, the house style (Wan, 16 Dec 2026), then Diari and Threads (23 Nov 2026), then the rest of the page's picker (not Photo, which needs a picture the topic flow has not asked for). `post_carousel` and `post_card` are the choices under a DRAFT's Carousel and Single card buttons (telegram_catalogue.py): every look the page's picker offers, Teal first; a single card never offers Diari (it draws a picture on every slide) or Threads.",
+    "_about": "The looks the Poster and Carousel buttons offer, by the worker's own key (backend/semasa/ideas.py LOOKS, web/src/lib/lookChoice.js BUILTIN_LOOKS; both tested). `poster` is the house styles, then the eight poster looks (the hand-drawn poster is gone: house_poster.py replaced it, Wan, 23 Dec 2026); `carousel` adds the looks whose first slide is the poster front page, and starts with Teal, the house style (Wan, 16 Dec 2026), then Diari and Threads (23 Nov 2026), then the rest of the page's picker (not Photo, which needs a picture the topic flow has not asked for). `post_carousel` and `post_card` are the choices under a DRAFT's Carousel and Single card buttons (telegram_catalogue.py): every look the page's picker offers, Teal first; a single card never offers Diari (it draws a picture on every slide) or Threads.",
     "names": {
       "teal": {
         "bm": "Teal rasmi",
@@ -888,7 +888,6 @@ export default {
       "teal",
       "green",
       "black",
-      "hand",
       "marker",
       "torn",
       "block",
@@ -944,7 +943,6 @@ export default {
       "green",
       "black",
       "image",
-      "hand",
       "marker",
       "torn",
       "block",

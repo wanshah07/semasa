@@ -23,7 +23,7 @@ import { Input, Label, Select, TextArea } from "./ui/Field";
 
 /* A slide's own design (Studio's per-slide editor): the words its template draws besides the headline and the points,
    and how it is drawn. Empty = the look decides. */
-const DESIGN = [...Object.keys(SLIDE_WORDS), "template", "scrim", "bg", "mascot", "type_size", "font", "mascot_pos", "mascot_size", "photos"];
+const DESIGN = [...Object.keys(SLIDE_WORDS), "template", "scrim", "bg", "mascot", "type_size", "font", "mascot_pos", "mascot_size", "layout", "photos"];
 /* The compact-text preset (Wan, 3 Oct 2026): smaller type in the narrower face, and a smaller character. */
 const COMPACT = { type_size: "80", font: "sans", mascot_size: "80" };
 const STYLE_KEYS = ["type_size", "font", "mascot_pos", "mascot_size"];

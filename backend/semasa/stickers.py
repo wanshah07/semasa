@@ -144,7 +144,7 @@ def ensure(store: Any, s: Any, row_id: str, meta: dict[str, Any]) -> bytes | Non
             return r.content
         except Exception as exc:  # noqa: BLE001 - a new one is made below
             log.info("stickers: %s could not be read again (%s); making a new one", url[:80], str(exc)[:120])
-    made = make(s, subject_for(meta))
+    made = None if meta.get("kept_art_only") else make(s, subject_for(meta))
     if not made:
         return None
     png, source = made

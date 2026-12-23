@@ -771,3 +771,29 @@ def test_a_cover_that_cannot_be_illustrated_fails_the_job_but_keeps_the_pictures
     assert "cover: blip" in str(row.get("error") or "") and row["status"] != "done"
     assert len(row["meta"]["art"]) == len(made) >= 3, "every picture made is kept on the job: the retry pays for the cover only"
     assert "art_missing" not in row["meta"]
+
+
+def test_only_a_term_changed_so_the_picture_is_carried_to_the_new_words_and_never_bought(monkeypatch):
+    old = [{"title": "Kajian ujian tampal"}, {"title": "Hasil", "points": ["Ujian tampal positif"]}, {"title": "Penutup"}]
+    new = [{"title": "Kajian patch test"}, {"title": "Hasil", "points": ["Patch test positif"]}, {"title": "Penutup"}]
+    key = illustrated.key_of
+    art = {"cover|" + key(old[0]): {"url": "c"}, key(old[1]): {"url": "b", "path": "b.jpg"}, key(old[2]): {"url": "d"},
+           "other": {"url": "z"}}
+    got = illustrated.carry_art(art, old, new, "regulab")
+    assert got == {"cover|" + key(new[0]): {"url": "c"}, key(new[1]): {"url": "b", "path": "b.jpg"}, key(new[2]): {"url": "d"},
+                   "other": {"url": "z"}}
+    assert "b.jpg" not in illustrated.stale_paths({"art": got}, new, "regulab"), "a carried picture's file must not be cleared"
+    meta = {"art": got, "kept_art_only": True}
+    never = lambda p: pytest.fail("a picture was bought")  # noqa: E731
+    row = _store().tables["media_generations"][0]
+    kw = {"draw_fn": never, "fetch_fn": lambda u: _paper()}
+    out = illustrated.with_art(_store(), None, row, meta, new[1:], "regulab", Llm(None), **kw)
+    assert all(x["art_url"] for x in out)
+    assert illustrated.cover_art(_store(), None, row, meta, new[0], "regulab", **kw)
+    with pytest.raises(illustrated.ArtError, match="buys none"):
+        illustrated.with_art(_store(), None, row, meta, [{"title": "Baharu"}], "regulab", Llm(None), draw_fn=never)
+    with pytest.raises(illustrated.ArtError, match="buys none"):
+        illustrated.cover_art(_store(), None, row, meta, {"title": "Baharu"}, "regulab", draw_fn=never)
+    from semasa import stickers
+    monkeypatch.setattr(stickers, "make", lambda *a: pytest.fail("a sticker was made"))
+    assert stickers.ensure(None, None, "r", {"kept_art_only": True}) is None

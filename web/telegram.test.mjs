@@ -51,6 +51,12 @@ import { fastEligible, fastMessages, fastReply, turnsOf } from "../supabase/func
 const base = { kind: "private", owner: true, state: {}, pin: null, gwName: "Mireld" };
 assert.equal(fastEligible({ ...base, text: "apa beza notifikasi dan pendaftaran?" }), true);
 assert.equal(fastEligible({ ...base, text: "/draf" }), false, "a command goes to the worker");
+// two-way (23 Dec 2026): a message that asks for something, or replies to a draft's card, goes to the worker, which does it
+for (const text of ["tukar hook draf ini", "Boleh tolong fix 3 ralat", "Send it now", "lukis semula yang ni", "buatkan poster paraben", "Betulkan kapsyen"])
+  assert.equal(fastEligible({ ...base, text }), false, text);
+for (const text of ["apa itu MoS?", "kenapa kosmetik kena notifikasi?", "berapa had salicylic acid?", "terima kasih"])
+  assert.equal(fastEligible({ ...base, text }), true, `${text}: a question is still answered at once`);
+assert.equal(fastEligible({ ...base, text: "yang ni ok ke?", reply: true }), false, "a reply to a card is about that draft");
 assert.equal(fastEligible({ ...base, text: "baca ini https://npra.gov.my/x" }), false, "a link becomes an idea on a tap");
 assert.equal(fastEligible({ ...base, text: "AB12CD34" }), false, "a link code is never answered by the AI");
 assert.equal(fastEligible({ ...base, text: "topik saya", state: { pending: "poster" } }), false, "the menu is waiting for a topic");

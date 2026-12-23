@@ -151,9 +151,10 @@ t("the looks a poster or a carousel button offers are looks the page has, under 
   assert.deepEqual(RULES.looks.carousel.slice(0, 5), ["teal", "green", "black", "journal", "threads"], "and the carousel-from-a-topic menu");
   assert.ok(!RULES.looks.post_card.includes("journal") && !RULES.looks.post_card.includes("threads"), "a single card never offers Diari or Threads");
   assert.equal(RULES.looks.carousel[0], DEFAULT_LOOK);
-  // the three house styles first (Wan, 16 Dec 2026), then the hand-drawn look and the eight poster looks
-  assert.deepEqual(RULES.looks.poster.slice(0, 4), ["teal", "green", "black", "hand"]);
-  assert.equal(RULES.looks.poster.length, 12, "the house styles, the hand-drawn look and the eight poster looks");
+  // the three house styles first (Wan, 16 Dec 2026), then the eight poster looks; the hand-drawn poster is gone (Wan, 23 Dec 2026)
+  assert.deepEqual(RULES.looks.poster.slice(0, 3), ["teal", "green", "black"]);
+  assert.ok(!RULES.looks.poster.includes("hand") && !RULES.looks.post_card.includes("hand"));
+  assert.equal(RULES.looks.poster.length, 11, "the house styles and the eight poster looks");
 });
 
 t("a link can name a choice inside a page, and the old addresses still mean what they meant", () => {

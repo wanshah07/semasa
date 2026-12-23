@@ -95,9 +95,10 @@ def test_a_drafts_single_card_buttons_never_offer_diari_or_threads():
     _, rows = cat.single_options("p1", "en")
     looks = [d.rsplit(":", 1)[1] for d in _datas(rows) if d.startswith("c:scpick:")]
     assert looks == menu.LOOKS["post_card"] and "journal" not in looks and "threads" not in looks
-    assert {"hand", "marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "classic", "grid", "photo",
+    assert "hand" not in looks                     # the hand-drawn poster is gone (Wan, 23 Dec 2026)
+    assert {"marker", "torn", "block", "neon", "deck", "chalk", "metro", "strip", "classic", "grid", "photo",
             "image"} <= set(looks)
-    assert "Torn strips" in _labels(rows) and "Lukisan tangan" in _labels(cat.single_options("p1", "bm")[1])
+    assert "Torn strips" in _labels(rows) and "Papan kapur" in _labels(cat.single_options("p1", "bm")[1])
 
 
 def test_choosing_diari_under_a_draft_makes_the_carousel_at_once_with_no_picture_question():

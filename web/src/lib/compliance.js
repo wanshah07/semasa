@@ -168,6 +168,7 @@ const SLIDE_STYLE = {
   font: /^(sans|round|hand)$/,
   mascot_pos: /^(bl|bc|br)$/,
   mascot_size: /^(60|80|130|160)$/,
+  layout: /^(table|list|flow)$/,          // the body of the house poster (cards/housePoster.js, 23 Dec 2026)
 };
 /** Speaker photos for the event poster (Wan, 4 Oct 2026): up to six, comma-joined in the order of the slide's points, each a file
     uploaded to the reference bucket as "ref:<user id>/<file>" or empty. Mirrored exactly by photo_tokens in compliance.py. */

@@ -183,7 +183,7 @@ Deno.serve(async (req) => {
   }
 
   // a plain question from Wan: answered here in seconds when it can be, else the worker answers (30-60 s)
-  if (kind === "private" && owner && fastEligible({ kind, text: update.message?.text, owner, state: {}, pin: null, gwName: "" })) {
+  if (kind === "private" && owner && fastEligible({ kind, text: update.message?.text, owner, state: {}, pin: null, gwName: "", reply: !!update.message?.reply_to_message })) {
     const [{ data: st }, { data: team }, { data: waiting }] = await Promise.all([
       db.from("semasa_settings").select("value").eq("key", "telegram_chat").maybeSingle(),
       db.from("semasa_settings").select("value").eq("key", "ai_team").maybeSingle(),

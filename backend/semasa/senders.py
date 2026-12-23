@@ -306,10 +306,11 @@ class Zernio:
         self.http = session or requests.Session()
         self.sleep = sleep
 
-    def _call(self, method: str, path: str, **kw: Any) -> dict[str, Any]:
+    def _call(self, method: str, path: str, headers: dict[str, str] | None = None, **kw: Any) -> dict[str, Any]:
         try:
             r = self.http.request(method, f"{self.url}{path}", timeout=90,
-                                  headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"}, **kw)
+                                  headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
+                                           **(headers or {})}, **kw)
         except requests.RequestException as exc:
             raise SendError("transient", f"Zernio unreachable: {exc}") from exc
         if r.status_code == 429 or r.status_code >= 500:
@@ -319,6 +320,9 @@ class Zernio:
         except ValueError as exc:
             raise SendError("refused", f"Zernio answered {r.status_code} with no JSON") from exc
         if r.status_code >= 400:
+            err = body.get("error") if isinstance(body, dict) else None
+            if isinstance(err, dict):                    # v2: {"error": {"code", "message"}}
+                body = {"error": f"{err.get('code') or ''} {err.get('message') or ''}".strip()}
             msg = str(body.get("error") or body.get("message") or body)[:400] if isinstance(body, dict) else str(body)[:400]
             raise SendError("refused", f"Zernio refused ({r.status_code}): {msg}", status=r.status_code)
         return body if isinstance(body, dict) else {}

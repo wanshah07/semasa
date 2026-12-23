@@ -58,6 +58,7 @@ HAVE = """- Reads news, regulators, PubMed, Reddit, YouTube, Threads and experts
 - Hook styles learned from results, learning from rejected drafts, post metrics, topic learning, best hours.
 - An AI brain of references and standing notes; an AI chat with the whole team of models.
 - Invoices and quotations with e-mail reminders, a CRM, receipts read by AI, an FAQ bank with AI answers, subscriptions.
+- Reads new comments under its own Threads posts, drafts a reply from the post and the FAQ, and posts it on Wan's tap.
 - An address where another agent (Hermes) can send facts, and Semasa writes and draws the post in the house style."""
 
 SYSTEM = """You read posts by AI practitioners for Wan, a chemist who runs WS REGULAB (Malaysian regulatory consulting: cosmetics,

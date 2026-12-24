@@ -34,6 +34,7 @@ const WatchSegment = lazy(() => import("./components/WatchSegment"));
 const MasonryGrid = lazy(() => import("./components/MasonryGrid"));
 const TrendTable = lazy(() => import("./components/TrendTable"));
 const DesignTab = lazy(() => import("./pages/DesignTab"));
+const QuickSearch = lazy(() => import("./components/QuickSearch"));
 const FaqTab = lazy(() => import("./pages/FaqTab"));
 const FragranceTab = lazy(() => import("./pages/FragranceTab"));
 const LogTab = lazy(() => import("./pages/LogTab"));
@@ -359,6 +360,8 @@ export default function App() {
   const [pubToken, setPubToken] = useState(() => (PUBLIC_DOC.exec(window.location.hash.replace("#", "")) || [])[1] || "");
   const [unsubToken, setUnsubToken] = useState(() => (UNSUB.exec(window.location.hash.replace("#", "")) || [])[1] || "");
   const [focusPost, setFocusPost] = useState(null);
+  const [ideasAt, setIdeasAt] = useState(null);         // the idea the ideas page opens on (the search box)
+  const [searching, setSearching] = useState(false);
   const [postsAt, setPostsAt] = useState(null);         // which tab, and which draft on the review desk, the post page opens on (Papan)
   // follow the address bar too: Back/Forward and a pasted #post link switch the tab
   useEffect(() => {
@@ -468,6 +471,18 @@ export default function App() {
   };
   const gate = (node) => <main className="mx-auto max-w-page px-4 pb-20 pt-10 sm:px-6"><Gate user={user} ready={ready} canUpload={canUpload} onToast={push}>{node}</Gate></main>;
 
+  // the search box: Ctrl K or ⌘ K from any page, not over a dialog that is already open
+  useEffect(() => {
+    if (!allowed) return undefined;
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k") return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault(); setSearching(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [allowed]);
+
   // a client's "view online" link: the paper and nothing else, no sign-in, no menu
   if (pubToken && configured) return <Suspense fallback={<Waiting />}><BillingPublic token={pubToken} /></Suspense>;
   if (unsubToken && configured) return <Suspense fallback={<Waiting />}><CrmUnsubscribe token={unsubToken} /></Suspense>;
@@ -481,12 +496,14 @@ export default function App() {
   // the post page of a stream, opened on one of its tabs or with a draft picked on the review desk
   const openPosts = ({ stream = "regulab", status = "draft", pick = null } = {}) => { setPostsAt({ status, pick }); go(stream === "linkedin" ? "li-post" : "post"); };
 
+  const openIdea = (r) => { setIdeasAt({ id: r.id }); go(r.stream === "linkedin" ? "li-idea" : "idea"); };
+
   let body;
   if (!configured) body = <Unconfigured />;
   // Bank idea / Bank post are ws.regulab; the LinkedIn segment is the same two pages fixed to LinkedIn (Wan, 16 Nov 2026).
   // `key` gives each its own filters and open editor, so moving between the two never carries one stream's state to the other
   else if (tab === "idea" || tab === "li-idea") body = allowed ? <IdeasTab key={tab} stream={tab === "li-idea" ? "linkedin" : "regulab"}
-    ideas={ideas} posts={posts} user={user} brand={brand} onToast={push}
+    ideas={ideas} posts={posts} user={user} brand={brand} onToast={push} at={ideasAt} onArrived={() => setIdeasAt(null)}
     openPost={(id) => { setFocusPost(id); go(tab === "li-idea" ? "li-post" : "post"); }} /> : gate(null);
   else if (tab === "post" || tab === "li-post") body = allowed ? <PostsTab key={tab} stream={tab === "li-post" ? "linkedin" : "regulab"}
     posts={posts} media={gens} log={log} brand={brand} user={user}
@@ -540,7 +557,14 @@ export default function App() {
         drawerOpen={menuOpen} onCloseDrawer={() => setMenuOpen(false)} />
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
       <Header tab={tab} setTab={go} user={user} sidebar navMode={navMode} onToggleSidebar={toggleNav}
-        onGuide={allowed ? () => setGuideOpen(true) : undefined} onMenu={() => setMenuOpen(true)} />
+        onGuide={allowed ? () => setGuideOpen(true) : undefined} onMenu={() => setMenuOpen(true)} onSearch={allowed && configured ? () => setSearching(true) : undefined} />
+      {searching && allowed && (
+        <Suspense fallback={null}>
+          <QuickSearch tab={tab} posts={posts.rows} ideas={ideas.rows} onClose={() => setSearching(false)}
+            onPage={(p) => (p.go ? openPosts(p.go) : go(p.id))} onIdea={openIdea}
+            onPost={(p) => (p.status === "draft" ? openPosts({ stream: p.stream || "regulab", pick: p.id }) : openPostAny(p.id))} />
+        </Suspense>
+      )}
       {allowed && <Guide open={guideOpen} onClose={() => setGuideOpen(false)} settings={settings} brand={brand} />}
       <div className="flex-1">
         {allowed && configured && <SegmentBar tab={tab} setTab={go} />}

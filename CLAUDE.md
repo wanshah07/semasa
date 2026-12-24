@@ -69,6 +69,8 @@ Two hard limits that come from this repo's own rules, not from the format:
 - **Kanvas is removed** (page, `canvasSeed.js`, `leaveGuard.js`, every "Edit in Kanvas" button). Design's rebuild/inspire flow now ends in **Download PNG** (`renderSeedPreview` at full size). `kanvasBuild.js` stays only because that preview uses it.
 - **Office repos** (`pages/OfficeTab.jsx`, the health board) and **Repo library** (`pages/RepoTab.jsx`, pasted links) are two pages in Technology.
 - Pages fill the width: `--page-max` is `min(100%, 1920px)`.
+- **The search box** (Wan, 24 Dec 2026; `components/QuickSearch.jsx`, `lib/quickSearch.js`): Ctrl K or ⌘ K, or the box in the top bar, finds any page, post or idea in the lists App already holds. It asks the database nothing. A new page needs an entry in `PAGE_WORDS` only when people call it by a word that is not in its name. It asks before leaving an editor marked `data-unsaved`; put that attribute on any new form whose typing would be lost.
+- **Bank idea is a short list** (`pages/IdeasTab.jsx`, `lib/ideaList.js`): grouped by what is left to do (failed, waiting, written), a few rows at a time, with one idea open beside it (over it below 1024 px). Every action lives in that open idea, once. The page drew about 800 full cards before; never go back to rendering the whole list. The films button takes only the ideas listed on the screen.
 
 ## Create, split in three (Phase 2, 11 Oct 2026)
 

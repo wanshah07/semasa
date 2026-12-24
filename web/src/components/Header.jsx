@@ -1,4 +1,4 @@
-import { LogOut, Menu, Palette, PanelLeftClose, Pin } from "lucide-react";
+import { LogOut, Menu, Palette, PanelLeftClose, Pin, Search } from "lucide-react";
 import { THEMES, useTheme } from "../design/ThemeProvider";
 import { DARK_IDS } from "../design/themeChoice";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -54,7 +54,7 @@ export function ThemeSelect({ big = false }) {
    Below lg (phones, the installed iPhone app) the header is one compact row: the labelled Menu button that slides the
    sidebar over the page (`onMenu`), the mark and the guide. Language, theme and sign-out move into that menu, because
    all of them in one row did not fit a 375 px phone. The five most used places are in the bottom bar. */
-export default function Header({ tab, setTab, user, sidebar = false, navMode = "auto", onToggleSidebar, onGuide, onMenu }) {
+export default function Header({ tab, setTab, user, sidebar = false, navMode = "auto", onToggleSidebar, onGuide, onMenu, onSearch }) {
   const { t } = useLang();
   const tabs = tabsOf(t);
   return (
@@ -96,7 +96,20 @@ export default function Header({ tab, setTab, user, sidebar = false, navMode = "
           ))}
         </nav>
 
+        {/* the search box (Wan, 24 Dec 2026): it looks like a field on a wide screen and is one icon on a phone; both open QuickSearch */}
+        {onSearch && (
+          <button type="button" onClick={onSearch} data-search-open aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"
+            className="hidden h-9 w-full max-w-sm items-center gap-2 rounded-pill border border-line bg-surface px-3 text-sm text-muted transition hover:bg-surface-2 hover:text-ink lg:flex">
+            <Search size={15} aria-hidden="true" className="shrink-0" />
+            <span className="min-w-0 flex-1 truncate text-left">{t("Cari halaman, post atau idea", "Search pages, posts or ideas")}</span>
+            <kbd className="shrink-0 rounded border border-line px-1.5 font-sans text-xs">{/Mac|iP/.test(navigator.platform || "") ? "⌘K" : "Ctrl K"}</kbd>
+          </button>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {onSearch && (
+            <button type="button" onClick={onSearch} aria-haspopup="dialog" aria-label={t("Cari", "Search")} data-search-open
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink transition hover:bg-surface-2 active:bg-surface-2 lg:hidden"><Search size={20} /></button>
+          )}
           <div className={`items-center gap-2 ${onMenu ? "hidden lg:flex" : "flex"}`}>
             <LangSwitch />
             <ThemeSelect />

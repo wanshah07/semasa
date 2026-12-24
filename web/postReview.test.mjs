@@ -95,6 +95,12 @@ it("the desk and the editor read the same rules, and the desk's Approve is pinne
   assert.match(desk, /state\.checked && !review\.blocking && !busy && !revising/);
   assert.match(tab, /useView\("post\.draft", "desk"\)/);
   assert.match(tab, /<ReviewDesk drafts=\{shown\} posts=\{posts\.rows\}/);
+  // the decision bar sticks over the checks when they are longer than the screen: with no background, Approve prints on the red words
+  const bar = desk.match(/<div className="([^"]*)"\s+style=\{\{ bottom: "var\(--tabbar-h, 0px\)" \}\} data-desk-actions>/);
+  assert.ok(bar, "the decision bar was not found");
+  assert.match(bar[1], /\bsticky\b/);
+  assert.match(bar[1], /\bxl:bg-surface\b/);
+  assert.doesNotMatch(bar[1], /bg-transparent/);
   for (const f of [desk, read("./src/lib/postReview.js")]) assert.ok(!f.includes("\u2014"));
 });
 console.log(`post review: ${n} checks passed`);

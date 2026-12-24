@@ -81,7 +81,7 @@ it("Papan opens on the day's work; the figures and the sources come after it, an
 });
 it("the schedule is one week with titles, and clearing every slot is in the menu behind a question", () => {
   const map = read("components/ScheduleMap.jsx"), view = read("components/ScheduleView.jsx");
-  assert.match(map, /days: WEEK, from: week \* WEEK/); assert.match(map, /line-clamp-3[^>]*>\{headline\(p\)/);
+  assert.match(map, /days: WEEK, from: week \* WEEK/); assert.match(map, /line-clamp-2[^>]*>\{headline\(p\)/);
   assert.match(view, /<DropdownMenuItem[^>]*onSelect=\{\(\) => setClearing\(s\)\} data-clear-slots/);
   assert.doesNotMatch(view, /window\.confirm/); assert.match(view, /onClick=\{\(\) => clearAll\(clearing\)\} data-clear-confirm/);
   assert.equal((view.match(/releaseSlots\(/g) || []).length, 1, "only the confirmed button releases");

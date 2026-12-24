@@ -4,7 +4,7 @@ import { build } from "esbuild";
 
 // compliance.js imports the rules as plain JSON, which Vite reads and Node does not: bundled in memory by Vite's own esbuild
 const out = await build({ entryPoints: [new URL("./src/lib/postReview.js", import.meta.url).pathname], bundle: true, write: false, format: "esm", logLevel: "error" });
-const { approvalPatch, approveBy, checkList, liveSlots, reviewPost, reviewQueue } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
+const { approvalPatch, approveBy, checkList, dayQueue, liveSlots, restorePosition, reviewPost, reviewQueue } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
 
 const t = (bm, en, v) => String(bm).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m));
 let n = 0;
@@ -94,13 +94,42 @@ it("the desk and the editor read the same rules, and the desk's Approve is pinne
   assert.match(desk, /\.eq\("status", "draft"\)\.eq\("updated_at", post\.updated_at\)/);
   assert.match(desk, /state\.checked && !review\.blocking && !busy && !revising/);
   assert.match(tab, /useView\("post\.draft", "desk"\)/);
-  assert.match(tab, /<ReviewDesk drafts=\{shown\} posts=\{posts\.rows\}/);
+  assert.match(tab, /<ReviewDesk key=\{status\} status=\{status\} drafts=\{shown\} posts=\{posts\.rows\}/);
   // the decision bar sticks over the checks when they are longer than the screen: with no background, Approve prints on the red words
-  const bar = desk.match(/<div className="([^"]*)"\s+style=\{\{ bottom: "var\(--tabbar-h, 0px\)" \}\} data-desk-actions>/);
+  const bar = desk.match(/<div className=\{`([^`]*)`\}\s+style=\{\{ bottom: "var\(--tabbar-h, 0px\)" \}\} data-desk-actions>/);
   assert.ok(bar, "the decision bar was not found");
   assert.match(bar[1], /\bsticky\b/);
   assert.match(bar[1], /\bxl:bg-surface\b/);
   assert.doesNotMatch(bar[1], /bg-transparent/);
   for (const f of [desk, read("./src/lib/postReview.js")]) assert.ok(!f.includes("\u2014"));
+});
+it("the other tabs queue by day: what goes out next first, what went out last first, no slot at the end", () => {
+  const rows = [post({ id: "b", date: "2026-12-25", slot: "13:00" }), post({ id: "a", date: "2026-12-25", slot: "08:00" }), post({ id: "c", date: "2026-12-24", slot: "21:00" }), post({ id: "n", date: null, slot: null })];
+  const ids = (st) => dayQueue(rows, st).map((g) => [g.key, g.posts.map((p) => p.id).join("")]);
+  for (const st of ["approved", "scheduled"]) assert.deepEqual(ids(st), [["2026-12-24", "c"], ["2026-12-25", "ab"], ["none", "n"]]);
+  for (const st of ["posted", "archived", "rejected"]) assert.deepEqual(ids(st), [["2026-12-25", "ba"], ["2026-12-24", "c"], ["none", "n"]]);
+});
+it("a rejected post goes back to its own slot while it is free and ahead, else to the next free one", () => {
+  const r = post({ status: "rejected", date: "2026-12-25", slot: "13:00" });
+  assert.deepEqual(restorePosition({ post: r, posts: [], brand, now: NOW }), { date: "2026-12-25", slot: "13:00", moved: false });
+  const taken = restorePosition({ post: r, posts: [post({ id: "x", status: "approved", date: "2026-12-25", slot: "13:00" })], brand, now: NOW });
+  assert.ok(taken.moved); assert.notDeepEqual([taken.date, taken.slot], ["2026-12-25", "13:00"]);
+  const gone = restorePosition({ post: { ...r, date: "2026-12-20" }, posts: [], brand, now: NOW });
+  assert.ok(gone.moved && gone.date >= "2026-12-24", "never in the past");
+});
+it("the checks of an approved post speak of its slot, not of a move that has not happened; a rejected one has none", () => {
+  const slotOf = (status) => { const p = post({ status }); return checkList({ post: p, review: review({ post: p }), flags: [], dups: [], pages: 1, date: "24 Dis", slot: "08:00", t }).find((c) => c.key === "slot"); };
+  assert.equal(slotOf("approved").state, "ok");
+  assert.equal(slotOf("rejected"), undefined);
+});
+it("every tab opens on the desk, the week is above them, and only a draft can be approved there", () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const desk = read("./src/components/ReviewDesk.jsx"), tab = read("./src/pages/PostsTab.jsx");
+  assert.match(tab, /const desk = status !== "slotcheck" && view === "desk"/);
+  assert.ok(tab.indexOf("<ScheduleView") > 0 && tab.indexOf("<ScheduleView") < tab.indexOf("<ReviewDesk"), "the week is drawn first");
+  assert.doesNotMatch(tab, /\["schedule", t\(/);
+  assert.match(desk, /const can = isDraft && state\.checked/);
+  assert.match(desk, /\.eq\("status", from\)\.eq\("updated_at", post\.updated_at\)/);
+  assert.match(desk, /if \(status === "approved" && !held\)/, "a post the scheduler holds is only opened");
 });
 console.log(`post review: ${n} checks passed`);

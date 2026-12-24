@@ -1,7 +1,7 @@
 /* What stops a post from being approved, and what Approve writes. The review desk and the post editor both read this file, so a post one
    of them refuses is never one the other lets through. Plain functions: no React, no Supabase import (web/postReview.test.mjs). */
 import { acceptRisk, hardCount, risksOf, scan } from "./compliance.js";
-import { approvePosition, dueMs, LATE_GRACE_MIN, myt, addDays, nextRunMs, PUBLISH_RUNS_MYT, slotGone } from "./slots.js";
+import { approvePosition, dueMs, LATE_GRACE_MIN, myt, addDays, nextFreeSlot, nextRunMs, PUBLISH_RUNS_MYT, slotGone, takenSet } from "./slots.js";
 import { withDecision } from "./workflow.js";
 
 const today = (now) => myt(now).date;
@@ -112,6 +112,30 @@ export function reviewQueue(posts, now = Date.now()) {
     .map((g) => ({ ...g, posts: [...g.posts].sort((a, b) => slotKey(a).localeCompare(slotKey(b)) || String(a.id).localeCompare(String(b.id))) }));
 }
 
+/** The queue of every other tab (Wan, 25 Dec 2026: "all segment use same format like draft"), a group a day: approved and scheduled posts
+    in the order they go out, published and rejected ones newest first. Same shape as reviewQueue, with the date as the key. */
+export function dayQueue(posts, status) {
+  const later = ["posted", "archived", "rejected"].includes(status) ? -1 : 1;
+  const at = (p) => `${p.date || ""}${p.slot || ""}`;
+  const sorted = [...posts].sort((a, b) => (!a.date - !b.date) || later * at(a).localeCompare(at(b)) || String(a.id).localeCompare(String(b.id)));
+  const by = new Map();
+  for (const p of sorted) {
+    const key = p.date || "none";
+    if (!by.has(key)) by.set(key, { key, by: null, posts: [] });
+    by.get(key).posts.push(p);
+  }
+  return [...by.values()];
+}
+
+/** Where a rejected post goes back to: its own slot while that is still ahead and free, else the next free one of its stream. Null when
+    there is none in 60 days. `posts` is what the database holds now (liveSlots), because the list on screen can be a poll behind. */
+export function restorePosition({ post, posts, brand, now = Date.now() }) {
+  const stream = post.stream || "regulab";
+  const own = post.date && post.slot && dueMs(post.date, post.slot) > now + 30 * 60_000 && !takenSet(posts, stream, post.id).has(`${post.date} ${post.slot}`);
+  const pos = own ? { date: post.date, slot: post.slot } : nextFreeSlot({ posts, brand, stream, domain: post.domain, skipId: post.id, fromDate: post.date, now });
+  return pos ? { ...pos, moved: pos.date !== post.date || pos.slot !== post.slot } : null;
+}
+
 /** The desk's short list of checks: [{ key, state: "ok" | "note" | "stop", title, detail }]. It says only what was really checked: a post
     the fact checker has not read says so and never shows a tick. */
 export function checkList({ post, review, flags, dups, pages = 0, checked = true, date, slot, t }) {
@@ -133,9 +157,10 @@ export function checkList({ post, review, flags, dups, pages = 0, checked = true
       : review.gone.length || review.unready.length ? { key: "pictures", state: "note", title: t("Gambar", "Pictures"),
         detail: t("{n} belum siap, gagal atau dipadam", "{n} not ready, failed or deleted", { n: review.gone.length + review.unready.length }) }
         : { key: "pictures", state: pages ? "ok" : "note", title: t("Gambar", "Pictures"), detail: pages ? t("{n} halaman siap", ["{n} page ready", "{n} pages ready"], { n: pages }) : t("Tiada gambar", "No picture") });
-  const moves = review.willGo?.moved || !review.willGo;
-  out.push({ key: "slot", state: moves ? "note" : "ok", title: t("Slot", "Slot"),
-    detail: moves ? review.goesTo : t("{d} {s}, tiada post lain", "{d} {s}, no other post", { d: date, s: slot }) });
+  // an approved post keeps its slot until that slot goes by; a rejected one has none to check (Restore finds it)
+  const moves = post.status === "approved" ? review.past : review.willGo?.moved || !review.willGo;
+  if (post.status !== "rejected") out.push({ key: "slot", state: moves ? "note" : "ok", title: t("Slot", "Slot"),
+    detail: moves ? review.goesTo || t("Slot sudah lepas: penerbit mencari slot kosong seterusnya", "Slot passed: the publisher finds the next free one") : t("{d} {s}, tiada post lain", "{d} {s}, no other post", { d: date, s: slot }) });
   if (dups.length) out.push({ key: "dup", state: "stop", title: t("Duplikasi", "Duplicate"), detail: t("Perkataan sama dengan: {h}", "Same words as: {h}", { h: dups.map(nameOf).join(" · ") }) });
   return out;
 }

@@ -3,7 +3,9 @@ approves, rejects or posts."""
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from test_telegram_bot import CHAT, LINK, PIC, Bot, inbox, msg, post, store, tap
@@ -223,6 +225,18 @@ def test_a_report_missed_by_hours_is_skipped_and_it_can_be_stopped():
     assert not talk.send_digest(st, bot, LINK, at(12, 30))
     talk.set_digest(st, bot, CHAT, 1, [])
     assert not talk.send_digest(st, bot, LINK, at(20, 5))
+
+
+def test_108_the_clock_wakes_this_workflow_when_a_report_is_due():
+    # 24 Dec 2026: GitHub's schedule started nothing between 03:48 and noon MYT, so the 08:00 report never came
+    root = Path(__file__).resolve().parents[2]
+    sql = (root / "supabase" / "108_telegram_digest_clock.sql").read_text()
+    flow = (root / ".github" / "workflows" / "telegram.yml").read_text()
+    assert "semasa_clock_dispatch('telegram')" in sql and "types: [telegram]" in flow
+    assert json.dumps(talk.DIGEST_TIMES) in sql, "with nothing saved, the clock and the bot use the same hours"
+    assert f"key = '{talk.DIGEST_KEY}'" in sql and "'sent' ->> t) is distinct from v_today" in sql
+    assert timedelta(minutes=60) < talk.DIGEST_LATE and "interval '60 minutes'" in sql, "the bot still accepts a late wake"
+    assert "revoke execute on function public.semasa_clock_digest(timestamptz) from public, anon, authenticated" in sql
 
 
 def test_a_question_nobody_answered_is_forgotten():

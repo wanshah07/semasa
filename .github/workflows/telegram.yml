@@ -4,7 +4,8 @@ name: Telegram
 # them (supabase/069) and the database wakes this workflow (repository_dispatch 'telegram') within seconds. The worker
 # (backend/semasa/telegram_bot.py) answers commands, approves through the page's own gate, turns links into ideas on his tap,
 # answers questions, and pushes new drafts. Every run also checks the webhook still points at Semasa. The schedule is the
-# net for a dropped dispatch and pushes drafts written since. One schedule, in the repo that owns the job.
+# net for a dropped dispatch and pushes drafts written since. One schedule, in the repo that owns the job. The status report at
+# Wan's hours does not wait for it: the database clock (supabase/108) sends 'telegram' when a report is due.
 on:
   repository_dispatch:
     types: [telegram]

@@ -33,7 +33,7 @@ from typing import Any
 
 from PIL import Image
 
-from . import comic, comic_library, comic_writer, db
+from . import comic, comic_library, comic_writer, db, house_cycle
 from .log import get_logger
 
 log = get_logger("semasa.comic_job")
@@ -43,6 +43,8 @@ log = get_logger("semasa.comic_job")
 MAKERS = ("chatgpt", "cloudflare", "gemini", "replicate", "openai")
 FRAME_V = 2                          # the Kak Lin frame: 2 = the source line without its doubled "Sumber:" (24 Dec 2026)
 CANVA_BOX = (121, 376, 959, 1213)    # where the comic sits inside its border on a 1080 x 1350 Canva Kak Lin poster
+PLAIN_BOX = (0, 190, 1080, 1270)     # ... and on the first posters (white, black title)
+HOUSE_BOX = (20, 186, 1060, 1226)    # ... and on the dark ones Semasa framed itself until 24 Dec 2026
 FULL_TRIES = 2                       # the comic with words is drawn at most twice before Semasa prints the words itself
 
 READ_SYSTEM = "You copy the words printed in a comic exactly as they are drawn. Answer with one JSON object only."
@@ -438,6 +440,8 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
         line = comic_library.episode_line(series["name"], episode, script["lang"])
         if pages > 1:       # the pages of one story carry no episode number of their own, only their place in it
             line = f"{comic_library.episode_line(series['name'], None, script['lang'])} · Bahagian {page}/{pages}"
+        if stream == "regulab" and not meta.get("carousel_page") and not c.get("frame"):
+            c["frame"] = house_cycle.DRAWN_LOOK        # one frame for every episode, in the house cycle or not (Wan, 24 Dec 2026)
         poster = comic.frame(picture, script, episode=line, stream=stream, website=website,
                              theme=str(c.get("frame") or ""))      # a Kak Lin episode in the house cycle wears its block's colour
         poster = canva_kaklin(store, row_id, c, picture, script, series["name"], episode, page, pages, stream, llm) or poster
@@ -458,6 +462,7 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
             art_path = f"{day}/{row_id}-{stamp}-comic-art.jpg"
             c["art"] = {"path": art_path, "url": db.upload_generated(store, art_path, _jpeg(kept["art"]), "image/jpeg"),
                         "wordless": bool(kept.get("wordless")), "size": list(kept["art"].size)}
+        c["frame_v"] = FRAME_V
         c.update(episode=episode, episode_line=line, words=words, stage="done", series_name=series["name"],
                  style_name=style["name"], **used)
         c.pop("revise", None)
@@ -491,6 +496,45 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
         return False
 
 
+def script_of(meta: dict[str, Any], lib: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A finished comic's script ready for a frame: whole (the cast, the printed source) as it was assembled when drawn. One
+    that today's checks refuse (bubbles longer than Semasa itself could letter, drawn by the picture maker) still has its title,
+    its words and its source: those are printed or drawn already, and nothing else of it is asked for."""
+    c, stream = meta.get("comic") or {}, str(meta.get("stream") or "regulab")
+    lib = lib or comic_library.library(None)
+    series = comic_library.series_of(lib, c.get("series"), c.get("series_copy")) or lib["series"][0]
+    source = str(meta.get("citation") or "")
+    try:
+        return comic_writer.assemble(c.get("script"), series, stream, source)
+    except comic.ComicError as exc:
+        raw = c.get("script") if isinstance(c.get("script"), dict) else {}
+        if not raw.get("title") or not raw.get("panels"):
+            raise
+        log.info("the script is used as written (%s)", str(exc)[:120])
+        return {**raw, "source": comic_writer.source_line(source, stream), "lang": comic_writer.lang_of(stream)}
+
+
+def picture_of(bucket: Any, meta: dict[str, Any], script: dict[str, Any]) -> Any:
+    """The square comic of a finished row, its words on it, to put in another frame; None when none can be had. The kept drawing
+    first, with the script's words of today printed on it when it is wordless; else, and when those words find no room, the comic
+    is cut out of the finished poster by the frame it was drawn in."""
+    c, paths = meta.get("comic") or {}, [x for x in (meta.get("slide_paths") or []) if x]
+    art = c.get("art") or {}
+    if art.get("path"):
+        try:
+            data = bucket.download(art["path"])
+            return Image.open(io.BytesIO(data)).convert("RGB") if art.get("wordless") is False else comic.letter(data, script)
+        except Exception as exc:  # noqa: BLE001 - the poster still has the comic on it
+            log.info("the kept drawing cannot be used (%s)", str(exc)[:120])
+    if not paths or (not c.get("canva") and int(c.get("frame_v") or 1) >= FRAME_V):
+        return None                                      # today's own frame always keeps its drawing
+    poster = Image.open(io.BytesIO(bucket.download(paths[0]))).convert("RGB")
+    if poster.size != comic.POSTER:
+        return None
+    return poster.crop(CANVA_BOX if c.get("canva") else HOUSE_BOX if str(c.get("frame") or "") in comic.FRAME_THEMES
+                       else PLAIN_BOX)
+
+
 def canva_kaklin(store: Any, row_id: str, c: dict[str, Any], picture: Any, script: dict[str, Any], series: str, episode: int,
                  page: int, pages: int, stream: str, llm: Any) -> bytes | None:
     """A Kak Lin episode of the house cycle drawn by Canva on page 2 of Wan's 4:5 single template (Wan, 16 Dec 2026: "buat
@@ -506,6 +550,7 @@ def canva_kaklin(store: Any, row_id: str, c: dict[str, Any], picture: Any, scrip
         number = f"BAHAGIAN {page}/{pages}" if pages > 1 else (f"EP {episode:02d}" if episode else "")
         plan = canva_render.plan_kaklin(look=look, series=series, episode=number, title=str(script.get("title") or ""),
                                         source=str(script.get("source") or script.get("citation") or ""), strict=False)
+        canva_render.trim_source(plan)
         canva_render.fit(plan, llm)
         pics = canva_render.render(canva_render.Canva(store), plan, ground=None, sticker=None, comic_art=art,
                                    title=f"Semasa {row_id} (Kak Lin, {look})")

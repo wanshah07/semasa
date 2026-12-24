@@ -8,7 +8,17 @@ import pytest
 from fakestore import FakeStore
 from PIL import Image
 
-from semasa import comic, comic_daily, comic_job, comic_library, comic_sample, media_generator, rerender
+from semasa import (
+    canva_render,
+    comic,
+    comic_daily,
+    comic_job,
+    comic_library,
+    comic_sample,
+    comic_writer,
+    media_generator,
+    rerender,
+)
 
 NOW = datetime(2026, 12, 24, 1, 30, tzinfo=UTC)
 OWN = {"id": "pensel-kasar", "name": "Pensel kasar", "prompt": "Rough graphite pencil sketch on cream paper, heavy hatching."}
@@ -141,3 +151,110 @@ def test_a_frame_canva_cannot_make_leaves_the_post_queued_with_its_poster(monkey
     out = rerender.run_comics(store, {"p1"}, clients={"zernio": z}, now=NOW)
     assert out["failed"] == 1 and "Canva could not frame it" in out["lines"][0] and z.deleted == [] and "old.jpg" in files
     assert store.tables["semasa_posts"][0]["status"] == "scheduled"
+
+
+def _bare(monkeypatch, frame="", size=comic.POSTER):
+    """A scheduled poster from before the Canva frame: no meta.comic.canva and no kept drawing."""
+    store, files, given = _framed(monkeypatch)
+    buf = io.BytesIO()
+    poster = Image.new("RGB", size, (6, 67, 41) if frame else (255, 255, 255))
+    poster.paste((10, 200, 30), comic_job.HOUSE_BOX if frame else comic_job.PLAIN_BOX)
+    poster.save(buf, "PNG")
+    files["old.jpg"] = buf.getvalue()
+    c = store.tables["media_generations"][0]["meta"]["comic"]
+    c.pop("canva")
+    if frame:
+        c["frame"] = frame
+    return store, files, given
+
+
+@pytest.mark.parametrize("frame", ["", "green"])
+def test_the_white_and_the_dark_posters_are_framed_again_too(monkeypatch, frame):
+    store, _files, given = _bare(monkeypatch, frame)
+    assert rerender.run_comics(store, {"p1"}, clients={"zernio": Zernio()}, now=NOW)["done"] == 1
+    assert given["picture"].getextrema() == ((10, 10), (200, 200), (30, 30)), "the whole comic, and nothing of the old frame"
+    assert store.tables["semasa_posts"][0]["status"] == "approved"
+    assert rerender.run_comics(store, {"p1"}, clients={}, now=NOW)["candidates"] == 0
+
+
+def test_a_poster_of_another_size_is_left_alone(monkeypatch):
+    store, _files, _ = _bare(monkeypatch, size=(1080, 1080))
+    out = rerender.run_comics(store, {"p1"}, clients={"zernio": Zernio()}, now=NOW)
+    assert out["failed"] == 1 and store.tables["semasa_posts"][0]["status"] == "scheduled"
+
+
+def _carousel(monkeypatch, **meta):
+    store, files, _ = _bare(monkeypatch)
+    files.update({"c0.jpg": b"0", "c1.jpg": b"1", "c2.jpg": b"2"})
+    job = {**store.tables["media_generations"][0], "id": "job"}
+    job["meta"]["carousel_page"] = True
+    car = {"id": "car", "mode": "slides", "status": "done", "generated_media_url": "u0", "meta": {
+        "stream": "regulab", "comic_page_job": "job", "comic_pages": 1, "canva": {"pages": ["cover", "p1"]},
+        "slide_urls": ["u0", "u1", "u2"], "slide_paths": ["c0.jpg", "c1.jpg", "c2.jpg"], "sha256": ["a", "b", "c"], **meta}}
+    store.tables["media_generations"] = [job, car]
+    store.tables["semasa_posts"][0]["media_ids"] = ["car"]
+    return store, files, car
+
+
+def test_only_the_comic_page_of_a_carousel_is_changed(monkeypatch):
+    store, files, car = _carousel(monkeypatch)
+    out = rerender.run_comics(store, {"p1"}, clients={"zernio": Zernio()}, now=NOW)
+    row = next(m for m in store.tables["media_generations"] if m["id"] == "car")
+    post = store.tables["semasa_posts"][0]
+    assert out["done"] == 1 and post["status"] == "approved" and post["media_ids"] == ["car"] and post["slot"] == "11:45"
+    m = row["meta"]
+    assert (m["slide_urls"][0], m["slide_urls"][2], m["sha256"][0], m["sha256"][2]) == ("u0", "u2", "a", "c")
+    assert m["slide_urls"][1] != "u1" and m["sha256"][1] != "b" and row["generated_media_url"] == "u0"
+    assert "c1.jpg" not in files and {"c0.jpg", "c2.jpg"} <= set(files)
+    page = Image.open(io.BytesIO(files[m["slide_paths"][1]]))
+    assert page.size == (1080, 1080)
+    assert rerender.run_comics(store, {"p1"}, clients={}, now=NOW)["candidates"] == 0
+
+
+def test_a_wordless_drawing_gets_todays_words_on_its_carousel_page(monkeypatch):
+    store, files, _ = _carousel(monkeypatch)
+    comic_meta = store.tables["media_generations"][0]["meta"]["comic"]
+    comic_meta["art"] = {"path": "art.jpg", "wordless": True}
+    comic_meta["script"] = {k: v for k, v in comic_meta["script"].items() if k not in ("cast", "names")}      # as it is stored
+    assert rerender.run_comics(store, {"p1"}, clients={"zernio": Zernio()}, now=NOW)["done"] == 1
+    path = store.tables["media_generations"][1]["meta"]["slide_paths"][1]
+    page = Image.open(io.BytesIO(files[path])).convert("RGB")
+    r, g, b = page.getpixel((540, 560))
+    assert r > 230 and g > 220 and b > 190, "the kept drawing, not the old poster (green here)"
+
+
+def test_a_comic_whose_drawn_words_are_long_is_framed_again_all_the_same(monkeypatch):
+    store, _files, given = _bare(monkeypatch)
+    lines = [{"who": "A", "text": "perkataan panjang " * 12}, {"who": "B", "text": "jawapan " * 20}]
+    panels = [{"scene": "s", "lines": lines}] * 4
+    store.tables["media_generations"][0]["meta"]["comic"]["script"] = {"title": "Tajuk", "panels": panels}
+    out = rerender.run_comics(store, {"p1"}, clients={"zernio": Zernio()}, now=NOW)
+    assert out["done"] == 1 and given["source"] == "Sumber: Soalan lazim (FAQ)"
+
+
+@pytest.mark.parametrize("meta", [{"comic_pages": 0}, {"comic_page_jobs": ["job", "b"]}, {"stream": "linkedin"},
+                                  {"slide_paths": ["c0.jpg"]}])
+def test_a_carousel_whose_comic_page_is_not_certain_is_not_touched(monkeypatch, meta):
+    store, _files, _ = _carousel(monkeypatch, **meta)
+    assert rerender.run_comics(store, {"p1"}, clients={}, now=NOW)["candidates"] == 0
+
+
+@pytest.mark.parametrize(("written", "printed"), [
+    ("Dokumen rujukan akuan makanan, hlm 17. Penerbit dokumen tidak dinyatakan dalam sumber.",
+     "Sumber: Dokumen rujukan akuan makanan, hlm 17."),
+    ("PubMed, “Persistence of siloxanes.” Authors, year and DOI tidak diberikan dalam SOURCE.",
+     "Sumber: PubMed, “Persistence of siloxanes.”"),
+    ("Regulation 3A, daripada dokumen peraturan makanan dalam rujukan Wan. Halaman tidak dinyatakan dalam sumber.",
+     "Sumber: Regulation 3A."),
+    ("Akta Makanan 1983, Seksyen 23, hlm 4", "Sumber: Akta Makanan 1983, Seksyen 23, hlm 4"),
+    ("Penulis tidak dinyatakan dalam sumber.", "")])
+def test_the_writers_notes_are_not_printed_as_a_source(written, printed):
+    assert comic_writer.source_line(written, "regulab") == printed
+
+
+def test_a_source_too_long_for_its_box_is_cut_at_a_word_and_keeps_the_frame():
+    long = "Journal of Oleo Science, " + "Effects of Bamboo Shoot Sheath Extract on Skin Barrier Parameters in a Mouse Model " * 3
+    plan = canva_render.plan_kaklin(look="teal", series="Kak Lin Tanya", episode="EP 1", title="Tajuk", source=long, strict=False)
+    canva_render.trim_source(plan)
+    assert plan.text["kl_source"].endswith("…") and "kl_source" not in canva_render.over_long(plan)
+    assert long.startswith(plan.text["kl_source"].removeprefix("Sumber: ").rstrip("…"))

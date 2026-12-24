@@ -659,7 +659,7 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
         try:
             data = store.storage.from_(db.GENERATED_BUCKET).download(paths[0])
             # framed again from its kept drawing, so its header and footer are always today's (Lora titles since 23 Dec 2026)
-            fresh = _square_from_art(store, drawn) if regulab else None
+            fresh = _square_from_art(store, cm) if regulab else None
             data = fresh or (house_frame.refooted(data) if square and regulab else data if square else comic_page.squared(data))
             pics.append(data)
         except Exception as exc:  # noqa: BLE001
@@ -667,17 +667,18 @@ def comic_page_state(store: Any, row: dict[str, Any]) -> tuple[str, list[bytes],
     return "ready", pics, ""
 
 
-def _square_from_art(store: Any, drawn: dict[str, Any]) -> bytes | None:
-    """The comic page framed now from its kept drawing, so its page carries the same header, title face and footer as the set and
-    nothing is drawn again (Wan, 22 Dec 2026). None when it cannot be: no kept drawing, a drawing whose
-    words Semasa printed on the poster only, or a frame that fails; the page as it was drawn is then used."""
+def _square_from_art(store: Any, cm: dict[str, Any]) -> bytes | None:
+    """The comic page framed now from the comic already drawn (comic_job.picture_of), so its page carries the same header, title
+    face and footer as the set and nothing is drawn again (Wan, 22 Dec 2026). None when it cannot be; the page as it was drawn is
+    then used."""
     from . import comic as comic_page
-    art = drawn.get("art") or {}
-    script = drawn.get("script")
-    if not art.get("path") or art.get("wordless") is not False or not isinstance(script, dict):
-        return None
+    from . import comic_job
+    drawn = cm.get("comic") or {}
     try:
-        picture = store.storage.from_(db.GENERATED_BUCKET).download(art["path"])
+        script = comic_job.script_of(cm)
+        picture = comic_job.picture_of(store.storage.from_(db.GENERATED_BUCKET), cm, script)
+        if picture is None:
+            return None
         return comic_page.frame_square(picture, script, episode=str(drawn.get("episode_line") or ""),
                                        theme=str(drawn.get("frame") or "teal"))
     except Exception as exc:  # noqa: BLE001 - the poster as drawn still tells the story

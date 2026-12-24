@@ -81,9 +81,22 @@ def lang_of(stream: str) -> str:
     return LANG.get(stream, "bm")
 
 
+# A sentence the writer left for itself in a citation ("Penerbit dokumen tidak dinyatakan dalam sumber.", "Authors, year and DOI
+# tidak diberikan dalam SOURCE."): it tells a reader nothing and was printed under four comics (24 Dec 2026).
+_NOTE = re.compile(r"(?:^|(?<=[.;”\"')])\s+)[^.;]*?\b(?:(?:tidak|tak)\s+(?:dinyatakan|diberikan|disebut|disertakan)|not\s+"
+                   r"(?:stated|given|provided))\s+(?:dalam|di|in)\s+(?:the\s+)?(?:sumber|source|brief)\b[^.;]*[.;]?", re.I)
+_OURS = re.compile(r",?\s*(?:daripada|dari)\s+[^,.;]*\brujukan\s+Wan\b", re.I)
+
+
+def clean_source(source: str) -> str:
+    """A citation without the writer's notes to itself, in Malaysian Malay."""
+    text = _OURS.sub("", _NOTE.sub("", _flat(source)))
+    return _flat(re.sub(r"\bdipublisikan\b", "diterbitkan", text)).rstrip(" ,;")
+
+
 def source_line(source: str, stream: str) -> str:
     """What is printed under the comic: "Sumber: ..." ("Source: ..." in English). A source typed with its own label keeps it."""
-    source = _flat(source)
+    source = clean_source(source)
     if not source or _SOURCE_LABEL.match(source):
         return source
     return f"{'Source' if lang_of(stream) == 'en' else 'Sumber'}: {source}"

@@ -47,7 +47,7 @@ on:
         type: boolean
         default: false
       comics:
-        description: "Instead: the comics of the posts named in `only` get their finished new drawing or the new frame (approvals kept, no credit)"
+        description: "Instead: the comics (and carousel comic pages) of the posts named in `only` get their finished new drawing or the agreed frame (approvals kept, no credit)"
         type: boolean
         default: false
       terms:

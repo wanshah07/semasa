@@ -107,18 +107,18 @@ function Lane({ stream, days, brand, onOpen, onNewIdea, canMove, drag, dragPost,
                     const movable = canMove && (MOVABLE.includes(p.status) || canResend(p));
                     return (
                       <div key={p.id} draggable={movable} onDragStart={movable ? (ev) => startDrag(ev, p) : undefined} onDragEnd={movable ? endDrag : undefined} data-cell={s}
-                        className={`group flex min-h-[62px] flex-1 items-start rounded-xl border px-2 py-1.5 text-xs transition-opacity ${TINT[s] || TINT.draft} ${here.length > 1 ? "ring-2 ring-danger" : ""} ${
+                        className={`group flex min-h-[46px] flex-1 items-start rounded-xl border px-2 py-1.5 text-xs transition-opacity ${TINT[s] || TINT.draft} ${here.length > 1 ? "ring-2 ring-danger" : ""} ${
                           drag && drag.id === p.id ? "opacity-40" : dimmed(s)} ${movable ? "cursor-grab active:cursor-grabbing" : "hover:border-accent/60"}`}>
                         <button type="button" onClick={() => onOpen(p.id)} title={headline(p)} aria-label={sayPost(p, d, slot, here.length > 1)} className="flex min-w-0 flex-1 cursor-pointer items-start gap-1.5 self-stretch text-left leading-[1.35]">
                           <Mark state={s} size={14} className="mt-px" />
-                          <span className="line-clamp-3 min-w-0 [overflow-wrap:anywhere]">{headline(p) || t("(tiada cangkuk)", "(no hook)")}</span>
+                          <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{headline(p) || t("(tiada cangkuk)", "(no hook)")}</span>
                         </button>
                         {grip(p)}
                       </div>
                     );
                   })}
                   {e && (
-                    <button type="button" onClick={e.act} aria-label={e.say} data-cell="empty" className={`flex min-h-[62px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed px-2 text-xs transition-opacity ${emptyTone(e)} ${e.live ? "" : dimmed("empty")}`}>
+                    <button type="button" onClick={e.act} aria-label={e.say} data-cell="empty" className={`flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed px-2 text-xs transition-opacity ${emptyTone(e)} ${e.live ? "" : dimmed("empty")}`}>
                       <CalendarPlus size={14} aria-hidden="true" className="shrink-0" /> {e.words}</button>
                   )}
                 </div>

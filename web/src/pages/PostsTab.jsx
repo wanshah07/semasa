@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { AlertTriangle, Briefcase, Megaphone, ShieldOff, Timer, Trash2 } from "lucide-react";
+import { AlertTriangle, Briefcase, CalendarDays, ChevronDown, Megaphone, ShieldOff, Timer, Trash2 } from "lucide-react";
 import { fadeUp } from "../design/motion";
 import { useLang } from "../lib/i18n";
 import { opensAt, publishingOn } from "../lib/publishing";
@@ -22,7 +22,7 @@ import SmallImg from "../components/SmallImg";
 
 const tabsOf = (t) => [["draft", t("Draf", "Drafts")], ["approved", t("Diluluskan", "Approved")], ["scheduled", t("Dijadualkan", "Scheduled")],
   ["posted", t("Diterbitkan", "Published")], ["archived", t("Arkib", "Archive")], ["rejected", t("Ditolak", "Rejected")],
-  ["schedule", t("Jadual", "Schedule")], ["slotcheck", t("Semakan slot", "Slot check")]];
+  ["slotcheck", t("Semakan slot", "Slot check")]];
 // a published post is archived (and compacted) by the publisher 24 hours after it went out (supabase/010_archive.sql)
 const bucketOf = (p) => (p.status === "posted" && p.archived_at ? "archived" : p.status);
 const TONE = { draft: "bg-surface-2 text-muted", approved: "bg-ok/10 text-ok", scheduled: "bg-accent/10 text-accent",
@@ -54,24 +54,31 @@ function Thumb({ pic, small, stream }) {
 export default function PostsTab({ posts, media, log, brand, user, settings, onToast, focusId, setFocusId, stream = "", at = null, onArrived }) {
   const { lang: uiLang, t } = useLang();
   const [status, setStatus] = useState("draft");
-  const [listView, setListView] = useView("post");
-  // the drafts open on the review desk (Wan, 23 Dec 2026: "Build direction A"); the card list and the table stay one press away, and
-  // the choice is remembered apart from the other tabs, which have no desk
-  const [draftView, setDraftView] = useView("post.draft", "desk");
+  // one view for every tab, the desk unless he chose the cards or the table (Wan, 25 Dec 2026: "all segment use same format like draft")
+  const [view, setView] = useView("post.draft", "desk");
   const [picked, setPicked] = useState(null);
-  const desk = status === "draft" && draftView === "desk";
+  const desk = status !== "slotcheck" && view === "desk";
+  // the week sits above every tab ("make posting schedule above"); hidden or shown is remembered, and on a phone it starts hidden
+  const [week, setWeek] = useView("post.week", typeof window !== "undefined" && window.matchMedia?.("(min-width: 1024px)").matches ? "open" : "closed");
+  const deskRef = useRef(null);
+  /** A post chosen on the week (or in the slot check): shown on the desk under it, or in the editor when the posts are cards. */
+  function openPost(id) {
+    const p = rows.find((r) => r.id === id);
+    if (p) setStatus(bucketOf(p));
+    if (view !== "desk" || !p) return setFocusId(id);
+    setFocusId(null); setPicked(id);
+    window.setTimeout(() => deskRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
   // opened from Papan on one tab, or on one draft: that draft is picked on the desk, or opened in the editor when the drafts are cards
   useEffect(() => {
     if (!at) return;
-    setFocusId(null); setStatus(at.status);
-    if (at.pick) { if (draftView === "desk") setPicked(at.pick); else setFocusId(at.pick); }
+    setFocusId(null);
+    if (at.status === "schedule") setWeek("open"); else setStatus(at.status);
+    if (at.pick) { if (view === "desk") setPicked(at.pick); else setFocusId(at.pick); }
     onArrived?.();
   }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
-  const compact = desk || status === "schedule";       // the desk and the schedule are work screens: a short heading, no intro
-  const view = status === "draft" ? draftView : listView;
   const [pickedStream, setStreamF] = useState("all");
   const streamF = stream || pickedStream;
-  const li = stream === "linkedin";
   const rows = useMemo(() => (stream ? posts.rows.filter((p) => (p.stream || "regulab") === stream) : posts.rows), [posts.rows, stream]);
   const [slotIdea, setSlotIdea] = useState(null);     // an empty Schedule slot being written for (kept stable while open)
   const mediaById = useMemo(() => Object.fromEntries(media.rows.map((m) => [m.id, m])), [media.rows]);
@@ -166,22 +173,10 @@ export default function PostsTab({ posts, media, log, brand, user, settings, onT
   };
 
   return (
-    <main className={`mx-auto max-w-page px-4 pb-20 sm:px-6 ${compact ? "pt-5" : "pt-10"}`}>
+    <main className="mx-auto max-w-page px-4 pb-20 pt-5 sm:px-6">
       <motion.div variants={fadeUp} initial="hidden" animate="show">
-        <p className="text-[13px] font-semibold text-accent" data-post-stream={stream || "all"}>{li ? "Post · LinkedIn" : stream ? "Post · ws.regulab" : "Post"}</p>
-        <h1 className={`leading-tight ${compact ? "mt-1 text-2xl" : "mt-2 text-3xl sm:text-4xl"}`}>{status === "schedule" ? t("Jadual siaran", "Posting schedule") : t("Satu pintu: kelulusan anda.", "One gate: your approval.")}</h1>
-        {li && !compact && (
-          <p className="mt-3 max-w-2xl text-sm text-muted">
-            {t("Post LinkedIn anda sendiri: ditulis dalam English atas nama anda sebagai ahli kimia, tanpa jenama ws.regulab pada kad. Post ws.regulab ada di Kandungan → Bank post.",
-              "Your own LinkedIn posts: written in English under your name as a chemist, with no ws.regulab branding on the card. ws.regulab posts are in Content → Post bank.")}
-          </p>
-        )}
-        <p className={`mt-3 hidden max-w-2xl text-sm text-muted ${compact ? "" : "sm:block"}`}>
-          {t("Setiap draf disemak dengan peraturan yang sama seperti Studio (tiada CTA, tiada laman web dalam kapsyen, "
-            + "tiada sumber media sosial, BM Malaysia). Hanya post yang anda luluskan akan dihantar.",
-          "Every draft is checked against the same rules as Studio (no CTA, no website in a caption, "
-            + "no social media source, Malaysian BM). Only posts you approve are sent.")}
-        </p>
+        <p className="text-[13px] font-semibold text-accent" data-post-stream={stream || "all"}>{stream === "linkedin" ? "Post · LinkedIn" : stream ? "Post · ws.regulab" : "Post"}</p>
+        <h1 className="mt-1 text-2xl leading-tight">{t("Satu pintu: kelulusan anda.", "One gate: your approval.")}</h1>
       </motion.div>
 
       {!live && (
@@ -207,7 +202,19 @@ export default function PostsTab({ posts, media, log, brand, user, settings, onT
         </p>
       )}
 
-      <div className={`${compact ? "mt-4" : "mt-6"} flex flex-wrap items-center justify-between gap-2`}>
+      <section className="mt-4" aria-label={t("Jadual siaran", "Posting schedule")} data-post-week={week}>
+        <h2 className="font-sans text-base font-semibold">
+          <button type="button" aria-expanded={week === "open"} onClick={() => setWeek(week === "open" ? "closed" : "open")}
+            className="flex min-h-[44px] w-full items-center gap-2 text-left lg:min-h-[36px]">
+            <CalendarDays size={16} className="text-accent" aria-hidden="true" /> {t("Jadual siaran", "Posting schedule")}
+            <span className="ml-auto inline-flex items-center gap-1 text-[13px] font-medium text-muted">{week === "open" ? t("Sembunyi", "Hide") : t("Tunjuk", "Show")}
+              <ChevronDown size={16} className={`transition-transform ${week === "open" ? "rotate-180" : ""}`} aria-hidden="true" /></span>
+          </button>
+        </h2>
+        {week === "open" && <ScheduleView posts={rows} brand={brand} onToast={onToast} onChanged={() => posts.reload()} lockStream={stream} onOpen={openPost} onNewIdea={setSlotIdea} />}
+      </section>
+
+      <div ref={deskRef} className="mt-5 flex scroll-mt-28 flex-wrap items-center justify-between gap-2">
         {/* one row that scrolls sideways on a phone (seven 44 px pills wrapped to two rows above the list) */}
         <div className="-mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 text-xs sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0">
           {tabsOf(t).map(([v, l]) => (
@@ -217,7 +224,7 @@ export default function PostsTab({ posts, media, log, brand, user, settings, onT
             </button>
           ))}
         </div>
-        {status !== "schedule" && status !== "slotcheck" && (
+        {status !== "slotcheck" && (
           <div className="flex items-center gap-2">
             {!stream && (
               <select value={streamF} onChange={(e) => setStreamF(e.target.value)} aria-label={t("Aliran", "Stream")}
@@ -225,7 +232,7 @@ export default function PostsTab({ posts, media, log, brand, user, settings, onT
                 <option value="all">{t("Semua", "All")}</option><option value="regulab">ws.regulab</option><option value="linkedin">LinkedIn</option>
               </select>
             )}
-            <ViewToggle view={view} setView={status === "draft" ? setDraftView : setListView} desk={status === "draft"} />
+            <ViewToggle view={view} setView={setView} desk />
           </div>
         )}
       </div>
@@ -235,18 +242,13 @@ export default function PostsTab({ posts, media, log, brand, user, settings, onT
       )}
       {posts.error && <p className="mt-4 rounded-tile bg-danger/10 p-3 text-sm text-danger">{posts.error}</p>}
 
-      {status === "schedule" && (
-        <ScheduleView posts={rows} brand={brand} onToast={onToast} onChanged={() => posts.reload()} lockStream={stream}
-          onOpen={(id) => { const p = rows.find((r) => r.id === id); if (p) setStatus(bucketOf(p)); setFocusId(id); }}
-          onNewIdea={setSlotIdea} />
-      )}
       {status === "slotcheck" && (
         <SlotCheck posts={rows} onReload={() => posts.reload()} lockStream={stream}
-          onOpen={(id) => { const p = rows.find((r) => r.id === id); if (p) setStatus(bucketOf(p)); setFocusId(id); }} />
+          onOpen={openPost} />
       )}
       <IdeaComposer open={Boolean(slotIdea)} onClose={() => setSlotIdea(null)} trend={null} position={slotIdea} user={user} brand={brand} defaultStream={stream || "regulab"}
         onToast={onToast} onDone={() => posts.reload()} />
-      {status !== "schedule" && status !== "slotcheck" && !desk && !shown.length && !posts.loading && (
+      {status !== "slotcheck" && !desk && !shown.length && !posts.loading && (
         <p className="mt-4 rounded-card border border-dashed border-line p-10 text-center text-sm text-muted">{t("Tiada post di sini.", "No posts here.")}</p>
       )}
       {/* the post being edited opens above the list in either view */}
@@ -258,10 +260,10 @@ export default function PostsTab({ posts, media, log, brand, user, settings, onT
         </Card>
       ))}
       {desk && !posts.loading && !shown.some((p) => p.id === focusId) && (
-        <ReviewDesk drafts={shown} posts={posts.rows} media={mediaFor} brand={brand} settings={settings} user={user} picked={picked} setPicked={setPicked}
-          onToast={onToast} onChanged={() => { posts.reload(); media.reload(); }} onEdit={(id) => { setPicked(id); setFocusId(id); }} />
+        <ReviewDesk key={status} status={status} drafts={shown} posts={posts.rows} media={mediaFor} brand={brand} settings={settings} user={user} picked={picked} setPicked={setPicked}
+          onToast={onToast} onChanged={() => { posts.reload(); media.reload(); }} onEdit={(id) => { setPicked(id); setFocusId(id); }} onDelete={removePost} />
       )}
-      {status === "schedule" || status === "slotcheck" || desk ? null : view === "table" && shown.length > 0 ? (
+      {status === "slotcheck" || desk ? null : view === "table" && shown.length > 0 ? (
         <div className="mt-4">
           <TableFrame label={t("Post", "Posts")}>
             <thead className={THEAD}>

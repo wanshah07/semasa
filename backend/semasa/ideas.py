@@ -85,6 +85,12 @@ class IdeaError(RuntimeError):
 
 # --- reading ---------------------------------------------------------------------
 
+# the title of the page a site shows a robot in place of the article
+BOT_PAGE = re.compile(r"^\W*(checking your browser|just a moment|attention required|access denied|one moment,? please|"
+                      r"verify(ing)? (you are|that you are) (a )?human|are you a (robot|human)|human verification|"
+                      r"security check|pardon our interruption|request rejected|403 forbidden)\b", re.I)
+
+
 def read_source(url: str | None, *, timeout: int = 20) -> dict[str, Any]:
     """What the page actually says. `ok` False means the draft is written from the headline."""
     out: dict[str, Any] = {"ok": False, "url": url, "title": "", "description": "", "image": None, "text": ""}
@@ -96,6 +102,11 @@ def read_source(url: str | None, *, timeout: int = 20) -> dict[str, Any]:
         # Google News RSS links open through a script redirect a plain fetch cannot follow
         out["why"] = "Google News link: the article behind it cannot be fetched without a browser"
         return out
+    from .watch import paper_source
+    paper = paper_source(url, timeout)
+    if paper is not None:
+        paper["text"] = paper["text"][:SOURCE_TEXT_MAX]
+        return paper
     try:
         r = get(url, timeout=timeout, retries=1)
     except Exception as exc:  # noqa: BLE001
@@ -114,7 +125,12 @@ def read_source(url: str | None, *, timeout: int = 20) -> dict[str, Any]:
         if not out["ok"]:
             out["why"] = "the PDF has no text layer (a scan)"
         return out
-    return parse_article(r.text, r.url or url, out)
+    out = parse_article(r.text, r.url or url, out)
+    if BOT_PAGE.search(out["title"]) and len(out["text"]) < 1000:       # a long page under such a headline is a real article
+        # the site answered with its own check page: its words are not the article's, and must never reach the writer
+        return {"ok": False, "url": url, "title": "", "description": "", "image": None, "text": "",
+                "why": "the site showed a browser check, not the article"}
+    return out
 
 
 FAQ_SOURCE = "FAQ Semasa"      # web/src/lib/brand.js: an idea made from an FAQ entry ("Jadikan post" in the FAQ tab)
@@ -1611,7 +1627,7 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
     if jobs:
         store.table(db.MEDIA).insert(jobs).execute()
     caption = (text.get(lang) or {}).get("linkedin" if stream == "linkedin" else "instagram", "")
-    brief = {"source": {k: source.get(k) for k in ("ok", "why", "url", "title", "image")},
+    brief = {"source": {k: source.get(k) for k in ("ok", "why", "url", "title", "image", "what") if k != "what" or source.get(k)},
              "hook_shape": shape, **({"storyline": True} if story else {}), **({"hook_style": bank.id} if bank else {}),
              "hook_in_caption": hook_bank.lead_matches(post["hook"], caption),
              **({"hook_on_cover": cover_state} if cover_state else {}),

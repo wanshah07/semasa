@@ -33,7 +33,7 @@ const fit = (texts, max, min, width, height, factor, lh, extra = 0) => {
 };
 
 export const SKINS = {
-  comic: { head: TITLE, hf: 0.74, hlh: 1.08, hw: 700, headMax: 96, body: SANS, bf: 0.6, bw: 800, lineMax: 54, pic: true,
+  comic: { head: TITLE, hf: 0.63, hlh: 1.1, hw: 700, headMax: 100, body: SANS, bf: 0.58, bw: 700, lineMax: 50, pic: true,
            cap: { color: "#111111", fontFamily: SANS, fontWeight: 800 } },
   pixel: { head: TITLE, hf: 0.64, hlh: 1.16, hw: 700, headMax: 92, body: SANS, bf: 0.58, bw: 500, lineMax: 50, pic: true,
            cap: { color: "#F4F4F4", fontFamily: SANS, fontWeight: 500 } },
@@ -63,30 +63,18 @@ export const isSkin = (id) => Object.prototype.hasOwnProperty.call(SKINS, id);
 
 /* ---------------------------------------------------------------- grounds: one per film, so the world carries across scenes */
 
+/* the Kak Lin comics' own room (Wan, 24 Dec 2026: "Lock motion video Komik to Kak Lin style too"): a plain cream wall and the edge
+   of the wooden table, flat and quiet, so the drawn panel and the speech bubbles are the comic */
 const ComicGround = () => {
-  const f = useCurrentFrame();
-  const { width: W, height: H, fps } = useVideoConfig();
+  const { width: W, height: H } = useVideoConfig();
   const u = W / 1080;
-  const drift = ((f % fps) / fps) * 44 * u;                       // one dot pitch a second: a seamless loop
-  const rays = Array.from({ length: 18 }, (_, i) => i * 20 + (f / fps) * 6);
+  const top = H * 0.935;
   return (
-    <AbsoluteFill style={{ background: "#FFF4D6" }}>
+    <AbsoluteFill style={{ background: "#FBF1E0" }}>
       <svg width={W} height={H} style={{ position: "absolute" }}>
-        <defs>
-          <pattern id="halftone" width={44 * u} height={44 * u} patternUnits="userSpaceOnUse" patternTransform={`translate(${drift} ${drift}) rotate(20)`}>
-            <circle cx={22 * u} cy={22 * u} r={8 * u} fill="#FFD23F" />
-          </pattern>
-          <radialGradient id="halfmask" cx="50%" cy="38%" r="75%">
-            <stop offset="35%" stopColor="#fff" stopOpacity="0" /><stop offset="100%" stopColor="#fff" stopOpacity="1" />
-          </radialGradient>
-          <mask id="halfm"><rect width={W} height={H} fill="url(#halfmask)" /></mask>
-        </defs>
-        <g transform={`translate(${W / 2} ${H * 0.4})`} opacity="0.07">
-          {rays.map((a, i) => <path key={i} d={`M0 0 L${H * 1.2} ${-H * 0.045} L${H * 1.2} ${H * 0.045} Z`} fill="#111" transform={`rotate(${a})`} />)}
-        </g>
-        <rect width={W} height={H} fill="url(#halftone)" mask="url(#halfm)" />
-        <path d={`M0 ${H} L0 ${H * 0.93} L${W} ${H * 0.9} L${W} ${H} Z`} fill="#1D4ED8" stroke="#111" strokeWidth={6 * u} />
-        <path d={`M0 0 L${W * 0.3} 0 L0 ${H * 0.06} Z`} fill="#E63946" stroke="#111" strokeWidth={6 * u} />
+        <rect x={0} y={top} width={W} height={H - top} fill="#DDB183" />
+        <rect x={0} y={top} width={W} height={18 * u} fill="#EBC79C" />
+        <rect x={0} y={top - 3 * u} width={W} height={6 * u} fill="#1A1A1A" />
       </svg>
     </AbsoluteFill>
   );
@@ -435,44 +423,39 @@ const FRAMES = {
   transit: { border: 9, colour: "#1A1A1A", ground: "#fff", radius: 26 },
   whiteboard: { border: 6, colour: "#1F3A8A", ground: "#fff", radius: 10 },
 };
-const COMIC_TILT = [-1.6, 1.2, -0.8];
 const PAPER_TILT = [-1.4, 1.1, -0.6];
-const COMIC_FILL = ["#E63946", "#1D4ED8", "#111111"];
 
 export const SkinScene = ({ scene, skin }) => {
   const f = useCurrentFrame();
   const { fps, width: W, height: H, durationInFrames: D } = useVideoConfig();
   const S = SKINS[skin];
-  const u = W / 1080;
+  const u = (skin === "comic" ? Math.min(W, H) : W) / 1080;
   const px = W / 144;
   const tall = H > W;
   const out = interpolate(f, [D - 7, D], [1, 0], clamp);
   const boxL = W * 0.08, boxW = W * 0.78, boxTop = H * (tall ? 0.13 : 0.1), boxH = H * 0.75 - boxTop;
   const lines = (scene.lines || []).slice(0, 3).map(String).filter((x) => x.trim());
   const pic = S.pic && scene.photo ? scene.photo : "";
+  const side = skin === "comic" && pic && !tall;                  // a square or wide film: the panel beside the words, so no head is cut
+  const colW = side ? boxW * 0.5 : boxW;
 
   /* padding each style puts round its heading and its lines, taken off the width and height the type is sized for */
-  const padH = ({ comic: 34, papercut: 36 }[skin] || 0) * u;
-  const padL = ({ comic: 22, flat: 24, papercut: 22 }[skin] || 0) * u;
+  const padH = ({ papercut: 36 }[skin] || 0) * u;
+  const padL = ({ comic: 24, flat: 24, papercut: 22 }[skin] || 0) * u;
   const mark = ({ comic: 84, pixel: 44, chalk: 74, glow: 76, flat: 84, papercut: 70, dankoe: 76, riso: 84, blueprint: 96, transit: 96, swiss: 110, whiteboard: 80 }[skin]) * u;
-  const gap = ({ comic: 22, pixel: 22, chalk: 14, glow: 26, flat: 16, papercut: 20, dankoe: 30, riso: 26, blueprint: 30, transit: 40, swiss: 30, whiteboard: 28 }[skin]) * u;
+  const gap = ({ comic: 40, pixel: 22, chalk: 14, glow: 26, flat: 16, papercut: 20, dankoe: 30, riso: 26, blueprint: 30, transit: 40, swiss: 30, whiteboard: 28 }[skin]) * u;
   const words = String(scene.heading || "").split(/\s+/).filter(Boolean).length;
   const headMax = S.headMax * u * (words <= 4 ? 1 : words <= 8 ? 0.86 : 0.72) * (pic ? 0.82 : 1);
-  const head = fit([scene.heading], headMax, 42 * u, boxW - 2 * padH - 8 * u, boxH * (pic ? 0.24 : 0.34) - 2 * padH, S.hf, S.hlh);
-  const lineW = boxW - mark - 2 * padL - 10 * u;
-  const lineSize = lines.length ? fit(lines, S.lineMax * u * (pic ? 0.9 : 1), 32 * u, lineW, boxH * (pic ? 0.3 : 0.44), S.bf, 1.24, 2 * padL + gap) : 0;
+  const head = fit([scene.heading], headMax, 42 * u, colW - 2 * padH - 8 * u, boxH * (pic && !side ? 0.24 : 0.34) - 2 * padH, S.hf, S.hlh);
+  const lineW = colW - mark - 2 * padL - 10 * u;
+  const lineSize = lines.length ? fit(lines, S.lineMax * u * (pic ? 0.9 : 1), (side ? 26 : 32) * u, lineW, boxH * (side ? 0.56 : pic ? (skin === "comic" ? 0.38 : 0.3) : 0.44), S.bf, 1.24, 2 * padL + gap) : 0;
   const first = Math.round(fps * 0.75);
   const step = Math.max(8, Math.floor(Math.min(fps * 1.1, (D - fps * 1.2) / Math.max(lines.length, 1))));
 
   const headStyle = { fontFamily: S.head, fontWeight: S.hw, fontSize: head, lineHeight: S.hlh, overflowWrap: "anywhere" };
   let heading;
   if (skin === "comic") {
-    heading = (
-      <Arrive skin={skin} at={2} style={{ transform: "rotate(-2deg)", transformOrigin: "30% 60%" }}>
-        <div style={{ ...headStyle, background: "#FFD23F", color: "#111", border: `${6 * u}px solid #111`, padding: `${padH * 0.55}px ${padH}px`,
-                      boxShadow: `${12 * u}px ${12 * u}px 0 #111`, letterSpacing: "0.02em", textTransform: "uppercase" }}>{scene.heading}</div>
-      </Arrive>
-    );
+    heading = <Arrive skin="flat" at={2} style={{ ...headStyle, color: "#0B3D2E", letterSpacing: "-0.01em" }}>{scene.heading}</Arrive>;
   } else if (skin === "pixel") {
     const shown = Math.floor(Math.max(0, f - 2) * 1.4);          // typed on, a character or so a frame
     const text = String(scene.heading || "");
@@ -553,16 +536,17 @@ export const SkinScene = ({ scene, skin }) => {
   const renderLine = (line, i) => {
     const at = first + i * step;
     const n = i + 1;
-    if (skin === "comic") {
+    if (skin === "comic") {                                       // a speech bubble: Kak Lin's side, then Encik Adam's
+      const right = i % 2 === 1, tail = 30 * u;
       return (
-        <Arrive key={i} skin={skin} at={at} style={{ transform: `rotate(${COMIC_TILT[i % 3]}deg)` }}>
-          <div style={{ ...row, background: "#fff", border: `${6 * u}px solid #111`, padding: padL, boxShadow: `${8 * u}px ${8 * u}px 0 #111` }}>
-            <svg viewBox="-50 -50 100 100" style={{ width: mark - 10 * u, height: mark - 10 * u, flex: "none", overflow: "visible" }}>
-              <polygon points={Array.from({ length: 20 }, (_, k) => { const r = k % 2 ? 34 : 50, a = (k / 20) * Math.PI * 2; return `${Math.cos(a) * r},${Math.sin(a) * r}`; }).join(" ")}
-                       fill={COMIC_FILL[i % 3]} stroke="#111" strokeWidth="5" strokeLinejoin="round" />
-              <text x="0" y="14" textAnchor="middle" fontFamily={SANS} fontWeight="800" fontSize="40" fill="#fff">{n}</text>
+        <Arrive key={i} skin={skin} at={at} style={{ alignSelf: right ? "flex-end" : "flex-start", maxWidth: colW - mark, transformOrigin: right ? "85% 0%" : "15% 0%" }}>
+          <div style={{ position: "relative", background: "#fff", border: `${5 * u}px solid #1A1A1A`, borderRadius: 34 * u, padding: `${padL * 0.8}px ${padL}px` }}>
+            <svg viewBox="0 0 60 36" style={{ position: "absolute", top: -tail - 1 * u, [right ? "right" : "left"]: 78 * u, width: 50 * u, height: tail + 4 * u, overflow: "visible",
+                                              transform: right ? "scaleX(-1)" : undefined }}>
+              <path d="M8 36 L14 2 L46 36" fill="#fff" stroke="#1A1A1A" strokeWidth="5.5" strokeLinejoin="round" />
+              <rect x="9.5" y="33.5" width="34" height="9" fill="#fff" />
             </svg>
-            <span style={{ ...lineText, color: "#111" }}>{line}</span>
+            <span style={{ ...lineText, position: "relative", display: "block", color: "#1A1A1A" }}>{line}</span>
           </div>
         </Arrive>
       );
@@ -685,13 +669,11 @@ export const SkinScene = ({ scene, skin }) => {
     const zoom = interpolate(f, [0, D], [1.02, 1.1], clamp);
     const img = { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", transform: `scale(${zoom})` };
     const slot = { flex: "1 1 0", minHeight: 0, width: "100%" };
-    if (skin === "comic") {
+    if (skin === "comic") {                                       // the drawn panel as it came, in the comics' teal frame
       picture = (
-        <Arrive skin={skin} at={8} style={{ ...slot, transform: "rotate(1.2deg)" }}>
-          <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", border: `${6 * u}px solid #111`, boxShadow: `${12 * u}px ${12 * u}px 0 #111`, background: "#fff" }}>
-            <Img src={staticFile(pic)} style={{ ...img, filter: "contrast(1.35) saturate(1.5)" }} />
-            <div style={{ position: "absolute", inset: 0, mixBlendMode: "multiply", opacity: 0.35,
-                          backgroundImage: `radial-gradient(#111 ${2.2 * u}px, transparent ${2.6 * u}px)`, backgroundSize: `${9 * u}px ${9 * u}px` }} />
+        <Arrive skin="flat" at={8} style={slot}>
+          <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", boxSizing: "border-box", border: `${7 * u}px solid #0A575C`, background: "#FBF1E0" }}>
+            <Img src={staticFile(pic)} style={{ ...img, objectPosition: "50% 30%" }} />
           </div>
         </Arrive>
       );
@@ -756,6 +738,20 @@ export const SkinScene = ({ scene, skin }) => {
     }
   }
 
+  if (side) {
+    return (
+      <AbsoluteFill style={{ opacity: out }}>
+        <div style={{ position: "absolute", left: boxL, top: boxTop, width: boxW, height: boxH, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ width: boxW * 0.46, height: Math.min(boxH, boxW * 0.46), display: "flex" }}>{picture}</div>
+          <div style={{ width: colW, display: "flex", flexDirection: "column", gap: 46 * u }}>
+            <div>{heading}</div>
+            {lines.length ? <div style={{ display: "flex", flexDirection: "column", gap, width: "100%" }}>{lines.map(renderLine)}</div> : null}
+          </div>
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
   return (
     <AbsoluteFill style={{ opacity: out }}>
       <div style={{ position: "absolute", left: boxL, top: boxTop, width: boxW, height: boxH, display: "flex", flexDirection: "column",
@@ -780,7 +776,7 @@ export const SkinCaption = ({ text, skin }) => {
     <div style={{ position: "absolute", left: W * 0.08, top: H * 0.78, width: boxW, height: laneH, display: "flex", alignItems: "center", justifyContent: "center",
                   textAlign: "center", fontSize: size, lineHeight: 1.28, overflowWrap: "anywhere", color: S.cap.color, fontFamily: S.cap.fontFamily,
                   fontWeight: S.cap.fontWeight, filter: skin === "chalk" ? "url(#chalk)" : undefined,
-                  textShadow: skin === "comic" ? "0 0 6px #FFF4D6, 0 0 6px #FFF4D6, 0 0 12px #FFF4D6" : skin === "papercut" ? "0 0 8px #F6E7CB, 0 0 8px #F6E7CB"
+                  textShadow: skin === "comic" ? "0 0 6px #FBF1E0, 0 0 6px #FBF1E0, 0 0 12px #FBF1E0" : skin === "papercut" ? "0 0 8px #F6E7CB, 0 0 8px #F6E7CB"
                     : skin === "riso" ? "0 0 8px #F4EDE0, 0 0 8px #F4EDE0" : skin === "transit" ? "0 0 8px #F7F5EF, 0 0 8px #F7F5EF"
                     : skin === "swiss" ? "0 0 8px #fff, 0 0 8px #fff" : undefined }}>
       {/* on the hand-written board the camera travels, so writing can pass behind the subtitle: it sits on its own off-white label */}

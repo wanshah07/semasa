@@ -388,7 +388,7 @@ def test_a_film_shows_the_picture_drawn_for_each_scene_and_reports_it(tmp_path, 
     from semasa import motion
     monkeypatch.setattr(motion.voice_mod, "speak", fake_speak)
     store = Store()
-    row = _row(store, language="bm", voice="male")
+    row = _row(store, language="bm", voice="male", options={"design": "chalk"})      # a Komik film words its note differently
     plan = {"title": "t", "photo_query": "lab", "scenes": [
         {"heading": f"Tajuk {i}", "lines": ["Denda 50% kes", "Sejak 2018 dan 2026 syarat baharu"],
          "narration": "Satu dua tiga empat lima enam."} for i in range(4)]}
@@ -411,7 +411,7 @@ def test_a_film_without_the_login_is_made_exactly_as_before(tmp_path, monkeypatc
     from semasa import motion
     monkeypatch.setattr(motion.voice_mod, "speak", fake_speak)
     store = Store()
-    row = _row(store, language="bm", voice="male")
+    row = _row(store, language="bm", voice="male", options={"design": "chalk"})      # a Komik film words its note differently
     plan = {"title": "t", "photo_query": "lab", "scenes": [
         {"heading": f"Tajuk {i}", "lines": ["Denda 50% kes"], "narration": "Satu dua tiga empat lima enam."} for i in range(4)]}
     assert motion.process(store, FakeLLM([plan]), {**row, "attempts": 1}, {"prompt": "", "cli": "0.8.188"},

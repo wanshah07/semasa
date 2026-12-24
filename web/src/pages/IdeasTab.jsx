@@ -306,7 +306,8 @@ export default function IdeasTab({ ideas, posts, user, brand, onToast, openPost,
         <IdeaTerms r={r} />
         {src && (
           <p className="mt-3 text-xs text-muted [overflow-wrap:anywhere]">
-            {src.ok ? t("Semasa membaca sumber penuh.", "Semasa read the full source.")
+            {src.ok && src.what === "abstract" ? t("Semasa membaca abstrak kertas ini di PubMed, bukan kertas penuh.", "Semasa read this paper's abstract on PubMed, not the full paper.")
+              : src.ok ? t("Semasa membaca sumber penuh.", "Semasa read the full source.")
               : t("Ditulis daripada tajuk sahaja: {why}.", "Written from the headline only: {why}.",
                 { why: src.why || t("artikel tidak dapat dibaca", "the article could not be read") })}
           </p>

@@ -36,7 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -652,6 +652,57 @@ def parse_abstracts(xml: str) -> dict[str, str]:
                 parts.append(f"{label}: {text}" if label else text)
         if pmid:
             out[pmid] = " ".join(parts)
+    return out
+
+
+PAPER_URL = re.compile(r"^https?://(?:pubmed\.ncbi\.nlm\.nih\.gov/(\d+)|(?:dx\.)?doi\.org/(10\.\d{4,9}/[^\s?#]+))", re.I)
+
+
+def paper_source(url: str, timeout: int = 30) -> dict[str, Any] | None:
+    """The paper behind a PubMed or DOI address, read from PubMed's data service: its title, journal, authors, DOI and whole
+    abstract, in the shape ideas.read_source gives. None when the address is not a paper's. PubMed's web page is never opened:
+    it answers a robot with "Checking your browser...", and 40 ideas were written from that page in December 2026."""
+    m = PAPER_URL.match(str(url or "").strip())
+    if not m:
+        return None
+    out: dict[str, Any] = {"ok": False, "url": url, "title": "", "description": "", "image": None, "text": ""}
+    try:
+        pmid = m.group(1)
+        if not pmid:
+            doi = unquote(m.group(2))
+            found = json.loads(_eutils(f"{EUTILS}/esearch.fcgi?db=pubmed&retmode=json&tool=semasa&term={_quote(doi + '[doi]')}",
+                                       timeout))
+            ids = (found.get("esearchresult") or {}).get("idlist") or []
+            if len(ids) != 1:
+                return {**out, "why": "the paper is not on PubMed"}
+            pmid = ids[0]
+        root = ET.fromstring(_eutils(f"{EUTILS}/efetch.fcgi?db=pubmed&retmode=xml&tool=semasa&id={pmid}", timeout))
+    except Exception as exc:  # noqa: BLE001 - the idea is then written from its headline and summary, and says so
+        return {**out, "why": f"PubMed did not answer: {type(exc).__name__}: {str(exc)[:160]}"}
+    art = next((a for a in root.iter("PubmedArticle") if a.findtext("./MedlineCitation/PMID") == pmid), None)
+    if art is None:
+        return {**out, "why": "PubMed has no record of this paper"}
+
+    def words(el: Any) -> str:
+        return " ".join("".join(el.itertext()).split()) if el is not None else ""
+
+    parts = [(ab.get("Label"), words(ab)) for ab in art.findall("./MedlineCitation/Article/Abstract/AbstractText")]
+    names = [" ".join(x for x in (a.findtext("LastName"), a.findtext("Initials")) if x) or (a.findtext("CollectiveName") or "")
+             for a in art.findall("./MedlineCitation/Article/AuthorList/Author")]
+    names = [n for n in names if n]
+    issue = "./MedlineCitation/Article/Journal/JournalIssue/PubDate/"
+    year = art.findtext(issue + "Year") or (art.findtext(issue + "MedlineDate") or "")[:4]
+    doi = next((words(x) for x in art.findall("./PubmedData/ArticleIdList/ArticleId") if x.get("IdType") == "doi"), "")
+    out["title"] = words(art.find("./MedlineCitation/Article/ArticleTitle"))
+    out["description"] = ". ".join(x for x in (
+        " ".join(y for y in (words(art.find("./MedlineCitation/Article/Journal/Title")), year) if y),
+        "Authors: " + ", ".join(names[:3]) + (" et al" if len(names) > 3 else "") if names else "",
+        f"DOI {doi}" if doi else "", f"PMID {pmid}") if x)
+    out["text"] = "\n".join(f"{label}: {text}" if label else text for label, text in parts if text)
+    out["ok"], out["what"] = bool(out["text"]), "abstract"
+    out["label"] = "the paper's abstract on PubMed; the full paper was not read"
+    if not out["ok"]:
+        out["why"] = "PubMed has no abstract for this paper"
     return out
 
 

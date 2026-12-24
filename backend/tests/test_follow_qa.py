@@ -89,7 +89,8 @@ def test_an_old_comic_is_framed_square_from_its_kept_drawing(monkeypatch):
     def store(wordless):
         row = {"id": "c1", "status": "done", "error": None, "meta": {
             "slide_paths": ["poster.jpg"],
-            "comic": {"art": {"path": "art.jpg", "wordless": wordless}, "script": {"title": "Boleh ke jual lagi?"},
+            "comic": {"art": {"path": "art.jpg", "wordless": wordless},
+                      "script": {"title": "Boleh ke jual lagi?", "panels": [{}]},
                       "episode_line": "Siri Kak Lin Tanya · Episod 1"}}}
         return type("S", (), {"table": lambda self, name: Query([row]),
                               "storage": type("T", (), {"from_": lambda self, b: Bucket()})()})()

@@ -585,31 +585,21 @@ def run_canva(store: Any, *, dry: bool = False, only: set[str] | None = None, se
 
 def reframe_comic(store: Any, row: dict[str, Any], llm: Any = None) -> tuple[dict[str, Any] | None, str]:
     """(the row's new meta, "") with the Kak Lin poster framed again by Canva from the drawing already paid for: the kept wordless
-    drawing with the script's words printed on it, or the comic lifted off the finished Canva poster. (None, why) when it cannot
-    be. The new file is uploaded; the old one is left for the caller."""
+    drawing with the script's words printed on it, or the comic lifted off the finished poster. (None, why) when it cannot be.
+    The new file is uploaded; the old one is left for the caller."""
     import hashlib
-    import io
 
-    from PIL import Image
-
-    from . import comic, comic_job, comic_library, comic_writer, ideas
+    from . import comic_job, comic_library, comic_writer, ideas
     meta, c = dict(row.get("meta") or {}), dict((row.get("meta") or {}).get("comic") or {})
     stream, bucket = str(meta.get("stream") or "regulab"), store.storage.from_(db.GENERATED_BUCKET)
     try:
         lib = comic_library.library(ideas.load_settings(store).get("comic"))
         series = comic_library.series_of(lib, c.get("series"), c.get("series_copy"))
-        script = comic_writer.assemble(c.get("script"), series or lib["series"][0], stream, str(meta.get("citation") or ""))
-        art = c.get("art") or {}
-        if art.get("path") and art.get("wordless"):
-            picture = comic.letter(bucket.download(art["path"]), script)
-        elif c.get("canva"):
-            poster = Image.open(io.BytesIO(bucket.download(meta["slide_paths"][0]))).convert("RGB")
-            if poster.size != comic.POSTER:
-                return None, f"the poster is {poster.size}, not {comic.POSTER}"
-            picture = poster.crop(comic_job.CANVA_BOX)
-        else:
+        script = comic_job.script_of(meta, lib)
+        picture = comic_job.picture_of(bucket, meta, script)
+        if picture is None:
             return None, "no drawing is kept to frame again"
-        c.setdefault("frame", "teal")
+        c.update(frame=c.get("frame") or "teal", frame_v=comic_job.FRAME_V)
         name = str(c.get("series_name") or (series or lib["series"][0])["name"])
         data = comic_job.canva_kaklin(store, row["id"], c, picture, script, name, int(c.get("episode") or 0),
                                       int(c.get("page") or 1), int(c.get("pages") or 1), stream, llm)
@@ -625,16 +615,64 @@ def reframe_comic(store: Any, row: dict[str, Any], llm: Any = None) -> tuple[dic
 
 
 def _old_frame(row: dict[str, Any]) -> bool:
-    c = (row.get("meta") or {}).get("comic") or {}
+    """A finished ws.regulab comic poster that Canva has not drawn in today's frame: the first white posters and the dark ones
+    count too (Wan, 24 Dec 2026: 25 of them were passed over because only an older CANVA frame was looked for)."""
+    meta = row.get("meta") or {}
+    c = meta.get("comic") or {}
     from .comic_job import FRAME_V
-    return bool(c.get("canva")) and int((c.get("canva") or {}).get("v") or 1) < FRAME_V
+    return bool(c.get("script")) and str(meta.get("stream") or "regulab") == "regulab" and not meta.get("carousel_page") \
+        and int((c.get("canva") or {}).get("v") or (1 if c.get("canva") else 0)) < FRAME_V
+
+
+PAGE_V = 2        # a carousel's comic page: 2 = today's frame, put in by reframe_page
+
+
+def _comic_page(row: dict[str, Any]) -> int | None:
+    """Which picture of a finished ws.regulab carousel is its one comic page, when that page is not in today's frame yet."""
+    meta = row.get("meta") or {}
+    urls, pages = meta.get("slide_urls") or [], (meta.get("canva") or {}).get("pages") or []
+    if meta.get("design") == "comic" or not meta.get("comic_page_job") or len(meta.get("comic_page_jobs") or []) > 1 \
+            or str(meta.get("stream") or "regulab") != "regulab" or int(meta.get("comic_page_v") or 1) >= PAGE_V:
+        return None
+    at = pages.index("comic") if "comic" in pages else 1 if int(meta.get("comic_pages") or 0) == 1 else None
+    return at if at is not None and at < len(urls) == len(meta.get("slide_paths") or []) else None
+
+
+def reframe_page(store: Any, row: dict[str, Any], at: int) -> tuple[dict[str, Any] | None, str]:
+    """(the carousel's new meta, "") with its comic page framed again from the comic already drawn; every other page is the same
+    file. (None, why) when it cannot be. The new file is uploaded; the old one is left for the caller."""
+    import hashlib
+
+    from . import media_generator as mg
+    meta = dict(row.get("meta") or {})
+    try:
+        job = next(iter(store.table(db.MEDIA).select("id,status,meta").eq("id", meta["comic_page_job"]).limit(1).execute().data
+                        or []), None)
+        if not job or job.get("status") != "done":
+            return None, "its comic is gone or not drawn"
+        data = mg._square_from_art(store, job.get("meta") or {})
+        if data is None:
+            return None, "no drawing is kept to frame again"
+        path = f"{datetime.now(UTC):%Y/%m}/{row['id']}-{datetime.now(UTC):%d%H%M%S}-comicpage.jpg"
+        url = db.upload_generated(store, path, data, "image/jpeg")
+    except Exception as exc:  # noqa: BLE001 - the page it has stays
+        return None, f"{type(exc).__name__}: {str(exc)[:200]}"
+
+    def put(key: str, value: str) -> list[str]:
+        out = list(meta.get(key) or [])
+        if at < len(out):
+            out[at] = value
+        return out
+    meta.update(slide_urls=put("slide_urls", url), slide_paths=put("slide_paths", path),
+                sha256=put("sha256", hashlib.sha256(data).hexdigest()), comic_page_v=PAGE_V)
+    return meta, ""
 
 
 def run_comics(store: Any, only: set[str], *, dry: bool = False, clients: dict[str, Any] | None = None,
                now: datetime | None = None, llm: Any = None) -> dict[str, Any]:
     """`--comics` (Wan, 24 Dec 2026: "make sure only this style comic design to be used, not other"): a named post whose comic was
     drawn again as a job of its own (a finished comic whose meta.redraw_of is the old picture's id) gets that drawing in its
-    place, and a Kak Lin poster still in the older Canva frame (the doubled "Sumber:") is framed again from its own drawing. The
+    place, and a Kak Lin poster or a carousel's comic page still in an older frame is framed again from its own drawing. The
     caption, approval and slot stay; the queued Zernio copy is taken out first, so the publisher queues the post again with the
     new picture. Nothing is drawn here and no credit is spent; a replaced picture row is kept, off the post."""
     now = now or datetime.now(UTC)
@@ -661,6 +699,21 @@ def run_comics(store: Any, only: set[str], *, dry: bool = False, clients: dict[s
             why = _swap_comic(store, zernio, post, ids, old, new, now, llm)
             result["failed" if why else "done"] += 1
             result["lines"].append(f"{label}: {why or 'on the post'}")
+        for old in olds:
+            at = _comic_page(old) if old.get("status") == "done" else None
+            if at is None:
+                continue
+            result["candidates"] += 1
+            label = f"new comic page {post.get('date')} {post.get('slot')} {post['id'][:8]}"
+            if dry:
+                result["lines"].append(label)
+                continue
+            if post["status"] not in NO_SENDER and zernio is None:
+                cl = clients if clients is not None else publisher.make_clients(publisher.load_settings(store))
+                zernio = cl.get("zernio")
+            why = _swap_comic(store, zernio, post, ids, old, old, now, llm, page=at)
+            result["failed" if why else "done"] += 1
+            result["lines"].append(f"{label}: {why or 'on the post'}")
     if result["done"]:
         db.log_event(store, "info", "post", "post.rerendered",
                      f"{result['done']} post komik diberi lukisan atau bingkai baharu (kelulusan kekal)",
@@ -669,17 +722,18 @@ def run_comics(store: Any, only: set[str], *, dry: bool = False, clients: dict[s
 
 
 def _swap_comic(store: Any, zernio: Any, post: dict[str, Any], ids: list[str], old: dict[str, Any], new: dict[str, Any],
-                now: datetime, llm: Any) -> str:
-    """"" when `new` (framed again first when its frame is the older one) is the post's comic, else why the post was left."""
+                now: datetime, llm: Any, page: int | None = None) -> str:
+    """"" when `new` (framed again first when its frame is an older one) is the post's comic, else why the post was left. With
+    `page`, `new` is a carousel and only that picture of it is framed again."""
     if _sent(post) or not _in_time(post, now):
         return "already sent, or its slot is within two hours"
     meta = new.get("meta") or {}
     gone: list[str] = []
-    if _old_frame(new):
-        got, why = reframe_comic(store, new, llm)
+    if page is not None or _old_frame(new):
+        got, why = reframe_page(store, new, page) if page is not None else reframe_comic(store, new, llm)
         if got is None:
             return why
-        meta, gone = got, [p for p in meta.get("slide_paths") or [] if p]
+        meta, gone = got, [p for p in meta.get("slide_paths") or [] if p and p not in got["slide_paths"]]
     if post["status"] not in NO_SENDER and (why := _swap_queued(store, zernio, post["id"], old, now)):
         return why
     if gone:

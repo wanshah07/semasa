@@ -536,6 +536,20 @@ def room_for(name: str, text: str) -> int:
     return max(6, int(len(best) * 0.95))
 
 
+def trim_source(p: Plan, name: str = "kl_source") -> None:
+    """A source line too long for its box, cut at a word and ended with "…" (24 Dec 2026: two Kak Lin posters kept the old frame
+    because a journal title took a third line). Only here: no other words are ever cut."""
+    if name not in over_long(p):
+        return
+    text = re.sub(r"\s*\([^()]*\)\s*$", "", p.text[name])         # "(narrative review, PubMed)" goes first
+    kind, size, width, most, spacing = spec_of(name) or [None] * 5
+    toks = text.split()
+    while len(toks) > 1 and lines_of(text, kind, size, width, spacing) > most:
+        toks.pop()
+        text = " ".join(toks).rstrip(" ,;:.(“\"'") + "…"
+    p.text[name] = text
+
+
 def accept(p: Plan, name: str, old: str, new: str, max_chars: int, abbrev: dict[str, str]) -> list[tuple[str, str]] | None:
     """The footnote pairs a shortening brings in ([] for none) when the writer's shorter text may replace `old`, else None.
     The rules (Wan, 17 Dec 2026, "tighten the shortener ... jadikan abbreviation sbg foot note"): shorter and not cut to a

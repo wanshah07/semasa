@@ -141,3 +141,27 @@ def test_the_page_has_no_halftone_and_no_red_yellow_blue_ink():
     ground = src[src.index("const ComicGround"):src.index("const PixelGround")]
     assert "halftone" not in src and "COMIC_FILL" not in src and not any(c in ground for c in ("#E63946", "#1D4ED8", "#FFD23F"))
     assert ms.NAMES["comic"][0] == "Komik Kak Lin"
+
+
+@pytest.mark.composed
+@pytest.mark.parametrize("on", [True, False])
+def test_a_whole_komik_film_shows_the_two_people_or_nothing(tmp_path, monkeypatch, on):
+    from test_motion import NOW, FakeLLM, Store, _row, _runner, fake_speak
+
+    from semasa import motion
+    monkeypatch.setattr(motion.voice_mod, "speak", fake_speak)
+    monkeypatch.setattr(gi, "OpenAIDrawer", lambda _store: Maker(on=False))
+    stock = [{"id": "u1", "path": "assets/photo-1.jpg", "credit": "A / Unsplash"}]
+    monkeypatch.setattr(motion, "fetch_photos", lambda *a, **k: ([dict(p) for p in stock], "photos: 1"))
+    store, login = Store(), Login(on=on)
+    row = _row(store, language="bm", voice="male", options={"design": "comic"})
+    plan = {"title": "t", "photo_query": "lab", "scenes": [
+        {"heading": f"Tajuk {i}", "lines": ["Tengok label dahulu"], "narration": "Satu dua tiga empat lima enam."}
+        for i in range(4)]}
+    assert motion.process(store, FakeLLM([plan]), {**row, "attempts": 1}, {"prompt": "", "cli": "0.8.188"}, runner=_runner(),
+                          workdir=tmp_path, now=NOW, gpt_login=login)
+    got = store.table(motion.TABLE).select("*").eq("id", row["id"]).execute().data[0]
+    assert got["status"] == "done" and len(login.asked) == (4 if on else 0)
+    assert ("Kak Lin pictures: 4 of 4 scenes drawn" if on else "neither ChatGPT nor OpenAI") in got["style_note"]
+    assert [p["id"] for p in got["check_report"].get("photos") or []] == ([f"chatgpt-s{i}" for i in range(1, 5)] if on else [])
+    assert "photo-1.jpg" not in next(tmp_path.rglob("index.html")).read_text(encoding="utf-8")

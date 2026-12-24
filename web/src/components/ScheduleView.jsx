@@ -1,46 +1,39 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CalendarPlus, CalendarX, MoveRight } from "lucide-react";
+import { AlertTriangle, CalendarX, Ellipsis, MoveRight } from "lucide-react";
 import { TABLES, errText, supabase } from "../lib/SupabaseClient";
 import { releaseSlots } from "../lib/releaseSlots";
 import { useLang } from "../lib/i18n";
-import { clashes, clearPlan, coverage, failedChannels, isPastDue, moveCheck, nextFreeSlot, offRota, refOf, takenSet } from "../lib/slots";
+import { clashes, clearPlan, failedChannels, isPastDue, moveCheck, myt, nextFreeSlot, offRota, refOf, takenSet } from "../lib/slots";
+import { domainName } from "../lib/domainWords";
+import { fmtDate } from "../lib/billing";
 import { withDecision } from "../lib/workflow";
 import ScheduleMap from "./ScheduleMap";
 import Button from "./ui/Button";
-import { Segmented } from "./ui/Field";
+import { Modal } from "./ui/Field";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/ai-04-utils/dropdown-menu";
 
-const DAY = { bm: ["Ahd", "Isn", "Sel", "Rab", "Kha", "Jum", "Sab"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
-const TONE = { draft: "bg-surface-2 text-ink", approved: "bg-ok/15 text-ok", scheduled: "bg-accent/15 text-accent", posted: "bg-ink text-bg" };
-
-/* Studio's Schedule tab: three weeks of positions for one stream, what holds each, and what is wrong, in one view.
-   An empty slot is a click away from an idea written FOR it. Posts whose slot went by are moved in one go, each to
-   the next free position its rota allows, re-reading the database first so two tabs never book the same slot. */
+/* The Schedule tab: what is wrong first (posts past their slot, two on one slot), then the week (ScheduleMap). An empty slot is a click
+   away from an idea written FOR it. Posts whose slot went by are moved in one go, each to the next free position its rota allows,
+   re-reading the database first so two tabs never book the same slot. */
 export default function ScheduleView({ posts, brand, onOpen, onNewIdea, onToast, onChanged, lockStream = "" }) {
   const { t, lang } = useLang();
-  // lockStream: the page shows one stream only (the LinkedIn segment, or Bank post for ws.regulab), so there is nothing to switch
-  const [picked, setStream] = useState("regulab");
-  const stream = lockStream || picked;
+  // lockStream: the page shows one stream only (the LinkedIn segment, or Bank post for ws.regulab)
+  const streams = useMemo(() => (lockStream ? [lockStream] : ["regulab", "linkedin"]), [lockStream]);
   const [busy, setBusy] = useState(false);
-  const days = useMemo(() => coverage({ posts, brand, stream, days: 21 }), [posts, brand, stream]);
-  const mine = posts.filter((p) => (p.stream || "regulab") === stream);
+  const [clearing, setClearing] = useState("");          // the stream whose booked slots are about to be cleared, while it is asked
+  const mine = posts.filter((p) => streams.includes(p.stream || "regulab"));
   const late = mine.filter((p) => isPastDue(p));
-  const off = stream === "regulab" ? offRota(posts, brand) : [];
-  const clash = clashes(mine).filter((c) => c.date >= days[0].date);
-  const gaps = days.reduce((n, d) => n + d.cells.filter((c) => c.gap).length, 0);
+  const off = streams.includes("regulab") ? offRota(posts, brand) : [];
+  const clash = clashes(mine).filter((c) => c.date >= myt().date);
   const name = (p) => refOf(p, brand) || p.id.slice(0, 6);
-  const plan = useMemo(() => clearPlan(posts, stream), [posts, stream]);
+  const plans = useMemo(() => Object.fromEntries(streams.map((s) => [s, clearPlan(posts, s)])), [posts, streams]);
 
-  // Clear every booked slot of this stream (Wan, 26 Oct 2026: "make sure ada button untuk clear semua book slot"): lib/releaseSlots.js
-  async function clearAll() {
-    if (!plan.release.length) return;
-    const ok = window.confirm(t(
-      "Lepaskan {d} draf dan {a} post yang sudah diluluskan daripada slot mereka? Post yang diluluskan kembali menjadi draf dan perlu diluluskan semula. {k} post yang sudah dijadualkan atau disiarkan tidak disentuh.",
-      "Release {d} draft(s) and {a} approved post(s) from their slots? An approved post goes back to draft and needs approving again. {k} post(s) already scheduled or sent are not touched.",
-      { d: plan.drafts, a: plan.approved, k: plan.locked }));
-    if (!ok) return;
+  // Clear every booked slot of a stream (Wan, 26 Oct 2026: "make sure ada button untuk clear semua book slot"): lib/releaseSlots.js. It is
+  // in the "…" menu and asks with the numbers in front of you, so nobody clicks it by accident (24 Dec 2026)
+  async function clearAll(stream) {
     setBusy(true);
     const { error, freed, stuck } = await releaseSlots(stream);
-    setBusy(false);
+    setBusy(false); setClearing("");
     if (error) return onToast(errText(error), "danger");
     onToast(t("{f} slot dilepaskan{s}.", "{f} slot(s) released{s}.", { f: freed, s: stuck ? t("; {n} tidak dapat dilepaskan", "; {n} could not be released", { n: stuck }) : "" }), stuck ? "warn" : "ok");
     onChanged();
@@ -49,11 +42,12 @@ export default function ScheduleView({ posts, brand, onOpen, onNewIdea, onToast,
   async function bumpAll() {
     if (!late.length) return;
     setBusy(true);
-    const { data, error } = await supabase.from(TABLES.posts).select("id,stream,status,date,slot").eq("stream", stream).neq("status", "rejected");
+    const { data, error } = await supabase.from(TABLES.posts).select("id,stream,status,date,slot").in("stream", streams).neq("status", "rejected");
     if (error) { setBusy(false); return onToast(errText(error), "danger"); }
-    const taken = takenSet(data || [], stream);
+    const takenBy = Object.fromEntries(streams.map((s) => [s, takenSet(data || [], s)]));
     let moved = 0, stuck = 0;
     for (const p of [...late].sort((a, b) => `${a.date}${a.slot}`.localeCompare(`${b.date}${b.slot}`))) {
+      const stream = p.stream || "regulab", taken = takenBy[stream];
       const pos = nextFreeSlot({ posts: [], taken, brand, stream, domain: p.domain });
       if (!pos) { stuck++; continue; }
       const patch = { date: pos.date, slot: pos.slot, ...("decisions" in p ? { decisions: withDecision(p, "moved", `from ${p.date} ${p.slot}: the slot had passed`) } : {}) };
@@ -124,76 +118,63 @@ export default function ScheduleView({ posts, brand, onOpen, onNewIdea, onToast,
     onChanged();
   }
 
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink hover:bg-surface-2 lg:h-10 lg:w-10" aria-label={t("Lagi", "More")} data-schedule-menu>
+        <Ellipsis size={16} aria-hidden="true" /></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="rounded-tile border-line bg-surface p-1.5 text-ink">
+        {streams.map((s) => (
+          <DropdownMenuItem key={s} disabled={busy || !plans[s].release.length} onSelect={() => setClearing(s)} data-clear-slots={s}
+            className="min-h-[40px] cursor-pointer gap-2 rounded-lg px-3 text-danger focus:bg-danger/10 focus:text-danger">
+            <CalendarX size={15} aria-hidden="true" /> {t("Kosongkan semua slot ditempah ({n})", "Clear all booked slots ({n})", { n: plans[s].release.length })}{streams.length > 1 ? ` · ${s === "linkedin" ? "LinkedIn" : "ws.regulab"}` : ""}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+  const plan = clearing ? plans[clearing] : null;
+
   return (
     <div className="mt-4 space-y-3">
-      <ScheduleMap posts={posts} brand={brand} onOpen={onOpen} onNewIdea={onNewIdea} onMove={movePost} only={lockStream} />
-
-      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-        <b className="text-[12px]">{t("Butiran dan pembetulan untuk:", "Details and fixes for:")}</b>
-        {lockStream ? <b className="text-[12px]">{lockStream === "linkedin" ? "LinkedIn" : "ws.regulab"}</b>
-          : <Segmented value={stream} onChange={setStream} options={[["regulab", "ws.regulab"], ["linkedin", "LinkedIn"]]} />}
-        <span className="text-[12px] text-muted">{t("{g} slot kosong dalam 21 hari", "{g} empty slot(s) in the next 21 days", { g: gaps })}</span>
-        <Button size="sm" variant="ghost" className="ml-auto" disabled={busy || !plan.release.length} onClick={clearAll} data-clear-slots
-          title={t("Lepaskan semua draf dan post diluluskan daripada slot mereka", "Release every draft and approved post from its slot")}>
-          <CalendarX size={12} /> {t("Kosongkan semua slot ditempah ({n})", "Clear all booked slots ({n})", { n: plan.release.length })}
-        </Button>
-      </div>
-
       {late.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-tile border border-danger/40 bg-danger/5 p-3 text-[12px]">
-          <AlertTriangle size={14} className="text-danger" />
-          <span className="flex-1">{t("{n} post sudah lepas slotnya: {l}. Post diluluskan dipindah sendiri ke slot kosong seterusnya pada larian penerbit berikutnya, draf apabila diluluskan.",
+        <div className="flex flex-wrap items-center gap-2 rounded-tile border border-danger/40 bg-danger/5 p-3 text-[13px]">
+          <AlertTriangle size={15} className="shrink-0 text-danger" aria-hidden="true" />
+          <span className="min-w-0 flex-1 basis-60">{t("{n} post sudah lepas slotnya: {l}. Post diluluskan dipindah sendiri ke slot kosong seterusnya pada larian penerbit berikutnya, draf apabila diluluskan.",
             "{n} post(s) are past their slot: {l}. An approved one moves to the next free slot by itself at the publisher's next run, a draft when it is approved.",
             { n: late.length, l: late.map(name).join(", ") })}</span>
           <Button size="sm" variant="soft" disabled={busy} onClick={bumpAll}><MoveRight size={12} /> {t("Pindah semua ke slot kosong", "Bump all to free slots")}</Button>
         </div>
       )}
       {clash.length > 0 && (
-        <p className="rounded-tile border border-warn/40 bg-warn/10 p-3 text-[12px]">{t("Dua post pada satu slot: ", "Two posts on one slot: ")}
-          {clash.map((c) => `${c.date} ${c.slot} (${c.posts.map(name).join(" + ")})`).join(" · ")}</p>
-      )}
-      {off.length > 0 && (
-        <p className="rounded-tile border border-line bg-surface-2/50 p-3 text-[12px] text-muted">
-          {t("Di luar rota (nota, bukan sekatan): ", "Off the rota (a note, not a block): ")}
-          {off.map((p) => <button key={p.id} type="button" className="mr-2 underline" onClick={() => onOpen(p.id)}>{name(p)} · {p.domain}</button>)}</p>
+        <p className="rounded-tile border border-warn/40 bg-warn/10 p-3 text-[13px]">{t("Dua post pada satu slot: ", "Two posts on one slot: ")}
+          {clash.map((c) => `${fmtDate(c.date).slice(0, 5)} ${c.slot} (${c.posts.map(name).join(" + ")})`).join(" · ")}</p>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {days.map((d) => (
-          <div key={d.date} className={`rounded-tile border p-2 ${d.posting ? "border-line" : "border-dashed border-line opacity-60"}`}>
-            <p className="flex items-baseline justify-between text-[12px] font-medium">
-              <span>{DAY[lang === "en" ? "en" : "bm"][d.dow]} · {d.date.slice(8)}/{d.date.slice(5, 7)}</span>
-              <span className="text-[10.5px] font-normal text-muted">{d.posting ? (d.domains || []).join(" · ") : t("tiada post", "no posting")}</span>
-            </p>
-            <ul className="mt-1 space-y-1">
-              {d.cells.map((c) => (
-                <li key={c.slot} className="flex items-start gap-2 text-[12px]">
-                  <span className={`w-10 shrink-0 tabular-nums ${c.past ? "text-muted line-through" : "text-muted"}`}>{c.slot}</span>
-                  <span className="min-w-0 flex-1 space-y-0.5">
-                    {c.posts.map((p) => (
-                      <button key={p.id} type="button" onClick={() => onOpen(p.id)} title={p.hook || ""}
-                        className={`block w-full truncate rounded px-1.5 py-0.5 text-left ${TONE[p.status] || "bg-surface-2"} ${c.clash ? "ring-1 ring-warn" : ""}`}>
-                        {name(p)} · {p.hook || t("(tiada cangkuk)", "(no hook)")}</button>
-                    ))}
-                    {c.gap && (
-                      <button type="button" onClick={() => onNewIdea({ stream, date: d.date, slot: c.slot, domain: (d.domains || [])[0] || "" })}
-                        className="flex w-full items-center gap-1 rounded border border-dashed border-line px-1.5 py-0.5 text-left text-muted hover:border-accent hover:text-accent">
-                        <CalendarPlus size={11} /> {t("kosong: tulis idea untuk slot ini", "empty: write an idea for this slot")}</button>
-                    )}
-                  </span>
-                </li>
-              ))}
-              {d.extra.map((p) => (
-                <li key={p.id} className="flex items-start gap-2 text-[12px]">
-                  <span className="w-10 shrink-0 tabular-nums text-muted">{p.slot}</span>
-                  <button type="button" onClick={() => onOpen(p.id)} className={`min-w-0 flex-1 truncate rounded px-1.5 py-0.5 text-left ${TONE[p.status] || "bg-surface-2"}`}>
-                    {name(p)} · {p.hook || ""}</button>
-                </li>
-              ))}
-            </ul>
+      <ScheduleMap posts={posts} brand={brand} onOpen={onOpen} onNewIdea={onNewIdea} onMove={movePost} only={lockStream} menu={menu} />
+
+      {off.length > 0 && (
+        <details className="text-[13px] text-muted">
+          <summary className="flex min-h-[44px] w-fit cursor-pointer items-center underline-offset-2 hover:underline lg:min-h-[32px]">
+            {t("{n} post di luar rota (nota, bukan sekatan)", ["{n} post off the rota (a note, not a block)", "{n} posts off the rota (a note, not a block)"], { n: off.length })}</summary>
+          {off.map((p) => <button key={p.id} type="button" className="mr-3 inline-flex min-h-[44px] items-center underline lg:min-h-[24px]" onClick={() => onOpen(p.id)}>{name(p)} · {domainName(p.domain, lang)}</button>)}
+        </details>
+      )}
+
+      <Modal open={!!plan} onClose={() => setClearing("")} title={t("Kosongkan semua slot ditempah?", "Clear all booked slots?")}>
+        {plan && <>
+          <ul className="list-disc space-y-1.5 pl-5 text-sm">
+            <li>{t("{n} draf hilang tarikh dan slotnya.", ["{n} draft loses its date and slot.", "{n} drafts lose their date and slot."], { n: plan.drafts })}</li>
+            <li>{t("{n} post diluluskan kembali ke draf dan perlu diluluskan semula.", ["{n} approved post goes back to draft and needs approving again.", "{n} approved posts go back to draft and need approving again."], { n: plan.approved })}</li>
+            <li>{t("{n} post yang sudah dijadualkan atau disiarkan tidak disentuh.", ["{n} post already scheduled or sent is not touched.", "{n} posts already scheduled or sent are not touched."], { n: plan.locked })}</li>
+          </ul>
+          <p className="mt-3 text-sm text-muted">{t("Ini tidak boleh dibuat asal: setiap post perlu diberi slot semula.", "This cannot be undone: every post has to be given a slot again.")}</p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" className="min-h-[44px]" onClick={() => setClearing("")}>{t("Batal", "Cancel")}</Button>
+            <Button variant="danger" className="min-h-[44px]" disabled={busy} onClick={() => clearAll(clearing)} data-clear-confirm>
+              <CalendarX size={15} aria-hidden="true" /> {t("Kosongkan {n} slot", ["Clear {n} slot", "Clear {n} slots"], { n: plan.release.length })}</Button>
           </div>
-        ))}
-      </div>
+        </>}
+      </Modal>
     </div>
   );
 }

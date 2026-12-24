@@ -18,6 +18,7 @@ const WATCH_IDS = ["regulatory", "publication"];
 export default function SourceStatus({ setting, go, settings, save, onToast }) {
   const { t, lang } = useLang();
   const [asking, setAsking] = useState("");
+  const [full, setFull] = useState(false);              // one line until asked (Wan, 24 Dec 2026: Papan A): the ten tiles pushed the day's work down
   const waiting = Boolean(settings?.sources?.force) || Boolean(settings?.watch?.force);
   /* A refresh is a "Sweep now" for that source (Wan, 26 Nov 2026: "add button to refresh sweep platform"): it saves force:true on
      the setting the worker's own trigger watches (supabase/024), with the part to sweep, and the rest between Instagram and
@@ -49,6 +50,17 @@ export default function SourceStatus({ setting, go, settings, save, onToast }) {
     if (tab === "isu") { try { window.localStorage.setItem("semasa.view.isu.segment", id); } catch { /* private window */ } }
     go(tab);
   }
+  const down = SOURCES.filter(([id]) => lightOf(setting, id, now).light === "red").map(([, bm, enName]) => t(bm, enName));
+  if (!full) return (
+    <Card as="section" className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-[13px] sm:px-5" data-source-status-line aria-label={t("Status sumber", "Source status")}>
+      <h2 className="flex items-center gap-2 font-sans text-[13px] font-semibold text-ink"><Radio size={15} aria-hidden="true" /> {t("Sumber", "Sources")}</h2>
+      {[["green", t("hidup", "live")], ["orange", t("siaga", "standby")], ["red", t("tidak hidup", "unlive")], ["unknown", t("belum diketahui", "unknown")]].map(([light, word]) => n[light] > 0 && (
+        <span key={light} className="inline-flex items-center gap-1.5 text-ink [overflow-wrap:anywhere]"><SourceLight light={light} />{n[light]} {word}{light === "red" ? `: ${down.join(", ")}` : ""}</span>
+      ))}
+      <button type="button" onClick={() => setFull(true)} aria-expanded="false" data-source-show
+        className="inline-flex min-h-[44px] items-center rounded-pill border border-line px-3 text-[13px] font-medium text-ink hover:bg-surface-2 sm:ml-auto lg:min-h-[36px]">{t("Lihat semua sumber", "See all sources")}</button>
+    </Card>
+  );
   return (
     <Card as="section" className="p-4 sm:p-5" data-source-status-card aria-label={t("Status sumber", "Source status")}>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
@@ -64,6 +76,8 @@ export default function SourceStatus({ setting, go, settings, save, onToast }) {
             className="inline-flex items-center gap-1.5 rounded-pill border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-ink/5 disabled:opacity-60">
             {asking === "all" || waiting ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
             {waiting ? t("Menunggu sapuan", "Waiting for the sweep") : t("Segar semula semua", "Refresh all")}</button>}
+          <button type="button" onClick={() => setFull(false)} aria-expanded="true"
+            className="inline-flex items-center rounded-pill border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-ink/5">{t("Ringkaskan", "Show less")}</button>
         </p>
       </div>
       {/* a phone gets the compact form: a chip a source (light, name, time), then only the sources that need a look, each with

@@ -57,6 +57,12 @@ t("coverage: gaps, past, no-posting day, clash, another time", () => {
   assert.ok(c[2].cells.every((x) => !x.gap));
   assert.equal(clashes(posts).length, 1);
 });
+t("coverage can start on another day: next week, or a week that has gone (the schedule's arrows)", () => {
+  const next = coverage({ posts: [], brand: BRAND, stream: "regulab", days: 7, from: 7, now: NOW }), last = coverage({ posts: [], brand: BRAND, stream: "regulab", days: 7, from: -7, now: NOW });
+  const today = coverage({ posts: [], brand: BRAND, stream: "regulab", days: 1, now: NOW })[0].date;
+  assert.equal(Date.parse(next[0].date) - Date.parse(today), 7 * 864e5); assert.equal(Date.parse(today) - Date.parse(last[0].date), 7 * 864e5);
+  assert.ok(last.every((d) => d.cells.every((c) => c.past && !c.gap)), "a slot that has gone is never a gap");
+});
 t("off rota only for waiting ws.regulab posts from today", () => {
   const posts = [{ id: "a", stream: "regulab", status: "draft", date: "2026-09-27", domain: "kosmetik" },
     { id: "b", stream: "regulab", status: "posted", date: "2026-09-27", domain: "kosmetik" },

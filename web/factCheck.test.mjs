@@ -18,5 +18,6 @@ assert.equal(got.key, "k"); assert.equal(old.accepted.length, 1, "the row the pa
 const bm = flagWords({ where: "Fact check", msg: '"Had 3%": Sumber kata 2%. The source says: "maximum 2%" (approved with risk by you)' }, "bm");
 assert.deepEqual(bm, { where: "Semakan fakta", msg: '"Had 3%": Sumber kata 2%. Sumber kata: "maximum 2%" (anda luluskan dengan risiko)' });
 const ed = readFileSync(new URL("./src/components/PostEditor.jsx", import.meta.url), "utf8");
-assert.ok(/data-approve-risk-yes/.test(ed) && /approve\(true\)/.test(ed) && /blocking === hard \? risksOf\(flags\) : \[\]/.test(ed), "two presses, and only when nothing else blocks");
+const rv = readFileSync(new URL("./src/lib/postReview.js", import.meta.url), "utf8");
+assert.ok(/data-approve-risk-yes/.test(ed) && /approve\(true\)/.test(ed) && /blocking === hard \? risksOf\(flags\) : \[\]/.test(rv), "two presses, and only when nothing else blocks");
 console.log("fact check: 9 passed");

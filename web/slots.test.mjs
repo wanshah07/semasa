@@ -299,7 +299,7 @@ t("Approve keeps a usable slot, and moves a missing, gone or held one to the nex
 
 t("the editor's Approve is no longer blocked by a past or held slot: it moves the post (PostEditor.jsx)", () => {
   const src = readFileSync(new URL("./src/components/PostEditor.jsx", import.meta.url), "utf8");
-  const blocking = src.match(/const blocking = ([^;]+);/)[1];
+  const blocking = readFileSync(new URL("./src/lib/postReview.js", import.meta.url), "utf8").match(/const blocking = ([^;]+);/)[1];
   assert.ok(!/past|clash/.test(blocking), "past and clash are notes now");
   assert.match(src, /approvePosition\(\{ post, date, slot, posts: live \|\| posts, brand \}\)/, "approve re-reads the slots first");
   assert.ok(!/disabled=\{busy \|\| blocking > 0 \|\| !date/.test(src), "no date is not a block either: Approve picks a slot");

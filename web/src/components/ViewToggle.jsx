@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LayoutGrid, Table2 } from "lucide-react";
+import { Columns3, LayoutGrid, Table2 } from "lucide-react";
 import { useLang } from "../lib/i18n";
 
 /** Card or table, remembered per list in this browser only (a convenience: a blocked storage just forgets). */
@@ -15,11 +15,11 @@ export function useView(key, fallback = "card") {
   return [view, set];
 }
 
-export default function ViewToggle({ view, setView }) {
+export default function ViewToggle({ view, setView, desk = false }) {
   const { t } = useLang();
   return (
     <div role="radiogroup" aria-label={t("Paparan", "View")} className="inline-flex rounded-pill bg-surface-2 p-1 text-xs">
-      {[["card", LayoutGrid, t("Kad", "Cards")], ["table", Table2, t("Jadual", "Table")]].map(([v, Icon, l]) => (
+      {[...(desk ? [["desk", Columns3, t("Meja", "Desk")]] : []), ["card", LayoutGrid, t("Kad", "Cards")], ["table", Table2, t("Jadual", "Table")]].map(([v, Icon, l]) => (
         <button type="button" key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)}
           className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1.5 ${view === v ? "bg-surface text-ink shadow-card" : "text-muted"}`}>
           <Icon size={13} /> {l}

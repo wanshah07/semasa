@@ -311,8 +311,9 @@ function DeskPost({ post, at, total, step, posts, media, brand, settings, user, 
       </aside>
 
       {/* the decision: on a phone or tablet it stays on screen above the tab bar while the page and caption scroll; on a wide screen it
-          follows the reader down the right column. The forms open inside it, so they are never behind it. */}
-      <div className="sticky z-10 -mx-4 space-y-2 border-t border-line bg-surface px-4 py-3 md:mx-0 md:px-0 md:bg-bg xl:top-24 xl:self-start xl:border-0 xl:bg-transparent xl:p-0"
+          follows the reader down the right column. It rests over the checks when they are longer than the screen, so it is always solid.
+          The forms open inside it, so they are never behind it. */}
+      <div className="sticky z-10 -mx-4 space-y-2 border-t border-line bg-surface px-4 py-3 md:mx-0 md:px-0 md:bg-bg xl:top-24 xl:self-start xl:rounded-tile xl:mb-4 xl:border xl:bg-surface xl:p-3"
         style={{ bottom: "var(--tabbar-h, 0px)" }} data-desk-actions>
         {form === "revise" && review.blocking > 0 && !revising && "revise_state" in post && (
           <Button size="sm" variant="soft" disabled={busy} onClick={askFix} data-desk-fix>{t("Betulkan perkara yang menyekat", "Fix what blocks it")}</Button>

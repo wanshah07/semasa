@@ -10,7 +10,8 @@ const here = new URL(".", import.meta.url);
 const read = (p) => readFileSync(new URL(p, here), "utf8");
 const rules = JSON.parse(read("../rules/comic.json"));
 const dir = mkdtempSync(join(tmpdir(), "cmd-"));
-writeFileSync(join(dir, "comicDaily.js"), read("src/lib/comicDaily.js").replace(/^import RULES from .*$/m, `const RULES = ${JSON.stringify(rules)};`));
+writeFileSync(join(dir, "comicDaily.js"), read("src/lib/comicDaily.js").replace(/^import RULES from .*$/m, `const RULES = ${JSON.stringify(rules)};`)
+  .replace(/^import \{ ONLY \} from .*$/m, `const ONLY = ${JSON.stringify(rules.only)};`));
 writeFileSync(join(dir, "motionReview.js"), read("src/lib/motionReview.js"));
 const D = await import(pathToFileURL(join(dir, "comicDaily.js")).href);
 const R = await import(pathToFileURL(join(dir, "motionReview.js")).href);
@@ -23,7 +24,8 @@ assert.ok(rules.series.some((s) => s.id === rules.daily.series));
 assert.ok(!JSON.stringify(rules.daily).includes("—"), "no em dash in anything a person reads");
 
 // ---- the settings: OFF unless exactly true, Wan's order, an empty list is no lane at all
-assert.deepEqual(D.dailyConfig(undefined), { enabled: false, paused: false, lanes: D.LANE_IDS, at: "06:30", series: "isu-semasa-harian", wordsMode: "art", makeNow: "" });
+assert.deepEqual(D.dailyConfig(undefined), { enabled: false, paused: false, lanes: D.LANE_IDS, at: "06:30", series: "kak-lin-tanya", wordsMode: "art", makeNow: "" });
+assert.equal(D.dailyConfig({ series: "isu-semasa-harian" }).series, "kak-lin-tanya", "one cast in every comic (24 Dec 2026)");
 assert.equal(D.dailyConfig({ enabled: "yes" }).enabled, false);
 assert.equal(D.dailyConfig({ enabled: true, paused: true }).paused, true);
 assert.deepEqual(D.dailyConfig({ lanes: ["fatwa", "nope", "halal", "fatwa"], at: "25:99" }).lanes, ["fatwa", "halal"]);

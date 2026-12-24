@@ -12,7 +12,7 @@ import { IMAGE_TYPES, refusal, removeReference, uploadReference } from "../lib/s
 import { startLook } from "../lib/lookChoice";
 import LookPicker from "./LookPicker";
 import { useDesigns } from "../lib/designs";
-import { comicLibrary } from "../lib/comic";
+import { ONLY as COMIC_ONLY, comicLibrary } from "../lib/comic";
 import Button from "./ui/Button";
 import { Input, Label, Modal, Segmented, Select, TextArea } from "./ui/Field";
 
@@ -246,7 +246,7 @@ export default function IdeaComposer({ open, onClose, trend, user, brand, onToas
             {(format === "carousel" || format === "poster" || format === "card") && media === "image" ? t(" Gambar post jadi latar.", " The post picture becomes the background.") : ""}
           </span>
         </div>
-        {!motionOn && format === "comic" && (
+        {!motionOn && !COMIC_ONLY && format === "comic" && (
           <div className="grid gap-2 rounded-tile bg-surface-2/40 p-2.5 sm:grid-cols-2" data-idea-comic>
             <label className="block"><Label>{t("Siri komik", "Comic series")}</Label>
               <Select value={comicSeries || comics.defaultSeries} onChange={setComicSeries} className="w-full" options={comics.series.map((x) => [x.id, x.name])} /></label>

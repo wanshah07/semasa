@@ -75,7 +75,7 @@ def config(settings: dict[str, Any]) -> dict[str, Any]:
     lib = comic_library.library(settings.get("comic"))
     series = str(raw.get("series") or RULES["series"])
     if not any(s["id"] == series for s in lib["series"]):
-        series = RULES["series"]
+        series = RULES["series"] if any(s["id"] == RULES["series"] for s in lib["series"]) else lib["default_series"]
     mode = str(raw.get("words_mode") or RULES["words_mode"])
     style = str(raw.get("style") or "")
     return {"enabled": raw.get("enabled") is True, "paused": raw.get("paused") is True, "lanes": lanes,

@@ -39,7 +39,7 @@ HOURS = range(8, 23)  # Malaysia time: no card at night, it waits for the next r
 FRESH = timedelta(days=14)  # an older question has been answered by now
 KEEP = timedelta(days=45)  # other people's words are not kept longer than this
 CLOSE = timedelta(days=14)  # a card nobody answered
-TOPICS_PER_RUN, BATCH, JUDGED_PER_RUN, CARDS_PER_RUN, TRIES = 8, 12, 60, 5, 3
+TOPICS_PER_RUN, BATCH, JUDGED_PER_RUN, CARDS_PER_RUN, TRIES = 8, 12, 150, 5, 3
 MAX_REPLY = 250  # Telegram's copy button holds 256 characters
 # Threads answers an anonymous search only for broad words (measured 24 Dec 2026: "sijil halal" 26 posts, "npra" 23, "cari
 # konsultan halal" none), so these are subjects, not questions; the model finds the question. Half are read each run, in turn.
@@ -138,6 +138,12 @@ _PROMISE = re.compile(
     re.I,
 )
 _LABEL = re.compile(r"\s*\bTranslate$")  # Threads' own button, drawn after the words
+# How a request sounds. It only sets the order of judging, never the answer.
+_ASKING = re.compile(
+    r"\?|\b(?:cari|mencari|perlukan|ada tak|sesiapa|macam ?mana|mcm ?mana|camne|nak apply|nak mohon|tolong|consultant|konsultan|"
+    r"agent|runner|looking for|recommend|anyone|how (?:do|to))\b",
+    re.I,
+)
 _MALAY = re.compile(r"\b(?:yang|tak|boleh|ini|ni|saya|dan|untuk|nak|kami)\b", re.I)
 
 
@@ -344,14 +350,13 @@ def write(llm: Any, row: dict[str, Any], bank: list[dict[str, Any]], avoid: str 
 
 
 def work(store: Any, llm: Any) -> dict[str, int]:
-    """Judge the posts not judged yet, newest first; the buyers among them get a reply."""
-    n = {"judged": 0, "leads": 0, "later": 0}
-    rows = (
-        store.table(TABLE).select("*").eq("status", "new").order("posted_at", desc=True).limit(JUDGED_PER_RUN).execute().data
-        or []
-    )
-    if not rows or llm is None:
-        return {**n, "later": len(rows)}
+    """Judge the posts not judged yet, those that sound like a question first; the buyers among them get a reply."""
+    every = store.table(TABLE).select("*").eq("status", "new").order("posted_at", desc=True).limit(500).execute().data or []
+    if not every or llm is None:
+        return {"judged": 0, "leads": 0, "later": len(every)}
+    every.sort(key=lambda r: not _ASKING.search(str(r.get("body") or "")))  # stable: newest first inside each half
+    rows = every[:JUDGED_PER_RUN]
+    n = {"judged": 0, "leads": 0, "later": len(every) - len(rows)}  # said in the log: a queue that only grows must be seen
     no, bank = said_no(store), None
     for start in range(0, len(rows), BATCH):
         some = rows[start : start + BATCH]

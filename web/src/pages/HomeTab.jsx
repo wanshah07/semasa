@@ -1,39 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import { AlertTriangle, CalendarClock, CreditCard, FileText, LayoutGrid, Lightbulb, Send, Wallet } from "lucide-react";
-import { fadeUp } from "../design/motion";
 import { TABLES } from "../lib/SupabaseClient";
 import { useLang } from "../lib/i18n";
 import { useApiUsage, useTable } from "../lib/hooks";
 import { stampMYT } from "../lib/format";
 import { dayNames } from "../lib/brand";
 import { fmtDate, money, summary } from "../lib/billing";
-import { domainsOn, dowOf, myt, refOf, slotsOf } from "../lib/slots";
+import { dowOf, myt, refOf } from "../lib/slots";
+import { DOMAIN_WORDS } from "../lib/domainWords";
 import { subsSummary, upcoming } from "../lib/subscriptions";
 import { POST_PROGRESS, hiddenFrom, nextInQueue, recentActivity, systemStats, visibleWidgets, weeklyPosts } from "../lib/dashboard";
 import { AREAS, titleOf } from "./LogTab";
 import { CYCLE_WORDS } from "./SubscriptionsTab";
 import App1 from "@/components/ui/app-1";
-import { AuroraBackground } from "@/components/ui/aurora-background";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/app-1-utils/card";
 import Button from "../components/ui/Button";
 import AiTeam from "../components/AiTeam";
 import { Modal } from "../components/ui/Field";
 import { DashboardLayoutConfigurator } from "@/components/ui/dashboard-configuration";
+import PapanToday from "../components/PapanToday";
 import HomeCharts from "../components/HomeCharts";
 import SourceStatus from "../components/SourceStatus";
 
 /* Papan: the whole system on one page (Wan, 9 Oct 2026: "yes whole system dashboard"). Everything is computed from
    rows the page already loads (ideas, posts, the publish log, the log, the Bil documents and the subscriptions) with
-   lib/dashboard.js; nothing here writes. The hero band is components/ui/gradient-backgrounds.tsx. */
+   lib/dashboard.js; nothing here writes. It opens on the work of the day (Wan, 24 Dec 2026: "build both A"; components/PapanToday.jsx):
+   what to approve first, today's slots and what needs a look. The figures, the sources and the charts come after it. */
 
 const POST_WORDS = { draft: ["Draf", "Draft"], approved: ["Diluluskan", "Approved"], scheduled: ["Dijadual", "Scheduled"], posted: ["Disiar", "Posted"] };
-const DOMAIN_WORDS = {
-  kosmetik: "Kosmetik", kajian_kes: ["Kajian kes", "Case study"], sains_kosmetik: ["Sains kosmetik", "Cosmetic science"], halal_my: "Halal",
-  fatwa: "Fatwa", farmaseutikal: ["Farmaseutikal", "Pharma"], makanan: ["Makanan", "Food"],
-};
 
-export default function HomeTab({ ideas, posts, log, activity, brand, go, user, settings, save, onToast }) {
+export default function HomeTab({ ideas, posts, media, log, activity, brand, go, openPosts, user, settings, save, onToast }) {
   const { t, lang } = useLang();
   const L = lang === "en" ? 1 : 0;
   const w = (v) => (Array.isArray(v) ? v[L] : v);
@@ -52,7 +48,6 @@ export default function HomeTab({ ideas, posts, log, activity, brand, go, user, 
   const due = useMemo(() => upcoming(subsT.rows, today, 30).slice(0, 6), [subsT.rows, today]);
   const queue = useMemo(() => nextInQueue(posts.rows, today, 6), [posts.rows, today]);
   const recent = useMemo(() => recentActivity(activity.rows, 12), [activity.rows]);
-  const todaysDomains = domainsOn(brand, today);
   const hour = Number(now.time.slice(0, 2));
   const greet = hour < 12 ? t("Selamat pagi", "Good morning") : hour < 19 ? t("Selamat petang", "Good afternoon") : t("Selamat malam", "Good evening");
   // which widgets show (supabase/065 settings.dashboard): kept here as well, so a tick shows at once and a failed save says why
@@ -95,28 +90,20 @@ export default function HomeTab({ ideas, posts, log, activity, brand, go, user, 
   });
 
   const header = (
-    <AuroraBackground className="mb-2 h-auto w-full items-stretch justify-start overflow-hidden rounded-card border border-line/80 bg-surface text-ink dark:bg-surface">
-      <motion.div variants={fadeUp} initial="hidden" animate="show" className="flex flex-wrap items-end justify-between gap-4 p-6 sm:p-8">
-        <div>
-          <p className="text-xs font-medium text-muted">{dayNames()[dowOf(today)]} · {fmtDate(today)} · {now.time} MYT</p>
-          <h1 className="mt-1 font-display text-3xl sm:text-4xl">{greet}, {name}.</h1>
-          <p className="mt-2 max-w-2xl text-sm text-ink/80">
-            {/* domainsOn is null when the rota names nothing for this weekday, which means "posts, any domain", not "no posting day" */}
-            {todaysDomains?.length !== 0
-              ? t("Hari ini ws.regulab menyiarkan {d} pada {s}. LinkedIn: {l}.", "Today ws.regulab posts {d} at {s}. LinkedIn: {l}.",
-                { d: (todaysDomains || []).map((d) => w(DOMAIN_WORDS[d] || d)).join(" + ") || t("ikut rota", "per the rota"), s: slotsOf(brand, "regulab").join(" · "), l: slotsOf(brand, "linkedin").join(" · ") })
-              : t("Hari ini bukan hari siaran ws.regulab. LinkedIn: {l}.", "ws.regulab does not post today. LinkedIn: {l}.", { l: slotsOf(brand, "linkedin").join(" · ") })}
-          </p>
+    <div className="mb-1">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[13px] tabular-nums text-muted">{dayNames()[dowOf(today)]} · {fmtDate(today)} · {now.time} MYT</p>
+          <h1 className="text-[26px] font-medium leading-tight [overflow-wrap:anywhere]">{greet}, {name}.</h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {/* one primary: the drafts waiting for approval when there are any (the gate is the day's real work), else the ideas */}
-          <Button variant={stats.drafts ? "ghost" : "primary"} onClick={() => go("idea")}><Lightbulb size={14} /> {t("Idea", "Ideas")} {stats.ideasNew ? `(${stats.ideasNew})` : ""}</Button>
-          <Button variant={stats.drafts ? "primary" : "ghost"} onClick={() => go("post")}><FileText size={14} /> {t("Post", "Posts")} {stats.drafts ? `(${stats.drafts})` : ""}</Button>
-          <Button variant="ghost" onClick={() => go("isu")}>{t("Isu semasa", "Current issues")}</Button>
-          <Button variant="ghost" onClick={() => setArranging(true)} data-arrange-dashboard><LayoutGrid size={14} /> {t("Susun papan", "Arrange")}</Button>
+        {/* on a phone the tab bar at the foot has Idea, and Arrange is at the end of the page */}
+        <div className="hidden flex-wrap gap-2 sm:flex">
+          <Button variant="ghost" className="!bg-surface" onClick={() => go("idea")}><Lightbulb size={15} /> {t("Idea", "Ideas")} {stats.ideasNew ? `(${stats.ideasNew})` : ""}</Button>
+          <Button variant="ghost" className="!bg-surface" onClick={() => setArranging(true)} data-arrange-dashboard><LayoutGrid size={15} /> {t("Susun papan", "Arrange")}</Button>
         </div>
-      </motion.div>
-    </AuroraBackground>
+      </div>
+      <PapanToday posts={posts} media={media} brand={brand} settings={settings} go={go} openPosts={openPosts} />
+    </div>
   );
 
   const aside = (shows("ai") || shows("subs")) ? (
@@ -165,7 +152,9 @@ export default function HomeTab({ ideas, posts, log, activity, brand, go, user, 
   return (
     <main className="mx-auto max-w-page px-4 pb-20 pt-6 sm:px-6">
       <App1
-        header={<>{header}{shows("sources") && <SourceStatus setting={settings?.source_lights} go={go} settings={settings} save={save} onToast={onToast} />}</>}
+        header={header}
+        strip
+        underStats={shows("sources") && <SourceStatus setting={settings?.source_lights} go={go} settings={settings} save={save} onToast={onToast} />}
         keys={{ line: "drafted", area: "published" }}
         stats={[
           { label: t("Idea baharu", "New ideas"), value: String(stats.ideasNew), icon: Lightbulb,
@@ -193,6 +182,7 @@ export default function HomeTab({ ideas, posts, log, activity, brand, go, user, 
         }}
       />
       <p className="mt-4 flex items-center gap-2 text-[11px] text-muted"><CalendarClock size={12} /> {t("Angka dikira dari jadual langsung; muat semula setiap 90 saat.", "Figures come from the live tables and refresh every 90 seconds.")}</p>
+      <Button variant="ghost" className="mt-3 min-h-[44px] sm:hidden" onClick={() => setArranging(true)}><LayoutGrid size={15} /> {t("Susun papan", "Arrange")}</Button>
       <Modal open={arranging} onClose={() => setArranging(false)} title={t("Susun papan", "Arrange the dashboard")}>
         <DashboardLayoutConfigurator className="max-w-none border-0 shadow-none" availableWidgets={widgetList} visibleWidgetIds={visible}
           onVisibilityChange={keepLayout} onLayoutReset={() => keepLayout(widgetList.map((x) => x.id))}

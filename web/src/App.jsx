@@ -359,6 +359,7 @@ export default function App() {
   const [pubToken, setPubToken] = useState(() => (PUBLIC_DOC.exec(window.location.hash.replace("#", "")) || [])[1] || "");
   const [unsubToken, setUnsubToken] = useState(() => (UNSUB.exec(window.location.hash.replace("#", "")) || [])[1] || "");
   const [focusPost, setFocusPost] = useState(null);
+  const [postsAt, setPostsAt] = useState(null);         // which tab, and which draft on the review desk, the post page opens on (Papan)
   // follow the address bar too: Back/Forward and a pasted #post link switch the tab
   useEffect(() => {
     const onHash = () => {
@@ -477,6 +478,9 @@ export default function App() {
   // "go to the post page with this post open", from a page that names the tab itself (Performance, the dashboard, the Log)
   const goWithPost = (to, postId) => { if (postId) setFocusPost(postId); go(to === "post" && postId ? postTabOf(postId) : to); };
 
+  // the post page of a stream, opened on one of its tabs or with a draft picked on the review desk
+  const openPosts = ({ stream = "regulab", status = "draft", pick = null } = {}) => { setPostsAt({ status, pick }); go(stream === "linkedin" ? "li-post" : "post"); };
+
   let body;
   if (!configured) body = <Unconfigured />;
   // Bank idea / Bank post are ws.regulab; the LinkedIn segment is the same two pages fixed to LinkedIn (Wan, 16 Nov 2026).
@@ -486,7 +490,7 @@ export default function App() {
     openPost={(id) => { setFocusPost(id); go(tab === "li-idea" ? "li-post" : "post"); }} /> : gate(null);
   else if (tab === "post" || tab === "li-post") body = allowed ? <PostsTab key={tab} stream={tab === "li-post" ? "linkedin" : "regulab"}
     posts={posts} media={gens} log={log} brand={brand} user={user}
-    settings={settings} onToast={push} focusId={focusPost} setFocusId={setFocusPost} /> : gate(null);
+    settings={settings} onToast={push} focusId={focusPost} setFocusId={setFocusPost} at={postsAt} onArrived={() => setPostsAt(null)} /> : gate(null);
   else if (tab === "media") body = allowed ? <MediaTab user={user} gens={gens} prompts={prompts} onToast={push} go={go} /> : gate(null);
   else if (tab === "media-lib") body = allowed ? <ImageLibraryTab user={user} gens={gens} posts={posts} onToast={push} go={go} /> : gate(null);
   else if (tab === "design") body = allowed ? <DesignTab user={user} gens={gens} posts={posts} brand={brand} settings={settings} saveSetting={save} onToast={push} go={go} /> : gate(null);
@@ -515,8 +519,8 @@ export default function App() {
   else if (tab === "api") body = allowed ? <ApiTab settings={settings} save={save} onToast={push} go={go} /> : gate(null);
   else if (tab === "kredit") body = allowed ? <CreditTab settings={settings} save={save} onToast={push} /> : gate(null);
   else if (tab === "prestasi") body = allowed ? <PrestasiTab posts={posts} go={goWithPost} /> : gate(null);
-  else if (tab === "papan") body = allowed ? <HomeTab ideas={ideas} posts={posts} log={log} activity={activity} brand={brand} user={user} settings={settings} save={save} onToast={push}
-    go={goWithPost} /> : gate(null);
+  else if (tab === "papan") body = allowed ? <HomeTab ideas={ideas} posts={posts} media={gens} log={log} activity={activity} brand={brand} user={user} settings={settings} save={save} onToast={push}
+    go={goWithPost} openPosts={openPosts} /> : gate(null);
   else if (tab === "faq") body = allowed ? <FaqTab faqs={faqs} settings={settings} brand={brand} user={user} onToast={push}
     onPost={(r) => setIdeaFrom(faqIdea(r))} /> : gate(null);
   else if (tab === "log") body = allowed ? <LogTab log={activity} onOpen={(to) => goWithPost(to.tab, to.postId)} /> : gate(null);

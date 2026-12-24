@@ -1,172 +1,182 @@
 import { useEffect, useMemo, useState } from "react";
-import { Briefcase, CalendarPlus, GripVertical, Lock, Megaphone, X } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, GripVertical, X } from "lucide-react";
 import { useLang } from "../lib/i18n";
-import { canResend, coverage, moveCheck, refOf, slotsOf } from "../lib/slots";
+import { dayNames } from "../lib/brand";
+import { domainShort } from "../lib/domainWords";
+import { headline, standing } from "../lib/today";
+import { approveBy } from "../lib/postReview";
+import { addDays, canResend, coverage, moveCheck, myt, refOf, slotsOf } from "../lib/slots";
+import Mark, { MARKS } from "./PostMark";
 
-/* The schedule as a map (Wan, 3 Oct 2026: "map schedule so easy to see which slot have been filled, separate between
-   ws.regulab and LinkedIn, asingkan this segment visibly"). Two lanes, one under the other, each its own colour and
-   heading, four weeks of days in weekday columns, and inside every day one small tile per slot:
-     filled (posted / scheduled / approved / draft), empty (dashed: a click writes an idea for that slot), a slot that
-     already went by, and a day the stream does not post on. A tile is a button: a filled one opens the post.
+/* The schedule, one week at a time with every post's title in its slot (Wan, 24 Dec 2026: "build both A"). It was four weeks of small
+   tiles that said a slot was filled and not with what (3 Oct 2026), and a 21-day list under it. From lg up: seven day columns, a row a
+   slot. Below that: the seven days as buttons and the chosen day as a list. ws.regulab and LinkedIn each have their own (`only`).
 
    A draft or approved post can be MOVED (Wan, 3 Oct 2026: "allow us to drag and drop the post to dedicated time"): drag its
-   tile onto an empty slot of the same lane, or press the grip, then click an empty slot (a touch screen has no drag, and
-   Esc cancels). A post already scheduled in Buffer or posted is locked, because Buffer holds its time. A slot that is taken,
-   past, off the stream's days or not one of its slots refuses the drop and says why; the database refuses the same moves
+   card onto an empty slot of the same lane, or press the grip, then an empty slot; the week can be changed in between (a touch screen
+   has no drag, and Esc cancels). A post already scheduled in Buffer or posted is locked, because Buffer holds its time. A slot that is
+   taken, past, off the stream's days or not one of its slots refuses the drop and says why; the database refuses the same moves
    (supabase/026), so a second tab cannot slip one through. */
 
-const DAYS = { bm: ["Isn", "Sel", "Rab", "Kha", "Jum", "Sab", "Ahd"], en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] };
-const WEEKS = 4;
-
-/* Each lane has its own fixed colour (not the theme's accent, which the status tiles use): teal for ws.regulab, LinkedIn's own
-   blue for LinkedIn, so the two are told apart at a glance whatever theme is on. */
-const LANES = {
-  regulab: { name: "ws.regulab", sub: ["Facebook · Instagram · Threads melalui Buffer", "Facebook · Instagram · Threads through Buffer"], Icon: Megaphone,
-    head: "bg-[#0F766E] text-white", bar: "bg-[#0F766E]", text: "text-[#0F766E]", edge: "border-[#0F766E]", ring: "ring-[#0F766E]", tint: "bg-[#0F766E]/[0.04]" },
-  linkedin: { name: "LinkedIn", sub: ["Profil peribadi Wan melalui Composio", "Wan's own profile through Composio"], Icon: Briefcase,
-    head: "bg-[#0A66C2] text-white", bar: "bg-[#0A66C2]", text: "text-[#0A66C2]", edge: "border-[#0A66C2]", ring: "ring-[#0A66C2]", tint: "bg-[#0A66C2]/[0.04]" },
-};
+const WEEK = 7;
+const MIN_WEEK = -4, MAX_WEEK = 8;                         // as far as a post is ever placed ahead (nextFreeSlot: 60 days)
 const URGENT_DAYS = 3;                                    // an empty slot this close is a red flag; further out it is only room
-
-const TILE = {
-  posted: { cls: "bg-ink text-bg", mark: "✓", bm: "sudah keluar", en: "posted" },
-  scheduled: { cls: "bg-accent/20 text-accent border border-accent/50", mark: "●", bm: "dijadualkan", en: "scheduled" },
-  approved: { cls: "bg-ok/20 text-ok border border-ok/50", mark: "◐", bm: "diluluskan", en: "approved" },
-  draft: { cls: "bg-warn/15 text-warn border border-warn/50", mark: "✎", bm: "draf", en: "draft" },
+const MONTHS = { bm: ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogo", "Sep", "Okt", "Nov", "Dis"], en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] };
+const DAY3 = { bm: ["Ahd", "Isn", "Sel", "Rab", "Kha", "Jum", "Sab"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
+const LANES = { regulab: "ws.regulab", linkedin: "LinkedIn" };
+const LEGEND = ["posted", "scheduled", "approved", "draft"];
+const MOVABLE = ["draft", "approved"];
+const TINT = {
+  posted: "border-line bg-transparent text-muted", scheduled: "border-line bg-surface", approved: "border-ok/40 bg-ok/10", draft: "border-warn/50 bg-warn/10",
+  failed: "border-danger/50 bg-danger/5", missed: "border-danger/50 bg-danger/5",
 };
 
-export const LEGEND = ["posted", "scheduled", "approved", "draft"];
+/** The slot rows of a week: the stream's own slots, and any other time a post was given that week. */
+const rowsOf = (days, slots) => [...new Set([...slots, ...days.flatMap((d) => d.extra.map((p) => p.slot))])].sort();
+const postsAt = (d, slot) => [...(d.cells.find((c) => c.slot === slot)?.posts || []), ...d.extra.filter((p) => p.slot === slot)];
+const filledOf = (d) => d.cells.filter((c) => c.posts.length).length;
 
-const MOVABLE = ["draft", "approved"];
-
-function PostTile({ p, c, d, brand, onOpen, t, lang, canMove, drag, startDrag, endDrag, pick }) {
-  const tone = TILE[p.status] || TILE.draft;
-  const ref = refOf(p, brand) || p.id.slice(0, 6);
-  // a half-sent post whose channels are all settled may move too, scheduled or not: its failed channels then go again
-  const movable = canMove && (MOVABLE.includes(p.status) || canResend(p));
-  const mine = drag && drag.id === p.id;
-  const label = `${d.date} ${c.slot} · ${ref} · ${lang === "en" ? tone.en : tone.bm}${p.hook ? ` · ${p.hook}` : ""}`;
-  return (
-    <div draggable={movable} onDragStart={movable ? (e) => startDrag(e, p) : undefined} onDragEnd={movable ? endDrag : undefined}
-      title={movable ? `${label} · ${t("seret ke slot kosong untuk pindah", "drag to an empty slot to move it")}` : label}
-      className={`flex w-full items-center gap-0.5 rounded px-0.5 py-0.5 text-[10.5px] leading-tight ${tone.cls} ${c.clash ? "ring-2 ring-danger" : ""} ${
-        mine ? "opacity-40" : ""} ${movable ? "cursor-grab active:cursor-grabbing" : ""}`}>
-      {movable ? (
-        <button type="button" onClick={() => pick(p)} aria-label={t("Pindah post ini: pilih, kemudian klik slot kosong", "Move this post: pick it, then click an empty slot")}
-          className={`shrink-0 rounded p-0 hover:bg-bg/30 ${mine ? "bg-bg/40" : ""}`}><GripVertical size={11} aria-hidden="true" /></button>
-      ) : canMove ? (
-        <span className="shrink-0 opacity-70" title={t("Dikunci: sudah dijadualkan atau diterbitkan", "Locked: already scheduled or posted")}><Lock size={10} aria-hidden="true" /></span>
-      ) : null}
-      <span role="button" tabIndex={0} onClick={() => onOpen(p.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(p.id); } }}
-        className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1 text-left">
-        <span className="tabular-nums">{c.slot}</span>
-        <span aria-hidden="true">{c.clash ? `${c.posts.length}×` : tone.mark}</span>
-      </span>
-    </div>
-  );
-}
-
-/** One slot of one day: its posts (all of them, so a clash can be pulled apart), or an empty/past/off placeholder. */
-function Tile({ c, d, stream, brand, onOpen, onNewIdea, t, lang, urgent, canMove, drag, startDrag, endDrag, pick, picking, aim, onDropHere }) {
-  if (c.posts.length) {
-    return (
-      <div className="space-y-0.5">
-        {c.posts.map((p) => <PostTile key={p.id} p={p} c={c} d={d} brand={brand} onOpen={onOpen} t={t} lang={lang} canMove={canMove}
-          drag={drag} startDrag={startDrag} endDrag={endDrag} pick={pick} />)}
-      </div>
-    );
-  }
-  if (c.gap) {
-    const live = aim && aim.ok;                                       // a post is being moved and this empty slot would take it
-    return (
-      <button type="button"
-        onClick={() => (picking ? onDropHere(d.date, c.slot) : onNewIdea({ stream, date: d.date, slot: c.slot, domain: (d.domains || [])[0] || "" }))}
-        title={picking ? (live ? t("Pindahkan ke sini", "Move it here") : t("Slot ini tidak boleh menerima post itu", "This slot cannot take that post"))
-          : t("Kosong: tulis idea untuk slot ini", "Empty: write an idea for this slot")}
-        className={`flex w-full items-center justify-between gap-1 rounded border border-dashed px-1 py-0.5 text-left text-[10.5px] leading-tight ${
-          live ? "border-accent bg-accent/15 font-medium text-accent ring-2 ring-accent/50"
-            : urgent ? "border-danger/60 bg-danger/5 text-danger hover:border-accent hover:text-accent" : "border-line text-muted hover:border-accent hover:text-accent"}`}>
-        <span className="tabular-nums">{c.slot}</span>
-        {live ? <span aria-hidden="true">{t("letak", "drop")}</span> : <CalendarPlus size={10} aria-hidden="true" />}
-      </button>
-    );
-  }
-  return (
-    <span className="flex w-full items-center justify-between rounded px-1 py-0.5 text-[10.5px] leading-tight text-muted/70 line-through">
-      <span className="tabular-nums">{c.slot}</span></span>
-  );
-}
-
-function Lane({ stream, posts, brand, onOpen, onNewIdea, canMove, drag, dragPost, startDrag, endDrag, pick, onDropHere }) {
+function Lane({ stream, days, brand, onOpen, onNewIdea, canMove, drag, dragPost, startDrag, endDrag, pick, onDropHere, posts, filter, at, setAt, titled }) {
   const { t, lang } = useLang();
-  const lane = LANES[stream];
-  const days = useMemo(() => coverage({ posts, brand, stream, days: WEEKS * 7 }), [posts, brand, stream]);
-  const slots = slotsOf(brand, stream);
-  const lead = (days[0].dow + 6) % 7;                         // Monday-first columns: blanks before today's weekday
-  const cells = [...Array.from({ length: lead }, () => null), ...days];
-  const upcoming = days.flatMap((d) => (d.posting ? d.cells.filter((c) => !c.past) : []));
-  const filled = upcoming.filter((c) => c.posts.length).length;
-  const empty = upcoming.filter((c) => c.gap).length;
-  const soon = days.slice(0, URGENT_DAYS).flatMap((d) => d.cells.filter((c) => c.gap)).length;
-  const next = days.flatMap((d) => d.cells.filter((c) => c.gap).map((c) => ({ d, c })))[0];
-  const pct = upcoming.length ? Math.round((filled / upcoming.length) * 100) : 0;
-  const names = DAYS[lang === "en" ? "en" : "bm"];
-  const today = days[0].date;
+  const rows = rowsOf(days, slotsOf(brand, stream));
+  const names = dayNames();
   const dragHere = dragPost && (dragPost.stream || "regulab") === stream;       // only a post of THIS stream may land in this lane
-  // what a drag carries says whose lane it may land in. Read from the drag itself (its types are visible while it is over a
-  // target), never from React state, which is a render behind the first dragover and would refuse a quick drop
   const accepts = (e) => canMove && Array.from(e.dataTransfer.types || []).includes(`application/x-semasa-${stream}`);
-  const aimAt = (date, slot) => (dragHere ? moveCheck({ post: dragPost, date, slot, posts, brand }) : null);
+  const picking = !!(dragHere && drag.how === "pick");
+  const domains = (d) => (d.posting ? (d.domains || []).map((x) => domainShort(x, lang)).join(", ") : t("rehat", "off"));
+  const dayLabel = (d) => (d.today ? t("Hari ini", "Today") : names[d.dow]);
+  const newIdea = (d, slot) => onNewIdea({ stream, date: d.date, slot, domain: (d.domains || [])[0] || "" });
+
+  function grip(p) {
+    if (!canMove || !(MOVABLE.includes(p.status) || canResend(p))) return null;
+    const mine = drag && drag.id === p.id;
+    return (
+      <button type="button" onClick={() => pick(p)} aria-pressed={!!mine} title={t("Pindah: pilih, kemudian klik slot kosong", "Move: pick it, then click an empty slot")}
+        aria-label={t("Pindah post ini: pilih, kemudian klik slot kosong", "Move this post: pick it, then click an empty slot")}
+        className={`grid shrink-0 place-items-center rounded-lg text-muted hover:bg-ink/10 hover:text-ink max-lg:h-11 max-lg:w-8 lg:-mr-1 lg:h-6 lg:w-5 lg:opacity-0 lg:focus-visible:opacity-100 lg:group-hover:opacity-100 lg:[@media(hover:none)]:opacity-100 ${mine ? "!opacity-100 bg-ink/10" : ""}`}>
+        <GripVertical size={14} aria-hidden="true" /></button>
+    );
+  }
+  const dimmed = (state) => (filter === "all" || (filter === "draft" ? ["draft", "missed"].includes(state) : state === "empty") ? "" : "opacity-30");
+  const dropOn = (d, slot) => ({
+    onDragOver: (e) => { if (accepts(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } },
+    onDrop: (e) => { if (accepts(e)) { e.preventDefault(); onDropHere(d.date, slot, e.dataTransfer.getData("text/plain")); } },
+  });
+  /** What an empty slot is: room to write for, a place the post in hand may land, or nothing (it has passed, or is not a slot of this day). */
+  function emptyOf(d, i, slot) {
+    const c = d.cells.find((x) => x.slot === slot);
+    if (!c?.gap) return null;
+    const live = !!(dragHere && moveCheck({ post: dragPost, date: d.date, slot, posts, brand }).ok);
+    return { live, urgent: d.ahead >= 0 && d.ahead < URGENT_DAYS, act: () => (picking ? onDropHere(d.date, slot) : newIdea(d, slot)),
+      words: live ? t("Letak di sini", "Drop here") : t("Tulis idea", "Write an idea"),
+      say: `${dayLabel(d)} ${d.date.slice(8)}/${d.date.slice(5, 7)} ${slot}: ${live ? t("pindahkan post ke sini", "move the post here") : t("kosong, tulis idea untuk slot ini", "empty, write an idea for this slot")}` };
+  }
+  const emptyTone = (e) => (e.live ? "border-accent bg-accent/15 font-semibold text-accent ring-2 ring-accent/50" : e.urgent ? "border-danger/60 text-danger hover:bg-danger/5" : "border-line text-muted hover:border-accent hover:text-accent");
+  const sayPost = (p, d, slot, clash) => `${dayLabel(d)} ${d.date.slice(8)}/${d.date.slice(5, 7)} ${slot} · ${lang === "en" ? MARKS[standing(p)]?.[3] : MARKS[standing(p)]?.[2]} · ${headline(p) || refOf(p, brand)}${clash ? ` · ${t("dua post satu slot", "two posts on one slot")}` : ""}`;
+  /** "Draf, luluskan sebelum 06:20", with the day when the run is not on the slot's own. */
+  const deadline = (p) => {
+    const by = myt(approveBy(p.date, p.slot)), today = myt().date;
+    const day = by.date === today ? t("hari ini", "today") : by.date === addDays(today, 1) ? t("esok", "tomorrow") : `${by.date.slice(8)}/${by.date.slice(5, 7)}`;
+    return t("Draf, luluskan sebelum {s}, {d}", "Draft, approve before {s}, {d}", { s: by.time, d: day });
+  };
+  const chosen = days[Math.min(at, days.length - 1)];
 
   return (
-    <section className={`overflow-hidden rounded-card border-2 ${lane.edge} ${lane.tint}`} aria-label={lane.name}>
-      <header className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 ${lane.head}`}>
-        <span className="inline-flex items-center gap-1.5 text-base font-semibold"><lane.Icon size={16} /> {lane.name}</span>
-        <span className="text-[11px] opacity-90">{t(lane.sub[0], lane.sub[1])} · {slots.join(" · ")}</span>
-        <span className="ml-auto flex items-center gap-2 text-[12px]">
-          <span className="tabular-nums"><b>{filled}</b> / {upcoming.length} {t("slot terisi", "slots filled")}</span>
-          <span className="hidden h-2 w-28 overflow-hidden rounded-full bg-white/30 sm:block" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
-            aria-label={t("Slot terisi", "Slots filled")}><span className="block h-full bg-white" style={{ width: `${pct}%` }} /></span>
-          <span className="rounded-pill bg-white px-2 py-0.5 font-medium" style={{ color: soon ? "#b42318" : "#067647" }}>
-            {soon ? t("{n} kosong dalam {d} hari", "{n} empty in the next {d} days", { n: soon, d: URGENT_DAYS }) : t("{d} hari seterusnya penuh", "next {d} days full", { d: URGENT_DAYS })}</span>
-        </span>
-      </header>
-      {next && (
-        <p className="px-3 pb-1 text-[11px] text-muted">{t("Slot kosong seterusnya:", "Next empty slot:")}{" "}
-          <button type="button" className="font-medium underline" onClick={() => onNewIdea({ stream, date: next.d.date, slot: next.c.slot, domain: (next.d.domains || [])[0] || "" })}>
-            {names[(next.d.dow + 6) % 7]} {next.d.date.slice(8)}/{next.d.date.slice(5, 7)} {next.c.slot}</button></p>
-      )}
-      <div className="overflow-x-auto px-2 pb-2.5">
-        <div className="grid min-w-[34rem] grid-cols-7 gap-1">
-          {names.map((n, i) => <span key={n} className={`pb-0.5 text-center text-[10.5px] font-medium ${i >= 5 ? "text-muted/70" : "text-muted"}`}>{n}</span>)}
-          {cells.map((d, i) => d === null
-            ? <span key={`b${i}`} />
-            : (
-              <div key={d.date} className={`min-w-0 rounded-tile p-1 ${d.posting ? "bg-surface" : "bg-surface-2/60"} ${d.date === today ? `ring-2 ${lane.ring}` : "border border-line"}`}>
-                <p className="mb-0.5 flex items-baseline justify-between text-[10.5px]">
-                  <span className={`font-semibold tabular-nums ${d.date === today ? lane.text : ""}`}>{d.date.slice(8)}{d.date.slice(8) === "01" || i === lead ? `/${d.date.slice(5, 7)}` : ""}</span>
-                  {!d.posting && <span className="text-muted">{t("rehat", "off")}</span>}
-                </p>
-                {d.posting ? (
-                  <div className="space-y-0.5">
-                    {d.cells.map((c) => (
-                      <div key={c.slot}
-                        onDragOver={(e) => { if (accepts(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
-                        onDrop={(e) => { if (accepts(e)) { e.preventDefault(); onDropHere(d.date, c.slot, e.dataTransfer.getData("text/plain")); } }}>
-                        <Tile c={c} d={d} stream={stream} brand={brand} onOpen={onOpen} onNewIdea={onNewIdea} t={t} lang={lang}
-                          urgent={days.indexOf(d) < URGENT_DAYS} canMove={canMove} drag={drag} startDrag={startDrag} endDrag={endDrag} pick={pick}
-                          picking={!!(dragHere && drag.how === "pick")} aim={c.gap ? aimAt(d.date, c.slot) : null} onDropHere={onDropHere} />
+    <section aria-label={LANES[stream]} data-schedule-lane={stream}>
+      {titled && <h2 className="mb-2 font-sans text-base font-semibold">{LANES[stream]}</h2>}
+
+      {/* lg and up: the week as a grid */}
+      <div className="hidden grid-cols-[48px_repeat(7,minmax(0,1fr))] gap-1.5 lg:grid" data-week-grid>
+        <span />
+        {days.map((d) => (
+          <div key={d.date} className={`rounded-tile px-2.5 pb-1.5 pt-2 text-[13px] ${d.today ? "bg-[#0F766E]/15" : ""}`} aria-current={d.today ? "date" : undefined}>
+            <b className="block truncate font-semibold tabular-nums">{dayLabel(d)} {d.date.slice(8)}/{d.date.slice(5, 7)}</b>
+            <span className="block truncate text-xs tabular-nums text-muted" title={domains(d)}>{d.posting && `${filledOf(d)}/${d.cells.length}`}{d.posting && domains(d) ? " · " : ""}{domains(d)}</span>
+          </div>
+        ))}
+        {rows.map((slot) => (
+          <div key={slot} className="contents">
+            <span className="pt-2.5 text-right text-xs tabular-nums text-muted">{slot}</span>
+            {days.map((d, i) => {
+              const here = postsAt(d, slot);
+              const e = here.length ? null : emptyOf(d, i, slot);
+              return (
+                <div key={d.date} className="flex min-w-0 flex-col gap-1" {...dropOn(d, slot)}>
+                  {here.map((p) => {
+                    const s = standing(p);
+                    const movable = canMove && (MOVABLE.includes(p.status) || canResend(p));
+                    return (
+                      <div key={p.id} draggable={movable} onDragStart={movable ? (ev) => startDrag(ev, p) : undefined} onDragEnd={movable ? endDrag : undefined} data-cell={s}
+                        className={`group flex min-h-[62px] flex-1 items-start rounded-xl border px-2 py-1.5 text-xs transition-opacity ${TINT[s] || TINT.draft} ${here.length > 1 ? "ring-2 ring-danger" : ""} ${
+                          drag && drag.id === p.id ? "opacity-40" : dimmed(s)} ${movable ? "cursor-grab active:cursor-grabbing" : "hover:border-accent/60"}`}>
+                        <button type="button" onClick={() => onOpen(p.id)} title={headline(p)} aria-label={sayPost(p, d, slot, here.length > 1)} className="flex min-w-0 flex-1 cursor-pointer items-start gap-1.5 self-stretch text-left leading-[1.35]">
+                          <Mark state={s} size={14} className="mt-px" />
+                          <span className="line-clamp-3 min-w-0 [overflow-wrap:anywhere]">{headline(p) || t("(tiada cangkuk)", "(no hook)")}</span>
+                        </button>
+                        {grip(p)}
                       </div>
-                    ))}
-                    {d.extra.map((p) => (
-                      <button key={p.id} type="button" onClick={() => onOpen(p.id)} title={`${p.date} ${p.slot} · ${p.hook || ""}`}
-                        className={`flex w-full items-center justify-between rounded px-1 py-0.5 text-left text-[10.5px] ${(TILE[p.status] || TILE.draft).cls}`}>
-                        <span className="tabular-nums">{p.slot}</span><span aria-hidden="true">{(TILE[p.status] || TILE.draft).mark}</span></button>
-                    ))}
-                  </div>
-                ) : <p className="py-2 text-center text-[10px] text-muted">{t("tiada post", "no posting")}</p>}
-              </div>
-            ))}
+                    );
+                  })}
+                  {e && (
+                    <button type="button" onClick={e.act} aria-label={e.say} data-cell="empty" className={`flex min-h-[62px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed px-2 text-xs transition-opacity ${emptyTone(e)} ${e.live ? "" : dimmed("empty")}`}>
+                      <CalendarPlus size={14} aria-hidden="true" className="shrink-0" /> {e.words}</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      {/* below lg: the days as buttons, the chosen day as a list */}
+      <div className="lg:hidden" data-week-days>
+        <div className="grid grid-cols-7 gap-1" role="group" aria-label={t("Hari", "Day")}>
+          {days.map((d, i) => {
+            const on = d.date === chosen.date;
+            const hole = d.cells.some((c) => c.gap) && d.ahead >= 0 && d.ahead < URGENT_DAYS;
+            return (
+              <button key={d.date} type="button" onClick={() => setAt(i)} aria-pressed={on} data-day={d.date}
+                aria-label={`${dayLabel(d)} ${d.date.slice(8)}/${d.date.slice(5, 7)}: ${t("{f} daripada {n} slot terisi", "{f} of {n} slots filled", { f: filledOf(d), n: d.cells.length })}`}
+                className={`min-h-[62px] rounded-tile py-1 text-xs font-medium ${on ? "bg-[#0F766E] text-white" : "bg-surface-2 text-muted"}`}>
+                {DAY3[lang === "en" ? "en" : "bm"][d.dow]}<b className={`block text-base font-semibold tabular-nums ${on ? "" : "text-ink"}`}>{Number(d.date.slice(8))}</b>
+                <span className={`tabular-nums ${hole && !on ? "text-danger" : ""}`}>{d.posting ? `${filledOf(d)}/${d.cells.length}` : "–"}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="semasa-card mt-3.5 overflow-hidden rounded-card border border-line/80 bg-surface pt-3.5 shadow-card">
+          <div className="px-3.5 pb-3">
+            <h3 className="font-sans text-[17px] font-semibold">{dayLabel(chosen)}, {chosen.date.slice(8)}/{chosen.date.slice(5, 7)}</h3>
+            <p className="text-[13px] tabular-nums text-muted">{chosen.posting ? t("{f}/{n} slot terisi", "{f}/{n} slots filled", { f: filledOf(chosen), n: chosen.cells.length }) : ""}{chosen.posting && domains(chosen) ? " · " : ""}{domains(chosen)}</p>
+          </div>
+          <ol>
+            {rows.flatMap((slot) => {
+              const here = postsAt(chosen, slot);
+              const e = here.length ? null : emptyOf(chosen, days.indexOf(chosen), slot);
+              if (e) return [(
+                <li key={slot} className="border-t border-line px-3.5">
+                  <button type="button" onClick={e.act} aria-label={e.say} data-cell="empty" className={`grid min-h-[60px] w-full grid-cols-[42px_minmax(0,1fr)_20px] items-center gap-2.5 text-left text-[13px] font-semibold ${e.live ? "text-accent" : e.urgent ? "text-danger" : "text-muted"}`}>
+                    <span className="font-normal tabular-nums text-muted">{slot}</span>{e.live ? e.words : t("Kosong: tulis idea", "Empty: write an idea")}<CalendarPlus size={18} aria-hidden="true" /></button></li>
+              )];
+              return here.map((p) => {
+                const s = standing(p);
+                return (
+                  <li key={p.id} className={`flex items-center gap-1 border-t border-line px-3.5 ${drag && drag.id === p.id ? "opacity-40" : ""}`} data-cell={s}>
+                    <button type="button" onClick={() => onOpen(p.id)} aria-label={sayPost(p, chosen, slot, here.length > 1)} className="grid min-h-[60px] min-w-0 flex-1 grid-cols-[42px_minmax(0,1fr)_20px] items-center gap-2.5 py-2 text-left text-[13px]">
+                      <span className="tabular-nums text-muted">{slot}</span>
+                      <span className={`min-w-0 leading-snug [overflow-wrap:anywhere] ${s === "posted" ? "text-muted" : "font-medium"}`}>{headline(p) || t("(tiada cangkuk)", "(no hook)")}
+                        {here.length > 1 && <span className="block text-xs text-danger">{t("dua post satu slot", "two posts on one slot")}</span>}
+                        {s === "draft" && <span className="block text-xs text-warn">{deadline(p)}</span>}
+                        {["failed", "missed"].includes(s) && <span className="block text-xs text-danger">{lang === "en" ? MARKS[s][3] : MARKS[s][2]}</span>}</span>
+                      <Mark state={s} size={18} />
+                    </button>
+                    {grip(p)}
+                  </li>
+                );
+              });
+            })}
+            {!rows.some((slot) => postsAt(chosen, slot).length || emptyOf(chosen, days.indexOf(chosen), slot)) && <li className="border-t border-line px-3.5 py-4 text-[13px] text-muted">{t("Tiada post pada hari ini.", "No posts on this day.")}</li>}
+          </ol>
         </div>
       </div>
     </section>
@@ -174,9 +184,13 @@ function Lane({ stream, posts, brand, onOpen, onNewIdea, canMove, drag, dragPost
 }
 
 /** Both streams, each in its own lane, or the one lane named by `only` (the ws.regulab and LinkedIn pages each show their own).
-    `onMove(post, date, slot)` moves a post (it explains a refusal itself); without it the map is read-only. */
-export default function ScheduleMap({ posts, brand, onOpen, onNewIdea, onMove, only = "" }) {
+    `onMove(post, date, slot)` moves a post (it explains a refusal itself); without it the week is read-only. `menu` is drawn at the end
+    of the week's bar. */
+export default function ScheduleMap({ posts, brand, onOpen, onNewIdea, onMove, only = "", menu = null }) {
   const { t, lang } = useLang();
+  const [week, setWeek] = useState(0);
+  const [at, setAt] = useState(0);                                  // the day shown below lg, counted from the week's first
+  const [filter, setFilter] = useState("all");
   const [drag, setDrag] = useState(null);                           // {id, how: "drag" | "pick"}: the post in hand
   const dragPost = drag ? posts.find((p) => p.id === drag.id) || null : null;
   const stop = () => setDrag(null);
@@ -187,6 +201,16 @@ export default function ScheduleMap({ posts, brand, onOpen, onNewIdea, onMove, o
     return () => window.removeEventListener("keydown", onKey);
   }, [drag]);
   useEffect(() => { if (drag && !dragPost) setDrag(null); }, [drag, dragPost]);     // the post went away (a refresh, another tab)
+
+  const daysOf = useMemo(() => Object.fromEntries(Object.keys(LANES).map((stream) => [stream,
+    coverage({ posts, brand, stream, days: WEEK, from: week * WEEK }).map((d, i) => ({ ...d, ahead: week * WEEK + i, today: week === 0 && i === 0 }))])), [posts, brand, week]);
+  const seen = Object.keys(LANES).filter((s) => !only || s === only).flatMap((s) => daysOf[s]);
+  const drafts = seen.reduce((n, d) => n + [...d.cells.flatMap((c) => c.posts), ...d.extra].filter((p) => p.status === "draft").length, 0);
+  const empty = seen.reduce((n, d) => n + d.cells.filter((c) => c.gap).length, 0);
+  const [first, last] = [seen[0].date, seen[WEEK - 1].date];
+  const mon = (iso) => MONTHS[lang === "en" ? "en" : "bm"][Number(iso.slice(5, 7)) - 1];
+  const span = `${Number(first.slice(8))}${first.slice(5, 7) === last.slice(5, 7) ? "" : ` ${mon(first)}`} ${t("hingga", "to")} ${Number(last.slice(8))} ${mon(last)}`;
+  const turn = (n) => { setWeek((w) => Math.min(MAX_WEEK, Math.max(MIN_WEEK, n === 0 ? 0 : w + n))); setAt(0); };
 
   const canMove = typeof onMove === "function";
   const startDrag = (e, p) => {
@@ -202,36 +226,43 @@ export default function ScheduleMap({ posts, brand, onOpen, onNewIdea, onMove, o
     if (post && canMove) await onMove(post, date, slot);
   };
   const lane = (stream) => (
-    <Lane stream={stream} posts={posts} brand={brand} onOpen={onOpen} onNewIdea={onNewIdea} canMove={canMove} drag={drag} dragPost={dragPost}
-      startDrag={startDrag} endDrag={stop} pick={pick} onDropHere={dropHere} />
+    <Lane stream={stream} days={daysOf[stream]} posts={posts} brand={brand} onOpen={onOpen} onNewIdea={onNewIdea} canMove={canMove} drag={drag} dragPost={dragPost}
+      startDrag={startDrag} endDrag={stop} pick={pick} onDropHere={dropHere} filter={filter} at={at} setAt={setAt} titled={!only} />
   );
+  const round = "grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink hover:bg-surface-2 disabled:opacity-40 lg:h-10 lg:w-10";
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted" aria-label={t("Petunjuk", "Legend")}>
-        <b className="text-ink">{t("Peta jadual · 4 minggu", "Schedule map · 4 weeks")}</b>
-        {LEGEND.map((k) => <span key={k} className="inline-flex items-center gap-1"><span className={`inline-block rounded px-1 text-[10px] ${TILE[k].cls}`}>{TILE[k].mark}</span> {lang === "en" ? TILE[k].en : TILE[k].bm}</span>)}
-        <span className="inline-flex items-center gap-1"><span className="inline-block rounded border border-dashed border-line px-1 text-[10px]">+</span> {t("kosong (klik untuk tulis idea; merah = dalam 3 hari)", "empty (click to write an idea; red = within 3 days)")}</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block rounded px-1 text-[10px] text-muted/70 line-through">08:00</span> {t("sudah lepas", "already past")}</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block rounded ring-2 ring-danger px-1 text-[10px]">2×</span> {t("dua post satu slot", "two posts on one slot")}</span>
-        {canMove && <span className="inline-flex items-center gap-1"><GripVertical size={11} aria-hidden="true" /> {t("seret draf atau post diluluskan ke slot kosong", "drag a draft or approved post onto an empty slot")}</span>}
-        {canMove && <span className="inline-flex items-center gap-1"><Lock size={10} aria-hidden="true" /> {t("dikunci: sudah dijadualkan", "locked: already scheduled")}</span>}
+      <div className="flex items-center gap-2" data-week-bar>
+        <button type="button" className={round} disabled={week <= MIN_WEEK} onClick={() => turn(-1)} aria-label={t("Minggu sebelumnya", "Previous week")}><ChevronLeft size={16} aria-hidden="true" /></button>
+        <button type="button" className={round} disabled={week >= MAX_WEEK} onClick={() => turn(1)} aria-label={t("Minggu seterusnya", "Next week")}><ChevronRight size={16} aria-hidden="true" /></button>
+        <h2 className="min-w-0 flex-1 px-1 font-sans text-base font-semibold tabular-nums sm:flex-none sm:px-2 sm:text-lg" aria-live="polite">{span}</h2>
+        {week !== 0 && <button type="button" onClick={() => turn(0)} className="inline-flex min-h-[44px] shrink-0 items-center rounded-pill border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2 lg:min-h-[40px]">{t("Hari ini", "Today")}</button>}
+        <div className="ml-auto hidden gap-1.5 lg:flex" role="group" aria-label={t("Tonjolkan", "Highlight")}>
+          {[["all", t("Semua", "All")], ["draft", `${t("Draf", "Drafts")} · ${drafts}`], ["empty", `${t("Kosong", "Empty")} · ${empty}`]].map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={`min-h-[36px] rounded-pill px-3.5 text-[13px] font-medium tabular-nums ${filter === k ? "bg-ink text-bg" : "bg-surface-2 text-muted hover:text-ink"}`}>{l}</button>
+          ))}
+        </div>
+        {menu}
       </div>
-      {/* fixed, never in the page's flow: a banner that pushed the lanes down would move the target from under the pointer */}
+      {/* fixed, never in the page's flow: a banner that pushed the week down would move the target from under the pointer */}
       {drag && dragPost && (
-        <div role="status" className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-tile border border-accent/60 bg-surface px-3 py-2 text-[12px] shadow-lift">
+        <div role="status" className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-tile border border-accent/60 bg-surface px-3 py-2 text-[13px] shadow-lift lg:bottom-3">
           <span className="min-w-0 flex-1">
-            {t("Memindahkan", "Moving")} <b>{refOf(dragPost, brand) || dragPost.id.slice(0, 6)}</b>{dragPost.hook ? ` · ${String(dragPost.hook).slice(0, 70)}` : ""}.{" "}
-            {t("Letakkan pada slot kosong yang bergaris putus-putus dalam lorong", "Drop it on a dashed empty slot in the")}{" "}
-            <b>{(dragPost.stream || "regulab") === "linkedin" ? "LinkedIn" : "ws.regulab"}</b>
-            {dragPost.status === "approved" && ` · ${t("selepas dipindah ia kembali ke draf: luluskan semula", "after the move it goes back to draft: approve it again")}`}
-            {canResend(dragPost) && ` · ${t("hanya saluran yang gagal dihantar semula", "only the failed channels are sent again")}`}
+            {t("Memindahkan", "Moving")} <b>{headline(dragPost).slice(0, 70) || refOf(dragPost, brand)}</b>.{" "}
+            {t("Pilih slot kosong. Untuk minggu lain, guna anak panah di atas.", "Choose an empty slot. For another week, use the arrows at the top.")}
+            {dragPost.status === "approved" && ` ${t("Selepas dipindah ia kembali ke draf: luluskan semula.", "After the move it goes back to draft: approve it again.")}`}
+            {canResend(dragPost) && ` ${t("Hanya saluran yang gagal dihantar semula.", "Only the failed channels are sent again.")}`}
           </span>
-          <button type="button" onClick={stop} className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2 py-0.5 hover:border-accent">
-            <X size={11} aria-hidden="true" /> {t("Batal (Esc)", "Cancel (Esc)")}</button>
+          <button type="button" onClick={stop} className="inline-flex min-h-[44px] items-center gap-1 rounded-pill border border-line bg-surface px-3 hover:border-accent lg:min-h-[32px]">
+            <X size={13} aria-hidden="true" /> {t("Batal", "Cancel")}</button>
         </div>
       )}
       {only !== "linkedin" && lane("regulab")}
       {only !== "regulab" && lane("linkedin")}
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t("Petunjuk", "Legend")}>
+        {LEGEND.map((k) => <span key={k} className="inline-flex items-center gap-1.5"><Mark state={k} size={14} /> {lang === "en" ? MARKS[k][3] : MARKS[k][2]}</span>)}
+        <span className="inline-flex items-center gap-1.5"><CalendarPlus size={14} aria-hidden="true" /> {t("kosong (merah: dalam 3 hari)", "empty (red: within 3 days)")}</span>
+      </p>
     </div>
   );
 }

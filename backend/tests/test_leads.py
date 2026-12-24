@@ -1,0 +1,262 @@
+"""People asking in public for a service ws.regulab offers (Wan, 25 Dec 2026): judged once, a card to Wan, nothing ever posted."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from test_telegram_bot import CHAT, Bot, store, tap
+
+from semasa import db, leads, threads_web
+from semasa import telegram_bot as tb
+
+NOW = datetime(2026, 12, 25, 4, 20, tzinfo=UTC)  # 12:20 in Malaysia
+ASK = "Mencari consultant yg boleh bantu kami dapat sijil halal untuk kilang biskut"
+NEWS = "JAKIM keluarkan kenyataan tentang sijil halal hari ini"
+
+
+def raw(code, text, who="aminah", hours=5):
+    return {"href": f"/@{who}/post/{code}", "datetime": (NOW - timedelta(hours=hours)).isoformat(), "counts": {}, "body": [text]}
+
+
+class Page:
+    """Threads' search page: the same posts for every subject, as the real one often shows."""
+
+    url = "https://www.threads.com/search"
+
+    def __init__(self, *rows, fail=False):
+        self.rows, self.fail, self.opened = list(rows), fail, []
+        self.mouse = type("M", (), {"wheel": lambda *_: None})()
+
+    def goto(self, url, **_):
+        self.opened.append(url)
+        if self.fail:
+            raise TimeoutError("slow")
+
+    def wait_for_timeout(self, _):
+        pass
+
+    def evaluate(self, _):
+        return self.rows
+
+
+class LLM:
+    """Judges by the words in the post, and writes the reply it is given."""
+
+    def __init__(self, *replies, need="halal", lang="bm", skip=()):
+        self.replies, self.need, self.lang, self.skip, self.judged, self.wrote = list(replies), need, lang, skip, [], []
+
+    def chat_json(self, system, user, **_):
+        if "Find the few people" in system:
+            self.judged.append((system, user))
+            posts = user.split("POST ")[1:]
+            return {
+                "items": [
+                    {
+                        "i": i,
+                        "who": "buyer",
+                        "need": self.need,
+                        "sure": "high",
+                        "wants": "Mahu consultant sijil halal",
+                        "lang": self.lang,
+                    }
+                    if "consultant" in p
+                    else {"i": i, "who": "other"}
+                    for i, p in enumerate(posts)
+                    if i not in self.skip
+                ]
+            }
+        self.wrote.append(user)
+        return {
+            "reply": self.replies.pop(0)
+            if self.replies
+            else "Boleh, kami di ws.regulab bantu urusan sijil halal kilang. DM kami ya."
+        }
+
+
+def st(**kw):
+    return store(**{leads.TABLE: [], "semasa_faqs": [], **kw})
+
+
+def go(s, page, llm=None, bot=None, now=NOW, **kw):
+    return leads.run(s, now, llm=llm or LLM(), bot=bot or Bot(), link={"chat_id": CHAT}, opener=lambda: page, **kw)
+
+
+def buttons(m):
+    return [b for row in m["reply_markup"]["inline_keyboard"] for b in row]
+
+
+def test_a_buyer_becomes_one_card_with_the_link_and_a_reply_to_copy_and_the_news_does_not():
+    s, bot, page = st(), Bot(), Page(raw("A1", ASK), raw("B2", NEWS, who="berita"))
+    out = go(s, page, bot=bot)
+    assert "2 new, 2 judged, 1 lead(s)" in out and "1 card(s) sent" in out
+    assert ASK not in out and "aminah" not in out  # the log is public
+    card = bot.sent()[-1]
+    assert ASK in card["text"] and "@aminah" in card["text"] and "sijil halal JAKIM" in card["text"]
+    by = {b["text"]: b for b in buttons(card)}
+    assert by["🔗 Buka post"]["url"] == "https://www.threads.com/@aminah/post/A1"
+    assert by["📋 Salin balasan"]["copy_text"]["text"] in card["text"]
+    news = next(r for r in s.tables[leads.TABLE] if r["status"] == "not")
+    assert news["body"] == "" and news["author"] is None, "a stranger's words are not kept for nothing"
+    # the next run reads the same page: nothing is judged or sent again
+    llm, bot2 = LLM(), Bot()
+    assert "0 new, 0 judged" in go(s, page, llm=llm, bot=bot2) and not llm.judged and not bot2.sent()
+
+
+def test_only_fresh_posts_of_other_people_are_read_and_the_subjects_take_turns():
+    s = st(**{db.SETTINGS: [{"key": "leads", "value": {"next": 12}}]})
+    page = Page(raw("OLD", ASK, hours=24 * 15), raw("OWN", ASK, who="ws.regulab"), raw("NEW", ASK))
+    go(s, page)
+    assert [r["url"][-3:] for r in s.tables[leads.TABLE]] == ["NEW"]
+    assert len(page.opened) == leads.TOPICS_PER_RUN and all("filter=recent" in u for u in page.opened)
+    assert "q=usahawan" in page.opened[0] and "q=sijil%20halal" in page.opened[4]
+    assert leads.load(s)["next"] == 4
+    seen, at = set(), 0
+    for _ in range(2):
+        words, at = leads.topics_now({"next": at})
+        seen |= set(words)
+    assert seen == set(leads.TOPICS)
+
+
+def test_no_card_at_night_it_waits_for_the_morning():
+    s, bot = st(), Bot()
+    assert "1 lead(s)" in go(s, Page(raw("A1", ASK)), bot=bot, now=NOW + timedelta(hours=12)) and not bot.sent()  # 00:20
+    assert leads.tell(s, bot, CHAT, NOW + timedelta(hours=20)) == 1
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "Boleh, kami uruskan. Harga RM3000 sahaja.",
+        "Kami jamin lulus!",
+        "Hubungi 0123456789 ya.",
+        "Tengok www.contoh.com",
+        "Sijil siap dalam 30 hari.",
+        "x" * 251,
+        "Kami bisa bantu perusahaan anda",
+    ],
+)
+def test_a_reply_with_a_price_a_promise_a_contact_or_an_unsourced_figure_is_never_offered(bad):
+    row = {"body": ASK, "need": "halal", "lang": "bm"}
+    got = leads.write(LLM(bad, bad), row, [])
+    assert got["draft"] == leads.plain_reply(row) and got["based_on"] == ""
+
+
+def test_a_figure_from_the_faq_may_be_used_and_no_model_still_gives_a_reply():
+    bank = [
+        {
+            "title": "Berapa lama rekod sijil halal kilang disimpan?",
+            "body": "Rekod sijil halal kilang disimpan 3 tahun.",
+            "instrument": "",
+        }
+    ]
+    said = "Untuk sijil halal kilang, rekod perlu simpan 3 tahun. Kami boleh bantu, DM kami ya."
+    row = {"body": ASK, "need": "halal", "lang": "bm"}
+    assert leads.write(LLM(said), row, bank) == {"draft": said, "based_on": f"FAQ: {bank[0]['title']}"}
+    assert leads.write(None, row, bank)["draft"] == leads.plain_reply(row)
+
+
+@pytest.mark.parametrize("need", list(leads.SERVICES))
+@pytest.mark.parametrize("lang", ["bm", "en"])
+def test_the_plain_reply_passes_its_own_check_for_every_service(need, lang):
+    assert leads.wrong(leads.plain_reply({"need": need, "lang": lang}), "") == ""
+
+
+def test_a_post_the_model_leaves_out_is_asked_again_then_let_go():
+    s, page = st(), Page(raw("A1", ASK))
+    for left in (1, 1, 0):
+        assert f"{left} for the next run" in go(s, page, llm=LLM(skip=(0,)))
+    assert s.tables[leads.TABLE][0]["status"] == "not"
+    assert leads.judge(LLM(), []) == {}
+    odd = type(
+        "L",
+        (),
+        {
+            "chat_json": lambda *_a, **_k: {
+                "items": [{"i": 9, "who": "buyer"}, {"i": "x"}, "no", {"i": 0, "who": "buyer", "need": "visa"}]
+            }
+        },
+    )()
+    assert leads.judge(odd, [{"platform": "threads", "body": "a"}]) == {0: {"lead": False}}
+
+
+def test_the_buttons_post_nothing_and_a_refused_lead_teaches_the_next_run():
+    s, bot, page = st(), Bot(), Page(raw("A1", ASK))
+    go(s, page, bot=bot)
+    i = s.tables[leads.TABLE][0]["id"] = 7  # the database numbers its rows
+    assert (
+        leads.tap(s, bot, CHAT, 5, f"re:{i}", NOW, llm=LLM("Hai, kami boleh tengok permohonan halal kilang anda. DM kami."))
+        == "lead rewritten"
+    )
+    assert "permohonan halal kilang" in bot.sent()[-1]["text"]
+    s.tables["semasa_telegram_inbox"] = [tap(1, f"ld:no:{i}")]
+    row = s.tables["semasa_telegram_inbox"][0]
+    assert tb.handle_callback(s, bot, {"chat_id": CHAT, "user_id": "u"}, row, NOW) == "lead refused"
+    assert (
+        leads.tap(s, bot, CHAT, 5, f"ok:{i}", NOW) == "lead closed" and leads.tap(s, bot, CHAT, 5, "ok:abc", NOW) == "lead closed"
+    )
+    llm = LLM()
+    go(s, Page(raw("C3", ASK)), llm=llm)
+    assert ASK[:60] in llm.judged[0][0]
+    src = Path(leads.__file__).read_text()
+    assert not any(w in src for w in ("senders", "zernio", ".click(", ".fill(")), "it can never write to a platform"
+
+
+def test_prospek_shows_the_waiting_ones_again_and_says_when_there_are_none():
+    s, bot = st(), Bot()
+    assert leads.tell(s, bot, CHAT, NOW, again=True) == 0 and "Tiada prospek" in bot.sent()[-1]["text"]
+    go(s, Page(*[raw(f"A{i}", f"{ASK} {i}") for i in range(7)]), bot=Bot())
+    assert leads.tell(s, bot, CHAT, NOW, again=True) == 5 and "Ada 2 lagi" in bot.sent()[-1]["text"]
+    assert "prospek" in [c for c, _ in tb.COMMANDS]
+
+
+def test_a_page_that_gave_nothing_is_reported_and_never_passes_for_nobody_asked():
+    s = st(semasa_log=[])
+    assert "(TimeoutError" in go(s, Page(fail=True)) and any(
+        r.get("event") == "leads.not_read" or "leads.not_read" in json.dumps(r, default=str) for r in s.tables["semasa_log"]
+    )
+
+
+def test_the_sweeps_other_posts_are_judged_too_and_threads_is_left_to_this_reader():
+    s = st()
+    cand = {
+        "platform": "reddit",
+        "url": "https://www.reddit.com/r/malaysia/1",
+        "title": ASK,
+        "text": "Ada cadangan?",
+        "published_at": NOW,
+    }
+    n = leads.offer(
+        s,
+        [cand, {**cand, "platform": "threads", "url": "t"}, {**cand, "url": "o", "published_at": NOW - timedelta(days=20)}],
+        NOW,
+    )
+    assert n == 1 and s.tables[leads.TABLE][0]["body"] == f"{ASK}\nAda cadangan?"
+    assert "1 lead(s)" in go(s, Page())
+
+
+def test_dry_and_switched_off_write_nothing():
+    s = st()
+    assert "1 lead(s) (dry" in go(s, Page(raw("A1", ASK)), dry=True) and not s.tables[leads.TABLE]
+    leads.save(s, enabled=False)
+    page = Page(raw("A1", ASK))
+    assert go(s, page) == "Leads: switched off" and not page.opened
+
+
+def test_old_rows_are_closed_and_deleted():
+    s = st(
+        **{
+            leads.TABLE: [
+                {"id": 1, "status": "waiting", "created_at": (NOW - timedelta(days=20)).isoformat()},
+                {"id": 2, "status": "done", "created_at": (NOW - timedelta(days=50)).isoformat()},
+            ]
+        }
+    )
+    leads.tidy(s, NOW)
+    assert [(r["id"], r["status"]) for r in s.tables[leads.TABLE]] == [(1, "old")]
+
+
+def test_the_reader_address_is_threads_own():
+    assert threads_web.BASE == "https://www.threads.com"

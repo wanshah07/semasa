@@ -198,6 +198,7 @@ PLAIN_VOICE = (
     "  \"Notifikasi sebelum jual pasaran.\" -> \"Buat notifikasi dulu, baru jual.\"")
 
 
+MAX_PICTURES: int = RULES["max_pictures"]      # what Facebook and Threads take on one post, every page counted
 MAX_POINTS = 5            # points on ONE slide; the number of slides has no limit (Wan, 9 Nov 2026)
 
 
@@ -566,6 +567,10 @@ def scan(post: dict[str, Any], brand: dict[str, Any] | None = None,
                             "Draw them again (Jana slaid) so what is sent is what was checked.")
     elif slides and not drawn:
         add(False, "Slides", "written but not drawn yet. Only drawn slides are sent.")
+    pictures = sum(int(m.get("pictures") or 0) for m in (post.get("media") or []) if isinstance(m, dict))
+    if stream != "linkedin" and pictures > MAX_PICTURES:
+        add(False, "Pictures", f"{pictures} pictures, and Facebook and Threads take {MAX_PICTURES} at most. "
+                               "Take a slide out and draw them again (Jana slaid).")
 
     flags.extend(fact_flags(post))
     if stream == "regulab" and post.get("domain") == "fatwa":

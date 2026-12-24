@@ -403,7 +403,7 @@ def test_attached_to_a_post_it_is_added_never_replacing_the_posts_pictures():
 
 def test_the_threads_set_is_judged_by_the_post_rules_like_other_artwork():
     entry = publisher.scan_entry({"mode": "slides", "meta": {"design": "threads", "slides": PAGES}})
-    assert entry == {"alt": "", "artwork": PAGES}
+    assert entry == {"alt": "", "pictures": 0, "artwork": PAGES}
     # a post carries a caption on every platform of its stream; without one the scan says "empty" for the caption, which is not
     # what this test is about, so the post is given one that passes
     caption = {p: "Notifikasi ialah pendaftaran, bukan kelulusan." for p in compliance.platforms_for("regulab")}

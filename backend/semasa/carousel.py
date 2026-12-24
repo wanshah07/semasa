@@ -56,6 +56,12 @@ def text_target(stream: str) -> int:
     return MAX_SLIDES - (2 if stream != "linkedin" else 0)
 
 
+def written_most(items: list[dict[str, Any]], comics: int = 0) -> int:
+    """How many written slides a ws.regulab house carousel may have before its pictures pass compliance.MAX_PICTURES (Wan, 24 Dec
+    2026). The comic pages and the follow card count; a last slide that is only a closing line is not drawn, so it does not."""
+    return compliance.MAX_PICTURES - comics - int(bool(items and items[-1].get("points")))
+
+
 def _clean(text: Any) -> str:
     return " ".join(str(text or "").split())
 
@@ -85,10 +91,12 @@ def fit_points(points: list[str], most: int) -> list[str]:
 def join(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any] | None:
     """Two neighbouring slides as one: a's headline, then a's own words and b's whole slide as points. Every word is kept;
     None when the points would not all fit the slide shape (a join never drops one), and None for a slide that carries
-    an ayat al-Quran: a verse is drawn whole on a card of its own and is never folded into another slide's points."""
+    an ayat al-Quran: a verse is drawn whole on a card of its own and is never folded into another slide's points. A timeline,
+    heatmap or flow chart page of the house look stays whole for the same reason."""
+    from .canva_render import kind_of
     if a.get("ayat") or b.get("ayat"):
         return None
-    if STRUCTURED & {a.get("template"), b.get("template")}:
+    if STRUCTURED & {a.get("template"), b.get("template")} or not kind_of(a) == kind_of(b) == "point":
         return None                        # a flow chart or numbered slide keeps its own card: folding it would lose its form
     points = [_clean(a.get("lead")), *(a.get("points") or []), _clean(a.get("note")),
               _sentence(b.get("title", ""), b.get("lead", "")), *(b.get("points") or []), _clean(b.get("note"))]

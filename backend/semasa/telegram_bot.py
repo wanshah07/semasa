@@ -78,6 +78,7 @@ COMMANDS = [
     ("memori", "Lihat nota tetap / the standing notes"),
     ("redraw", "Karusel perlu dilukis semula / carousels to redraw"),
     ("komen", "Komen Threads menunggu balasan / comments to answer"),
+    ("prospek", "Orang yang cari servis kita / people asking for our services"),
     ("jadual", "Jadual 7 hari / the next 7 days"),
     ("status", "Ringkasan Semasa / Semasa at a glance"),
     ("ralat", "Ralat dan idea gagal / errors and failed ideas"),
@@ -1041,6 +1042,9 @@ def handle_callback(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, A
     if kind == "cr":                                 # a comment under our own post: send, change or leave the reply
         from . import comment_replies
         return comment_replies.tap(store, bot, chat, mid, rest, now)
+    if kind == "ld":                                 # somebody asking in public for what we do: other words, replied, not a lead
+        from . import leads
+        return leads.tap(store, bot, chat, mid, rest, now)
     if kind == "a":
         return handle_action(store, bot, link, chat, mid, rest, now)
     if kind == "c":
@@ -1336,6 +1340,9 @@ def handle_message(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, An
     if cmd in ("komen", "comments"):
         from . import comment_replies
         return f"comments: {comment_replies.tell(store, bot, chat, now, again=True)}"
+    if cmd in ("prospek", "leads"):
+        from . import leads
+        return f"leads: {leads.tell(store, bot, chat, now, again=True)}"
     if cmd in ("jadual", "schedule"):
         bot.send(chat, schedule_text(store, now))
         return "schedule"

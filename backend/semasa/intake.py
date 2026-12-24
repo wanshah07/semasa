@@ -27,6 +27,7 @@ from . import (
     db,
     experts,
     folders,
+    leads,
     myra,
     reddit_web,
     social_pace,
@@ -214,6 +215,11 @@ def do_community(store: Any, llm: Any, client: Any, cfg: dict[str, Any], now: da
     cands += community.thread_candidates(raw, now, window)
     cands += community.facebook_candidates(raw, now, int((cfg.get("facebook") or {}).get("hours") or window))
     cands += community.instagram_candidates(raw, now, int((cfg.get("instagram") or {}).get("hours") or window))
+    if not dry:
+        try:                                           # somebody may be asking for our own service: leads.py
+            leads.offer(store, cands, now)
+        except Exception as exc:  # noqa: BLE001 - the feed does not depend on it
+            log.warning("posts not handed to the lead finder: %s", type(exc).__name__)
     known = have(store, [c["url"] for c in cands])
     fresh = [c for c in cands if c["url"] not in known]
     by: dict[str, list[dict[str, Any]]] = {"reddit": [], "youtube": [], "threads": [], "facebook": [], "instagram": []}

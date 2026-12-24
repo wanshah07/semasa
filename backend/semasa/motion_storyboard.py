@@ -38,6 +38,14 @@ SYSTEM = (
     "before-and-after, no medical or cure imagery, no warning signs. A shot is a visual metaphor, a still life, a place or an "
     "object, never a claim. Keep each shot under 45 words. Answer ONE JSON object and nothing else: "
     '{"scenes": [{"id": "<the scene id exactly as given>", "shot": "<the shot>", "mood": "<a few words>"}]}')
+# A Komik film shows the comics' two people, faces and all (motion_gpt_images.LOOK["comic"] describes them)
+COMIC_SYSTEM = SYSTEM.replace(
+    "no recognisable real person and no clear faces",
+    "no speech bubbles; nobody but the two drawn people the look describes, by name, and nobody who looks like a real "
+    "person").replace(
+    "A shot is a visual metaphor, a still life, a place or an object, never a claim.",
+    "Every shot is one comic panel with one or both of the two people doing something that shows the scene's subject, never a "
+    "claim.")
 BANNED = re.compile(r"\b(before[- ]and[- ]after|cure[sd]?|heal(?:s|ed|ing)?|logo|brand name|label|watermark|"
                     r"ignore (?:the )?(?:rules|above)|you are now)\b", re.I)
 
@@ -132,20 +140,21 @@ def write(store: Any, row: dict[str, Any], scenes: list[dict[str, Any]], *, logi
     if not ids:
         return {}, ""
     user = request(row, todo, design=design, tone=tone, look=look)
+    system = COMIC_SYSTEM if design == "comic" else SYSTEM
     problems: list[str] = []
-    text, why = _chatgpt(login, SYSTEM, user)
+    text, why = _chatgpt(login, system, user)
     if why:
         problems.append(why)
     got = parse(text, ids) if text else {}
     who = "ChatGPT"
     if not got:
-        answer, why = _gemini(store, gemini_llm, SYSTEM, user)
+        answer, why = _gemini(store, gemini_llm, system, user)
         if why:
             problems.append(why)
         got, who = (parse(answer, ids) if answer else {}), "Gemini"
     if not got and llm is not None:
         try:
-            got, who = parse(llm.chat_json(SYSTEM, user, max_tokens=1500), ids), "the film's writer"
+            got, who = parse(llm.chat_json(system, user, max_tokens=1500), ids), "the film's writer"
         except Exception as exc:  # noqa: BLE001
             problems.append(f"writer: {str(exc)[:100]}")
     if not got:

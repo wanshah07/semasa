@@ -570,6 +570,7 @@ def storyboard_pictures(store: Any, row: dict[str, Any], plan: dict[str, Any], f
             style_name=style_name, login=gpt_login, gemini=gemini, cloudflare=cloudflare)
         if drawn:
             motion_gpt_images.pin(scenes, drawn)
+        motion_gpt_images.only_drawn(scenes, drawn, motion_skins.skin(row))
         ids = {p["path"]: str(p.get("id") or "") for p in [*own, *photos, *drawn.values()]}
         kept = 0
         for sc in scenes:
@@ -1709,9 +1710,9 @@ def process(store: Any, llm: Any, row: dict[str, Any], settings: dict[str, Any],
             # the storyboard: an AI (ChatGPT, then Gemini, then the film's writer) writes the shot of each scene's picture, but
             # only when some picture maker will draw it (Wan, 7 Nov 2026); a scene without a shot keeps the template request
             sb_note = ""
-            if motion_gpt_images.ready(store, login=gpt_login, gemini=gemini, cloudflare=cloudflare):
+            design_name = motion_skins.skin(row) or motion_styles.design(row)         # a 2D style has its own picture look
+            if motion_gpt_images.ready(store, login=gpt_login, gemini=gemini, cloudflare=cloudflare, design=design_name):
                 stream_name = "linkedin" if row.get("stream") == "linkedin" else "regulab"
-                design_name = motion_skins.skin(row) or motion_styles.design(row)     # a 2D style has its own picture look
                 shots, sb_note = motion_storyboard.write(
                     store, row, plan["scenes"], login=gpt_login, llm=llm, design=design_name,
                     look=motion_gpt_images.LOOK.get(design_name, motion_gpt_images.LOOK["bright-editorial"]),
@@ -1804,6 +1805,9 @@ def process(store: Any, llm: Any, row: dict[str, Any], settings: dict[str, Any],
         if drawn:
             motion_gpt_images.pin(scenes, drawn)
             photos = [*drawn.values(), *motion_gpt_images.used(scenes, photos)]
+        if motion_skins.skin(row) == motion_gpt_images.COMIC:
+            motion_gpt_images.only_drawn(scenes, drawn, motion_gpt_images.COMIC)
+            photos = motion_gpt_images.used(scenes, photos)
         photo_note = " · ".join(x for x in (sb_note, photo_note, gpt_note) if x)
         set_stage(store, row, "film")
         auto = None

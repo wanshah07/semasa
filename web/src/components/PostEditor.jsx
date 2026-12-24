@@ -392,7 +392,7 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
   const myLog = log.filter((l) => l.post_id === post.id).slice(0, 12);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-unsaved={dirty || undefined}>
       <PostPullBack post={post} onToast={onToast} onChanged={onChanged} />
       <PostRedraw post={post} media={mediaState.rows.filter((m) => mediaIds.includes(m.id))} onToast={onToast} onChanged={onChanged} />
       <PostResend post={post} posts={posts} brand={brand} onToast={onToast} onChanged={onChanged} />

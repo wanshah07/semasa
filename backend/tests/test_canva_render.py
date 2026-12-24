@@ -296,6 +296,9 @@ def test_the_kaklin_poster_names_the_series_episode_and_source():
                        source="NPRA, Kenyataan Media 12 Dis 2026")
     assert p.text == {"kl_label": "KAK LIN TANYA", "kl_episode": "EP 07", "kl_title": "Krim pemutih murah",
                       "kl_source": "Sumber: NPRA, Kenyataan Media 12 Dis 2026"}
+    # the script's own line already says "Sumber:" (it was printed twice until 24 Dec 2026)
+    twice = cr.plan_kaklin(look="teal", series="K", episode="", title="T", source="Sumber: Sumber: Soalan lazim (FAQ)")
+    assert twice.text["kl_source"] == "Sumber: Soalan lazim (FAQ)"
     assert p.pictures == {"kl_image": "kaklin"} and set(p.text) | set(p.pictures) <= SINGLE_FIELDS
 
 

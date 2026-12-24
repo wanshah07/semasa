@@ -215,8 +215,10 @@ SHORTEN = (
     "You shorten the speech bubbles of a four-panel comic so the words fit above the people in the picture. "
     'Rewrite ONLY the "text" of each bubble. Keep every panel, every bubble, its order and its speaker exactly. '
     "Each bubble has at most {limit} characters, spaces included. Keep the meaning of each bubble, and copy every figure, "
-    "clause number, date and name EXACTLY as it is written: shorten the other words around them. Add nothing that is not "
-    "already there. Same language and register as the input (Malaysian Malay stays Malaysian Malay, never Bahasa "
+    "clause number, date and name EXACTLY as it is written: shorten the other words around them. Never drop WHAT a rule "
+    "applies to or its condition (which product, for what purpose, made where): shorten something else. Write whole, natural "
+    "spoken sentences, never message shorthand such as sbg, skrg, utk or dgn. Add nothing that is not already there. "
+    "Same language and register as the input (Malaysian Malay stays Malaysian Malay, never Bahasa "
     'Indonesia). Answer only with JSON: {{"panels": [{{"lines": [{{"who": "A", "text": "..."}}]}}]}}')
 
 

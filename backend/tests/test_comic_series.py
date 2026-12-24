@@ -14,7 +14,9 @@ from PIL import Image, ImageDraw
 from semasa import comic, comic_job, comic_library, comic_sample, comic_writer, media_generator
 from semasa.config import LLMSettings, MediaSettings
 
+_LOCK, comic_library.ONLY = comic_library.ONLY, {}      # the whole library: the one-style lock is test_comic_only.py
 LIB = comic_library.library()
+comic_library.ONLY = _LOCK
 SERIES = LIB["series"][0]
 STYLES = LIB["styles"]
 PANELS = copy.deepcopy(comic_sample.SCRIPT["panels"])
@@ -22,6 +24,11 @@ TYPED = {"title": "Logo halal bukan hijau. Palsu ke?", "panels": PANELS}
 SOURCE = "MPPHM (Domestik) 2020, Klausa 40(2)"
 BRIEF = ("Logo Halal Malaysia tidak semestinya hijau. MPPHM (Domestik) 2020, Klausa 40(2): pemegang SPHM dibenarkan mencetak "
          "warna logo mengikut kesesuaian selagi tidak mengubah spesifikasi logo.")
+
+
+@pytest.fixture(autouse=True)
+def no_lock(monkeypatch):
+    monkeypatch.setattr(comic_library, "ONLY", {})
 
 
 def script(stream: str = "regulab", series: dict = SERIES, **change) -> dict:

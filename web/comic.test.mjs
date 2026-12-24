@@ -20,7 +20,12 @@ writeFileSync(join(dir, "comic.js"), read("src/lib/comic.js").replace(/^import R
 const C = await import(pathToFileURL(join(dir, "comic.js")).href);
 
 // ---- the library: the file's styles and series, with Wan's merged over them by id
-const lib = C.comicLibrary(undefined);
+// Wan, 24 Dec 2026: "make sure only this style comic design to be used": the page offers one style and one cast, whatever was saved
+const locked = C.comicLibrary({ styles: [{ id: "x-y", name: "X", prompt: "p".repeat(50) }], default_style: "chibi-comel", default_series: "nota-makmal" });
+assert.deepEqual([locked.styles.map((s) => s.id), locked.series.map((s) => s.id)], [["moden-bersih"], ["kak-lin-tanya"]]);
+assert.deepEqual([locked.defaultStyle, locked.defaultSeries, C.ONLY.style], ["moden-bersih", "kak-lin-tanya", "moden-bersih"]);
+// the rest checks the whole library, as it is when the lock is lifted
+const lib = C.comicLibrary(undefined, null);
 assert.equal(lib.styles.length, rules.styles.length);
 assert.ok(lib.styles.length >= 6 && lib.styles.length <= 8);
 assert.deepEqual(lib.styles.map((s) => s.id), rules.styles.map((s) => s.id));
@@ -37,7 +42,7 @@ assert.equal(C.newId("!!!", []), "komik");
 let value = C.withEntry(undefined, "styles", ownStyle);
 assert.deepEqual(value.styles.map((s) => s.id), ["pensel-kasar"]);
 value = C.withEntry(value, "styles", { ...rules.styles[1], prompt: "A different newspaper look, written by Wan, with thick lines everywhere." });
-const merged = C.comicLibrary(value);
+const merged = C.comicLibrary(value, null);
 assert.equal(merged.styles.length, rules.styles.length + 1);
 assert.equal(merged.styles[1].edited, true);
 assert.ok(merged.styles[1].prompt.startsWith("A different newspaper look"));
@@ -47,11 +52,11 @@ assert.deepEqual(merged.styles.at(-1).name, { bm: "Pensel kasar", en: "Pensel ka
 const ownSeries = { ...structuredClone(rules.series[0]), id: "kedai-runcit", name: "Kedai Runcit Pak Mat" };
 value = C.withEntry(value, "series", ownSeries);
 assert.equal(value.styles.length, 2);
-assert.equal(C.comicLibrary(value).series.at(-1).id, "kedai-runcit");
+assert.equal(C.comicLibrary(value, null).series.at(-1).id, "kedai-runcit");
 // putting a built-in one back, and deleting his own
 value = C.withoutEntry(value, "styles", rules.styles[1].id);
-assert.equal(C.comicLibrary(value).styles[1].prompt, rules.styles[1].prompt);
-assert.equal(C.comicLibrary(C.withoutEntry(value, "series", "kedai-runcit")).series.length, rules.series.length);
+assert.equal(C.comicLibrary(value, null).styles[1].prompt, rules.styles[1].prompt);
+assert.equal(C.comicLibrary(C.withoutEntry(value, "series", "kedai-runcit"), null).series.length, rules.series.length);
 // an entry that is not whole is refused, and the page says why
 assert.equal(C.withEntry(value, "styles", { ...ownStyle, prompt: "too short" }), null);
 assert.equal(C.withEntry(value, "series", { id: "x1", name: "X", cast: { A: { name: "A", look: "short" } } }), null);
@@ -60,7 +65,7 @@ assert.match(C.entryProblem("series", { ...ownSeries, cast: { ...ownSeries.cast,
 assert.equal(C.entryProblem("styles", ownStyle), "");
 assert.equal(C.entryProblem("series", ownSeries), "");
 assert.equal(C.cleanStyle({ ...ownStyle, prompt: "x ".repeat(2000) }), null);
-assert.deepEqual(C.comicLibrary("rubbish"), lib);
+assert.deepEqual(C.comicLibrary("rubbish", null), lib);
 
 // ---- the script as typed
 const script = C.blankScript();

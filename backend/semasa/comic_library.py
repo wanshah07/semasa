@@ -27,6 +27,8 @@ from typing import Any
 RULES_PATH = Path(__file__).resolve().parents[2] / "rules" / "comic.json"
 RULES: dict[str, Any] = json.loads(RULES_PATH.read_text(encoding="utf-8"))
 LIMITS: dict[str, int] = RULES["limits"]
+# Wan, 24 Dec 2026: "make sure only this style comic design to be used, not other": {style, series, makers}, or {} for no lock
+ONLY: dict[str, Any] = RULES.get("only") or {}
 SPEAKERS = ("A", "B")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
 _CONTROL = re.compile(r"[\u0000-\u001f\u007f\u2028\u2029]+")
@@ -100,10 +102,21 @@ def _merge(built_in: list[dict[str, Any]], own: Any, clean: Any, most: int) -> l
     return out
 
 
+def _locked(kind: str) -> dict[str, Any]:
+    want, clean = (ONLY["style"], clean_style) if kind == "styles" else (ONLY["series"], clean_series)
+    item = clean(next(x for x in RULES[kind] if x["id"] == want))
+    assert item is not None, f"rules/comic.json: only names a {kind} entry that is not whole"
+    return item
+
+
 def library(value: Any = None) -> dict[str, Any]:
     """{styles, series, default_style, default_series}: the built-in ones with Wan's (the settings row `comic`) merged over
     them. A built-in entry he edited carries `edited`; one of his own carries `own`. The defaults are his choice when it
-    names something that exists, else the file's."""
+    names something that exists, else the file's. While rules/comic.json has `only`, that one style and one series are the
+    whole library, as the file holds them."""
+    if ONLY:
+        style, series_ = _locked("styles"), _locked("series")
+        return {"styles": [style], "series": [series_], "default_style": style["id"], "default_series": series_["id"]}
     value = value if isinstance(value, dict) else {}
     styles = _merge(RULES["styles"], value.get("styles"), clean_style, LIMITS["own_styles"])
     series = _merge(RULES["series"], value.get("series"), clean_series, LIMITS["own_series"])
@@ -117,11 +130,15 @@ def library(value: Any = None) -> dict[str, Any]:
 
 def style_of(lib: dict[str, Any], style_id: Any, snapshot: Any = None) -> dict[str, Any] | None:
     """The style a job names: the library's (so an edit reaches the next episode), else the copy the job carried when it was
-    queued (a style deleted since), else None."""
+    queued (a style deleted since), else None. Under the lock it is the locked style, whatever the job asked for."""
+    if ONLY:
+        return _locked("styles")
     return next((s for s in lib["styles"] if s["id"] == style_id), None) or clean_style(snapshot)
 
 
 def series_of(lib: dict[str, Any], series_id: Any, snapshot: Any = None) -> dict[str, Any] | None:
+    if ONLY:
+        return _locked("series")
     return next((s for s in lib["series"] if s["id"] == series_id), None) or clean_series(snapshot)
 
 

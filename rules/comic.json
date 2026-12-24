@@ -19,6 +19,10 @@
     "own_styles": 24,
     "own_series": 24
   },
+  "only": {
+    "_about": "Wan, 24 Dec 2026: \"make sure only this style comic design to be used, not other\". While this is here every comic is drawn in this style, with this series' two people, by these picture makers only (the free ones do not follow the character descriptions and drew strangers). Remove it to offer the other styles and series below again.",
+    "style": "moden-bersih", "series": "kak-lin-tanya", "makers": ["chatgpt", "openai"]
+  },
   "default_style": "moden-bersih",
   "default_series": "kak-lin-tanya",
   "styles": [

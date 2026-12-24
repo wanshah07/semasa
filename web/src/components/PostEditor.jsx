@@ -3,8 +3,8 @@ import { flagWords } from "../lib/complianceBm";
 import { AlertTriangle, CalendarClock, Check, Eraser, ImagePlus, Info, RotateCcw, Save, Trash2, UploadCloud, X, XCircle } from "lucide-react";
 import { TABLES, errText, supabase } from "../lib/SupabaseClient";
 import { LIMITS, charLen, normaliseSlides, platformsOf, scan, scanMedia, stripPromo, threadParts } from "../lib/compliance";
-import { approvalPatch, liveSlots, reviewPost } from "../lib/postReview";
-import { approvePosition, dueMs, duplicatesOf, handedOver, nextFreeSlot, refOf, slotsOf, takenSet } from "../lib/slots";
+import { approvalPatch, liveSlots, reviewPost, restorePosition } from "../lib/postReview";
+import { approvePosition, duplicatesOf, handedOver, nextFreeSlot, refOf, slotsOf } from "../lib/slots";
 import { withDecision } from "../lib/workflow";
 import { fixNote } from "../lib/fixFull";
 import { fitText } from "../lib/captionFit";
@@ -228,16 +228,10 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
   // first, since the list on screen can be a poll behind)
   async function restore() {
     setBusy(true);
-    const { data: live, error } = await supabase.from(TABLES.posts).select("id,stream,status,date,slot")
-      .eq("stream", post.stream || "regulab").neq("status", "rejected").gte("date", new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10));
+    const { data: live, error } = await liveSlots(supabase, TABLES.posts, post);
     setBusy(false);
     if (error) return onToast(errText(error), "danger");
-    const all = live || posts;
-    const ownFree = post.date && post.slot && dueMs(post.date, post.slot) > Date.now() + 30 * 60_000
-      && !takenSet(all, post.stream || "regulab", post.id).has(`${post.date} ${post.slot}`);
-    const pos = ownFree ? { date: post.date, slot: post.slot }
-      : nextFreeSlot({ posts: all, brand, stream: post.stream || "regulab", domain: post.domain, skipId: post.id, fromDate: post.date });
-    const moved = pos && (pos.date !== post.date || pos.slot !== post.slot);
+    const pos = restorePosition({ post, posts: live || posts, brand }), moved = !!pos?.moved;
     await write({ status: "draft", ...(pos ? { date: pos.date, slot: pos.slot } : {}),
       ...decided("restored", moved ? `from ${post.date || "-"} ${post.slot || ""}` : "") },
     moved ? t("Dipulihkan ke draf, dipindah ke {d} {s} (slot asal sudah lepas atau diambil).", "Restored to draft, moved to {d} {s} (its slot had passed or was taken).", { d: pos.date, s: pos.slot })

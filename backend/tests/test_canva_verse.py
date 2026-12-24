@@ -98,3 +98,11 @@ def test_the_verse_page_is_square_with_the_set_footer(monkeypatch):
     assert page.size == (1080, 1080) and seen["items"] == [VERSE] and seen["look"] == "black"
     assert seen["size"] == (1080, 1080 - house_frame.FOOT_H), "the card ends where the footer starts: nothing of it is covered"
     assert abs(page.getpixel((700, 1060))[1] - house_frame.FOOT_FILL[1]) < 12 and page.getpixel((540, 500))[0] > 230
+
+
+def test_a_long_page_that_runs_on_to_a_second_one_never_costs_the_set_a_page(monkeypatch):
+    """24 Dec 2026: the places were counted before the long page was split, so the last page was left out of the pictures."""
+    long = " ".join(f"Ayat nombor {n} menerangkan satu syarat yang perlu dipatuhi oleh pengilang." for n in range(1, 5))
+    got, plan, meta = _draw(monkeypatch, [COVER, {**_page(1), "lead": long}, VERSE, _page(2), END], comics=["comic 1"])
+    assert got == ["canva cover", "comic 1", "canva p1", "canva p2", "verse 112:1", "canva p3", "follow 6 of 7"], meta
+    assert plan.text["p3_title"] == "Perkara 2" and plan.text["p3_pager"] == "06 / 07"

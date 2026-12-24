@@ -713,7 +713,7 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
                    kind: str = "") -> list[bytes]:
     """The carousel as Canva draws it from Wan's template (canva_render.py), every page in order, or [] when Canva's pages cannot
     hold it or Canva fails: the reason is kept in meta.canva_fallback and Semasa's own house renderer draws it instead."""
-    from . import canva_render, stickers
+    from . import canva_render, compliance, stickers
     row_id = row["id"]
     try:
         if kind and written[0].get("ayat"):
@@ -729,15 +729,18 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
             # Wan, 22 Dec 2026: no SUMBER page, the follow card closes the set, and the comic is its own whole square page
             plan = canva_render.plan(paged, look=look, eyebrow=eyebrow, citation=citation, sumber=False,
                                      inserted=len(comic_pics), appended=1,
+                                     most=compliance.MAX_PICTURES - len(verses),
                                      has_ground=bool(ground), has_sticker=bool(sticker), strict=False)
         # Canva does not shrink type: a word too long for its box is shortened by the writer first, or Semasa draws it
         if was := meta.pop("canva_keep", None):
             canva_render.reuse(plan, was)
         if was := meta.pop("canva_prefer", None):
             canva_render.prefer(plan, was)
-        order = canva_render.placed(plan, verses, len(comic_pics)) if verses else []
+        order = canva_render.placed(plan, verses, len(comic_pics)) if verses else []       # the page counts `fit` reads
         verse_pics = [verse_page(v, look, str(meta.get("stream") or "regulab")) for _, v in verses]    # before Canva is asked
         canva_render.fit(plan, llm)
+        if verses:                    # `fit` may have run a long page on to a second one: every page has its place again
+            order = canva_render.placed(plan, verses, len(comic_pics))
         pics = canva_render.render(canva_render.Canva(store), plan, ground=ground, sticker=sticker, comic_art=None,
                                    title=f"Semasa {row_id} ({look})")
         if not kind:
@@ -978,7 +981,9 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
             # rerender --canva (Wan, 17 Dec 2026: "render semua draft guna canva design"): Canva or nothing. Stopping here, before
             # Semasa's own renderer, means no illustration or picture credit is spent; the caller puts the old artwork back.
             raise slides.SlideError("Canva could not draw it: " + str(meta.get("canva_fallback") or "Canva is not ready"))
-        squeeze, joined = (carousel.compact(items, stream) if not kind and kind != "threads" else (items, 0))
+        # the cover, the logo card and every comic page are pictures too (compliance.MAX_PICTURES)
+        room = min(carousel.text_target(stream), compliance.MAX_PICTURES - 2 - len(comic_pics)) if stream != "linkedin" else None
+        squeeze, joined = (carousel.compact(items, stream, room) if not kind and kind != "threads" else (items, 0))
         attempts = [(squeeze, joined)] + ([(items, 0)] if joined else [])
         spread = carousel.split_full(items) if not kind else items       # a crowded slide drawn as two, when nothing else fits
         if len(spread) != len(items):

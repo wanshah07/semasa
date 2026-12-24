@@ -106,6 +106,8 @@ const MSG_PATTERNS = [
   [/^(.+) carries another stream's translation\. Press Ambil ayat again\.$/, (m) => `${m[1]} membawa terjemahan aliran lain. Tekan Ambil ayat sekali lagi.`],
   [/^check (.+): read the verse and its translation, then tick that it fits this post\.$/, (m) => `semak ${m[1]}: baca ayat dan terjemahannya, kemudian tandakan bahawa ia sesuai dengan post ini.`],
   [/^explain "(.+)": add a footnote \(Nota kaki\)$/, (m) => `terangkan "${m[1]}": tambah nota kaki (Nota kaki)`],
+  [/^(\d+) pictures, and Facebook and Threads take (\d+) at most\. Take a slide out and draw them again \(Jana slaid\)\.$/,
+    (m) => `${m[1]} gambar, sedangkan Facebook dan Threads menerima paling banyak ${m[2]}. Buang satu slaid dan lukis semula (Jana slaid).`],
   [/^(\d+) chars, over the (\d+) limit$/, (m) => `${m[1]} aksara, melebihi had ${m[2]}`],
   [/^(\d+) hashtags, over the (\d+) limit$/, (m) => `${m[1]} hashtag, melebihi had ${m[2]}`],
   [/^cites "(.+)", a blog or news aggregator\. On LinkedIn cite the instrument, not where you read it\.$/,
@@ -135,6 +137,7 @@ const WHERE_PATTERNS = [
   [/^Comic$/, () => "Komik"],
   [/^Carousel$/, () => "Karusel"],
   [/^Slides$/, () => "Slaid"],
+  [/^Pictures$/, () => "Gambar"],
 ];
 
 const viaPatterns = (s, list) => {

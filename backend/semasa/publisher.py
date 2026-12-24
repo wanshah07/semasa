@@ -81,9 +81,9 @@ def media_for(store: Any, ids: list[str]) -> list[dict[str, Any]]:
 
 def scan_entry(m: dict[str, Any]) -> dict[str, Any]:
     """What the compliance scan needs of one attached media: its alt text and, for a slide set,
-    the words it was drawn from (so a set drawn from older words blocks the send)."""
+    the words it was drawn from (so a set drawn from older words blocks the send), and how many pictures it sends."""
     meta = m.get("meta") or {}
-    entry: dict[str, Any] = {"alt": meta.get("alt") or ""}
+    entry: dict[str, Any] = {"alt": meta.get("alt") or "", "pictures": len(pictures_of(m))}
     if m.get("mode") == "slides":
         # a Design-tab artwork carries its own words; a post's carousel is a drawing of the post's slides
         entry["artwork" if meta.get("design") else "slides"] = meta.get("slides") or []

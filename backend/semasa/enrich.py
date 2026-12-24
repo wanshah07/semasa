@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from . import canva_render, compliance, db, ideas, publisher
+from . import canva_render, carousel, compliance, db, ideas, publisher
 from .log import get_logger
 
 log = get_logger("semasa.enrich")
@@ -129,6 +129,11 @@ def enrich_one(store: Any, llm: Any, post: dict[str, Any], media: dict[str, Any]
         if refused:
             return f"not changed: the writer's {' and '.join(refused)} page was refused (wrong shape, or a new figure)"
         new = [*slides[:-1], *[pages[k] for k in ("heat", "flow") if k in pages], slides[-1]]
+        # the new pages count towards the pictures a post takes (Wan, 24 Dec 2026): its pages are joined to make the room
+        most = carousel.written_most(new, len(meta.get("comic_page_jobs") or []) or 1)
+        new = carousel.compact(new, "regulab", most)[0]
+        if len(new) > most:
+            return f"not changed: with {' and '.join(want)} it would pass {compliance.MAX_PICTURES} pictures"
         brand = settings.get("brand") or {}
         reg = brand.get("regulab") or {}
         shown = [publisher.scan_entry(m) for m in publisher.media_for(store, list(post.get("media_ids") or []))

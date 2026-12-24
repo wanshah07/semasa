@@ -33,9 +33,9 @@ LIMITS: dict[str, dict[str, Any]] = {
     # from docs.zernio.com (read 11 Nov 2026): Threads 500 and 10 images; Instagram 2,200 and 20 images, no text-only; Facebook
     # 10 images; LinkedIn 3,000 and 20 images, one media type; TikTok 2,200, video, no text-only. `day` is the account's posts
     # per rolling 24 hours (Threads 250, Instagram 100, TikTok 15 videos on the Business app lane).
-    "threads": {"text": 500, "items": senders.THREAD_LEVELS, "images": 10, "videos": 1, "day": 250},
+    "threads": {"text": 500, "items": senders.THREAD_LEVELS, "images": compliance.MAX_PICTURES, "videos": 1, "day": 250},
     "instagram": {"text": 2200, "images": 20, "videos": 1, "needs_media": True, "day": 100},
-    "facebook": {"text": 63206, "images": 10, "videos": 1},
+    "facebook": {"text": 63206, "images": compliance.MAX_PICTURES, "videos": 1},
     "linkedin": {"text": 3000, "images": 20, "videos": 1},
     "tiktok": {"text": 2200, "videos": 1, "needs_media": True, "video_only": True, "day": 15},
 }

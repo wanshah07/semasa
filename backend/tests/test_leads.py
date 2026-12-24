@@ -270,6 +270,13 @@ def test_a_figure_needs_the_entry_it_came_from_to_be_named():
     assert leads.write(LLM(said, said), row, bank) == {"draft": leads.plain_reply(row), "based_on": ""}
 
 
+def test_a_question_is_judged_before_the_news_and_what_is_left_is_counted(monkeypatch):
+    monkeypatch.setattr(leads, "JUDGED_PER_RUN", 1)
+    s, bot = st(), Bot()
+    out = go(s, Page(raw("N1", NEWS, hours=1), raw("N2", NEWS + ".", hours=2), raw("A1", ASK, hours=90)), bot=bot)
+    assert "1 judged, 1 lead(s), 2 for the next run" in out and ASK in bot.sent()[-1]["text"]
+
+
 def test_old_rows_are_closed_and_deleted():
     s = st(
         **{

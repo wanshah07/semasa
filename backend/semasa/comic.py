@@ -584,65 +584,66 @@ def layout(script: dict[str, Any], *, episode: str = "", stream: str | None = No
     return out
 
 
-# A Kak Lin episode between the house-style blocks (Wan, 16 Dec 2026: "teal > siri kak lin > green > siri kak lin > black >
-# siri kak lin ... make it aesthetic", then "KAK LIN TEMPLATE PUN SAMA MACAM ADA FOOTER YANG SAMA") is drawn in the Canva frame of
-# the block it follows: the page in that colour, the logo at the top left in white and the series and episode at the top
-# right, the title in the Canva serif (Lora) flush left, the comic inset with a thin gold rule round it, the source line under
-# it, and the same teal footer band as every house-style page (house_frame.py). The comic itself is not touched.
+# The one Kak Lin frame (Wan, 24 Dec 2026: "why still ada draft not follow comic design/style as agreed"): the light page with the
+# logo at the top left, the episode at the top right over a hairline, the series name in teal capitals, the title in Lora flush
+# left, the comic in a dark border, its source and the teal footer band. Canva draws it (comic_job.canva_kaklin); `frame_house`
+# draws the same page, measured off Canva's, for the day Canva cannot, so an episode never comes out in another design.
 FRAME_THEMES: dict[str, tuple[int, int, int]] = {"teal": (0, 88, 92), "green": (6, 67, 41), "black": (18, 33, 28)}
-FRAME_GOLD = (246, 206, 160)
-FRAME_SOFT = (220, 239, 236)
-INSET = 20                       # the comic sits 20 in from each side: 1040 square
+KICKER, TITLE_INK, RULE, SOURCE_INK = (0, 128, 128), (6, 67, 41), (205, 205, 208), (74, 74, 74)
+COMIC_BOX = (120, 375, 960, 1215)       # the comic on the poster; its border runs 6 outside it
+
+
+def _spaced(d: ImageDraw.ImageDraw, x: float, y: float, text: str, font: Any, gap: float, fill: Any, right: bool = False) -> None:
+    """Capitals with `gap` between them, from x (or ending at x), centred on y."""
+    if right:
+        x -= sum(font.getlength(ch) for ch in text) + gap * max(0, len(text) - 1)
+    for ch in text:
+        d.text((x, y), ch, font=font, fill=fill, anchor="lm")
+        x += font.getlength(ch) + gap
 
 
 def frame_house(comic: Image.Image, script: dict[str, Any], *, episode: str, stream: str | None, theme: str) -> bytes:
     from . import house_frame as hf
     w, h = POSTER
-    page = Image.new("RGB", POSTER, FRAME_THEMES[theme])
+    page = Image.new("RGB", POSTER, hf.PAPER)
     d = ImageDraw.Draw(page)
-    side = w - 2 * INSET
-    top = 186
-    page.paste(comic.resize((side, side), Image.LANCZOS), (INSET, top))
-    d.rectangle([INSET - 3, top - 3, INSET + side + 2, top + side + 2], outline=FRAME_GOLD, width=3)
-    brand = stream == "regulab"
-    if brand:
-        logo = brand_mark(LOGO_H, True)
-        page.paste(logo, (40, 24), logo)
-    episode = _flat(episode)
-    if episode:
-        right = w - 40
-        room = right - (40 + (brand_mark(LOGO_H, True).width + 28 if brand else 0))
-        got = fit_text(episode, str(hf.SANS_BOLD), range(22, 11, -1), room, 40, 1, 1.2)
-        if not got:
-            raise ComicError("the series name is too long for the poster: shorten it")
-        font, rows, _ = got
-        d.text((right, 24 + LOGO_H // 2), rows[0], font=font, fill=FRAME_GOLD, anchor="rm")
+    if stream == "regulab":
+        logo = brand_mark(42, False)
+        page.paste(logo, (hf.M, 73), logo)
+    series, _, number = _flat(episode).partition(" · ")
+    if number:
+        _spaced(d, w - hf.M, 91, number.replace("Episode", "EP").replace("Episod", "EP").upper(), hf.sans(18, bold=False), 3,
+                TITLE_INK, right=True)
+    d.line([hf.M, 150, w - hf.M, 150], fill=RULE, width=2)
+    label = series.removeprefix("Siri ").upper()
+    size = 28
+    while size > 14 and hf.sans(size).getlength(label) + 7 * len(label) > w - 2 * hf.M:
+        size -= 1
+    _spaced(d, hf.M, 196, label, hf.sans(size), 7, KICKER)
     title = _flat(script.get("title"))
     if title:
-        got = (fit_text(title, str(hf.TITLE), range(56, 33, -2), w - 80, 100, 2, 1.05)
-               or fit_text(title, str(hf.TITLE), range(34, 21, -1), w - 80, 100, 3, 1.05))
+        got = (fit_text(title, str(hf.TITLE), range(56, 39, -2), w - 2 * hf.M, 130, 2, 1.12)
+               or fit_text(title, str(hf.TITLE), range(40, 21, -1), w - 2 * hf.M, 134, 3, 1.1))
         if not got:
             raise ComicError("the title is too long for the poster: shorten it")
         font, rows, lh = got
-        y = 82 + (100 - len(rows) * lh) // 2
-        for row in rows:
-            d.text((40, y), row, font=font, fill=(255, 255, 255))
-            y += lh
+        for n, row in enumerate(rows):
+            d.text((hf.M, 290 - len(rows) * lh / 2 + (n + 0.5) * lh), row, font=font, fill=TITLE_INK, anchor="lm")
+    x0, y0, x1, y1 = COMIC_BOX
+    d.rectangle([x0 - 6, y0 - 6, x1 + 5, y1 + 5], fill=FRAME_THEMES[theme])
+    page.paste(comic.resize((x1 - x0, y1 - y0), Image.LANCZOS), (x0, y0))
     source = _flat(script.get("source"))
-    foot_top = h - hf.FOOT_H
     if source:
-        area = foot_top - (top + side + 6)
-        got = fit_text(source, str(hf.SANS), range(20, 12, -1), w - 80, area - 10, 2, 1.2)
+        area = h - hf.FOOT_H - (y1 + 8)
+        got = fit_text(source, str(hf.SANS), range(20, 12, -1), w - 2 * hf.M, area - 6, 2, 1.3)
         if not got:
             raise ComicError("the source is too long for the poster: shorten it")
         font, rows, lh = got
-        y = top + side + 6 + (area - len(rows) * lh) // 2
-        for row in rows:
-            d.text((40, y), row, font=font, fill=FRAME_SOFT)
-            y += lh
+        for n, row in enumerate(rows):
+            d.text((hf.M, y1 + 8 + (area - len(rows) * lh) / 2 + (n + 0.5) * lh), row, font=font, fill=SOURCE_INK, anchor="lm")
     hf.footer(page, stream or "regulab")
     buf = io.BytesIO()
-    page.save(buf, "JPEG", quality=90)
+    page.save(buf, "JPEG", quality=92)
     return buf.getvalue()
 
 
@@ -669,12 +670,12 @@ def frame_square(comic: Image.Image | bytes, script: dict[str, Any], *, episode:
             d.text((SQUARE - 60, 34 + LOGO_H // 2), got[1][0], font=got[0], fill=colour, anchor="rm")
     title = _flat(script.get("title"))
     if title:
-        got = (fit_text(title, str(hf.TITLE), range(48, 29, -2), SQUARE - 120, 100, 2, 1.05)
-               or fit_text(title, str(hf.TITLE), range(30, 19, -1), SQUARE - 120, 100, 3, 1.05))
+        got = (fit_text(title, str(hf.TITLE), range(48, 29, -2), SQUARE - 120, 90, 2, 1.08)
+               or fit_text(title, str(hf.TITLE), range(30, 19, -1), SQUARE - 120, 92, 3, 1.05))
         if not got:
             raise ComicError("the title is too long for the comic page: shorten it")
         font, rows, lh = got
-        y = 80 + (100 - len(rows) * lh) // 2
+        y = 78 + (92 - len(rows) * lh) // 2
         for row in rows:
             d.text((SQUARE // 2, y), row, font=font, fill=colour, anchor="ma")
             y += lh

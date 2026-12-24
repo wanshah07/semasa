@@ -552,6 +552,15 @@ template**, not imitated: `backend/semasa/canva_render.py`, map in `rules/canva_
   every panel). The round is still counted but drawn **teal** (`house_cycle.DRAWN_LOOK`). Canva sets now mark their cover
   (`meta.cover`): without it Instagram refused every Canva carousel.
 
+- **One Kak Lin frame, whoever draws it** (Wan, 24 Dec 2026: "why still ada draft not follow comic design/style as agreed").
+  25 upcoming posters were still in the first white frame or the dark green one: `--comics` looked for an older *Canva* frame
+  only, so a poster Canva had never framed was passed over in silence. Now `rerender._old_frame` counts any ws.regulab comic
+  poster without `meta.comic.canva.v` = `FRAME_V`; every new episode gets a frame (`house_cycle.DRAWN_LOOK`), in the cycle or
+  not; `comic.frame_house` (for the day Canva cannot) draws the same page as Canva's; a source line too long for its box is cut
+  with "…" (`canva_render.trim_source`) instead of losing the frame; and `comic_writer.clean_source` drops the writer's notes
+  ("tidak dinyatakan dalam sumber") from what is printed. `rerender --comics --only` on a **carousel** replaces its comic page
+  alone (`reframe_page`, `meta.comic_page_v`). `comic_job.picture_of` finds the comic: the kept drawing, else cut out of the
+  finished poster. Nothing is drawn again, no credit is spent, and approval, slot and caption stay.
 - **The cover is the hook alone, the CTA page has the footer, and the caption names the source** (Wan, 22 Dec 2026: "for hook
   cover page text, no need subtext ... make sure the hook dan ayat ... understandable bukan kaku atau terpotong ... last page CTA
   wajib ada footer"). `canva_render.plan` sends `cover_lead` empty. The cover box holds **two lines, about 30 characters**: a

@@ -135,13 +135,16 @@ def test_the_cover_and_logo_card_take_the_colour_of_their_house_style():
     assert carousel.theme_of("green") == "green" and carousel.theme_of("journal") == ""
 
 
-def test_a_kak_lin_poster_is_framed_in_its_block_colour():
+def test_semasa_draws_the_agreed_kak_lin_frame_when_canva_cannot():
     script = {"title": "Kak Lin Tanya: notifikasi", "source": "NPRA", "lang": "bm"}
     art = Image.new("RGB", (1080, 1080), (240, 240, 240))
     plain = comic.frame(art, script, episode="Siri Kak Lin Tanya · Episod 4", stream="regulab", website="x.com")
     green = comic.frame(art, script, episode="Siri Kak Lin Tanya · Episod 4", stream="regulab", website="x.com",
                         theme="green")
     assert sum(_px(plain, (8, 8))) > 700
-    r, g, b = _px(green, (8, 8))
-    assert abs(r - 6) < 14 and abs(g - 67) < 14 and abs(b - 41) < 14
+    assert all(abs(x - y) < 8 for x, y in zip(_px(green, (8, 8)), (242, 242, 244), strict=True)), "a light page"
+    r, g, b = _px(green, (117, 700))
+    assert abs(r - 6) < 20 and abs(g - 67) < 20 and abs(b - 41) < 20, "the block's colour is the comic's border"
+    r, g, b = _px(green, (540, 1345))
+    assert r < 24 and abs(g - 128) < 24 and abs(b - 128) < 24, "the teal footer"
     assert _px(green, (540, 700)) == _px(plain, (540, 700)), "the comic itself is not touched"

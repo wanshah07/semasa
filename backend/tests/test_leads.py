@@ -47,6 +47,8 @@ class LLM:
 
     def __init__(self, *replies, need="halal", lang="bm", skip=()):
         self.replies, self.need, self.lang, self.skip, self.judged, self.wrote = list(replies), need, lang, skip, [], []
+        self.checked, self.sceptic = [], {"asks": True, "own": True, "clear": True}
+        self.faq = []
 
     def chat_json(self, system, user, **_):
         if "Find the few people" in system:
@@ -68,12 +70,12 @@ class LLM:
                     if i not in self.skip
                 ]
             }
+        if "You are the sceptic" in system:
+            self.checked.append(user)
+            return self.sceptic
         self.wrote.append(user)
-        return {
-            "reply": self.replies.pop(0)
-            if self.replies
-            else "Boleh, kami di ws.regulab bantu urusan sijil halal kilang. DM kami ya."
-        }
+        said = self.replies.pop(0) if self.replies else "Boleh, kami di ws.regulab bantu urusan sijil halal kilang. DM kami ya."
+        return {"reply": said, "faq": self.faq}
 
 
 def st(**kw):
@@ -154,7 +156,9 @@ def test_a_figure_from_the_faq_may_be_used_and_no_model_still_gives_a_reply():
     ]
     said = "Untuk sijil halal kilang, rekod perlu simpan 3 tahun. Kami boleh bantu, DM kami ya."
     row = {"body": ASK, "need": "halal", "lang": "bm"}
-    assert leads.write(LLM(said), row, bank) == {"draft": said, "based_on": f"FAQ: {bank[0]['title']}"}
+    llm = LLM(said)
+    llm.faq = [1]
+    assert leads.write(llm, row, bank) == {"draft": said, "based_on": f"FAQ: {bank[0]['title']}"}
     assert leads.write(None, row, bank)["draft"] == leads.plain_reply(row)
 
 
@@ -243,6 +247,27 @@ def test_dry_and_switched_off_write_nothing():
     leads.save(s, enabled=False)
     page = Page(raw("A1", ASK))
     assert go(s, page) == "Leads: switched off" and not page.opened
+
+
+def test_a_second_look_drops_what_the_first_took_for_a_buyer_and_no_answer_is_not_a_no():
+    s, bot, page, llm = st(), Bot(), Page(raw("A1", ASK + " Translate")), LLM()
+    llm.sceptic = None
+    assert "0 lead(s), 1 for the next run" in go(s, page, llm=llm, bot=bot)
+    llm.sceptic = {"asks": True, "own": True, "clear": False}
+    assert "0 lead(s), 0 for the next run" in go(s, page, llm=llm, bot=bot) and not bot.sent()
+    assert s.tables[leads.TABLE][0]["status"] == "not" and "Translate" not in llm.checked[0]
+
+
+def test_a_figure_needs_the_entry_it_came_from_to_be_named():
+    bank = [
+        {
+            "title": "Berapa lama rekod sijil halal kilang disimpan?",
+            "body": "Rekod sijil halal kilang disimpan 3 tahun.",
+            "instrument": "",
+        }
+    ]
+    said, row = "Rekod kena simpan 3 tahun. DM kami ya.", {"body": ASK, "need": "halal", "lang": "bm"}
+    assert leads.write(LLM(said, said), row, bank) == {"draft": leads.plain_reply(row), "based_on": ""}
 
 
 def test_old_rows_are_closed_and_deleted():

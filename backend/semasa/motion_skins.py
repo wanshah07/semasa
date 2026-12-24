@@ -26,7 +26,8 @@ SKINS = ("comic", "pixel", "chalk", "glow", "flat", "papercut", "dankoe",
          "riso", "blueprint", "transit", "swiss", "whiteboard")
 # (Bahasa Malaysia, English, one line on what it looks like)
 NAMES = {
-    "comic": ("Komik", "Comic art", "cream halftone page, thick ink outlines, red, yellow and blue"),
+    "comic": ("Komik Kak Lin", "Kak Lin comic",
+              "Kak Lin and Encik Adam in the comics' own style, white speech bubbles on a cream page"),
     "pixel": ("Piksel", "Pixel art", "a 16-colour night sky on a coarse pixel grid"),
     "chalk": ("Papan hitam", "Chalkboard", "hand-written chalk on a green board in a wooden frame"),
     "glow": ("Lakaran bercahaya", "Glow sketch", "warm glowing lines that draw themselves on black"),

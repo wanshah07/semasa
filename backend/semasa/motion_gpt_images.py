@@ -26,15 +26,26 @@ from typing import Any
 
 from PIL import Image
 
-from . import chatgpt_login, cloudflare_images, gemini_images
+from . import chatgpt_login, cloudflare_images, comic_library, gemini_images
 from .log import get_logger
 
 log = get_logger("semasa.motion.gpt")
 
 BUDGET_S = 480                    # all the pictures of one film together: the film is rendered after, and the job has 30 minutes
-LABEL = {"chatgpt": "ChatGPT", "gemini": "Gemini", "cloudflare": "Cloudflare"}
+LABEL = {"chatgpt": "ChatGPT", "gemini": "Gemini", "cloudflare": "Cloudflare", "openai": "OpenAI"}
 ORDER = ("chatgpt", "gemini", "cloudflare")             # who draws a scene first, for an explainer film
 MIN_SIDE = 256              # a picture smaller than this on either side is not a picture
+
+
+def _kak_lin() -> str:
+    """The "comic" look: the comics' own locked style and two people (rules/comic.json `only`), so a film and a comic post are
+    drawn the same (Wan, 24 Dec 2026: "Lock motion video Komik to Kak Lin style too")."""
+    lib = comic_library.library()
+    style = comic_library.style_of(lib, lib["default_style"])
+    a, b = (comic_library.series_of(lib, lib["default_series"])["cast"][k] for k in "AB")
+    return (f"{style['prompt']} THE ONLY TWO PEOPLE, looking the same in every scene: {a['name']}, {a['look']}; and "
+            f"{b['name']}, {b['look']}")
+
 
 LOOK = {
     "bright-editorial": "bright editorial photo-illustration: clean and airy, soft natural daylight, gentle depth of field, "
@@ -43,8 +54,7 @@ LOOK = {
                        "a few flat colour accents, lots of white space",
     # the 2D film styles (motion_skins): the scene's picture is drawn in the film's own look, so it sits inside the style
     # instead of being a photograph pasted onto it (Wan, 11 Nov 2026: "the motion must be embedded with generated images")
-    "comic": "comic-book panel illustration: thick black ink outlines, flat red, yellow and "
-              "blue, halftone dot shading, cream paper",
+    "comic": _kak_lin(),
     "pixel": "16-colour pixel art scene on a dark navy night ground, chunky square pixels, warm yellow and orange highlights",
     "chalk": "white and pastel chalk drawing on a dark green chalkboard: hand-drawn, slightly rough strokes, no photograph",
     "glow": "warm white glowing line drawing on a pure black ground: outlines only, soft neon glow, no fills",
@@ -77,16 +87,59 @@ ROLE = {
 NEVER = ("No text, no letters, no numbers, no logos, no brand names, no packaging or product labels, no watermarks. "
          "No recognisable real person and no clear faces. No before-and-after, no medical or cure imagery, no warning signs. "
          "It is an illustration of the topic and never evidence of anything.")
+# The Komik film: only the makers that keep Kak Lin and Encik Adam the same people draw it, each picture is a wide panel (that is
+# the shape the film shows it in, so no head is cut off), and a scene nobody drew shows no photo at all.
+COMIC = "comic"
+COMIC_ORDER = tuple(comic_library.ONLY.get("makers") or ("chatgpt", "openai"))
+COMIC_SHAPE = ("One single wide comic panel, not a page of panels. The people are shown from the chest or the waist up in the "
+               "middle of the picture, their whole heads inside it with clear space above.")
+COMIC_NEVER = ("No text, no letters, no numbers, no speech bubbles, no captions, no logos, no brand names, no packaging or "
+               "product labels, no watermarks. Nobody else is in the picture and nobody looks like a real person. "
+               "No before-and-after, no medical or cure imagery, no warning signs. "
+               "It is an illustration of the topic and never evidence of anything.")
 
 
-def ready(store: Any, *, login: Any = None, gemini: Any = None, cloudflare: Any = None) -> bool:
-    """Whether any picture maker can draw now (ChatGPT connected and on, a usable Gemini key, or Cloudflare set up): the
-    storyboard is only worth writing when something will draw it."""
+class OpenAIDrawer:
+    """OpenAI's own picture API (the maker of the comics), behind the same two calls the other makers have here."""
+
+    def __init__(self, store: Any) -> None:
+        self.store = store
+
+    def ready(self) -> bool:
+        from .config import MediaSettings
+        from .media_generator import has_credentials
+        return has_credentials("openai", MediaSettings.load(), self.store)
+
+    def draw(self, prompt: str, *, resolution: str = "square") -> bytes:
+        from .config import MediaSettings
+        from .media_generator import make_provider
+        got = make_provider("openai", MediaSettings.load()).generate_from_text(prompt, {"size": size_for(resolution)})
+        if not got.data:
+            raise RuntimeError("no picture came back")
+        return got.data
+
+
+def only_drawn(scenes: list[dict[str, Any]], drawn: dict[str, Any], design: str) -> None:
+    """On a Komik film a scene nobody drew loses the photo it was given: a photograph is not the Kak Lin style."""
+    if design != COMIC:
+        return
+    for sc in scenes:
+        if str(sc.get("id")) not in drawn:
+            for key in ("photo", "photo2", "photo_credit"):
+                sc.pop(key, None)
+
+
+def ready(store: Any, *, login: Any = None, gemini: Any = None, cloudflare: Any = None, design: str = "",
+          openai: Any = None) -> bool:
+    """Whether any picture maker can draw now (ChatGPT connected and on, a usable Gemini key, or Cloudflare set up; for a Komik
+    film ChatGPT or OpenAI): the storyboard is only worth writing when something will draw it."""
     cfg = (login or chatgpt_login.Login(store)).settings()
     if cfg and cfg.get("enabled"):
         return True
     if cfg is None and chatgpt_login.extra_logins(store):      # no main login, but an extra picture account (095) can draw
         return True
+    if design == COMIC:
+        return bool("openai" in COMIC_ORDER and (openai if openai is not None else OpenAIDrawer(store)).ready())
     return bool((gemini if gemini is not None else gemini_images.Drawer(store)).ready()
                 or (cloudflare if cloudflare is not None else cloudflare_images.Drawer(store)).ready())
 
@@ -109,7 +162,10 @@ def scene_prompt(row: dict[str, Any], sc: dict[str, Any], *, design: str, palett
         f"A picture for one scene of a short explainer video. Scene: {' '.join(said.split())[:260]}.",
         f"What the narrator says over it: {told[:300]}." if told else "",
         f"The film's topic: {brief}." if brief else "",
-        f"Directed shot (draw this): {shot}." if shot else f"Show {role}.",
+        COMIC_SHAPE if design == COMIC else "",
+        f"Directed shot (draw this): {shot}." if shot else (
+            "Show the two people below talking about the scene's subject, with a plain object that stands for it."
+            if design == COMIC else f"Show {role}."),
         f"Mood: {mood}." if shot and mood else "",
         f"Look: {LOOK.get(design, LOOK['bright-editorial'])}.",
         "" if design in OWN_PALETTE else (
@@ -117,8 +173,8 @@ def scene_prompt(row: dict[str, Any], sc: dict[str, Any], *, design: str, palett
             f"accent {palette.get('accent', '#287b65')}"
             + (f", with a soft {ambient} ambient tone" if ambient else "") + "."),
         f"Tone: {TONE[stream]}.",
-        f"In the visual spirit of the chosen style reference: {style_name}." if style_name else "",
-        NEVER,
+        f"In the visual spirit of the chosen style reference: {style_name}." if style_name and design != COMIC else "",
+        COMIC_NEVER if design == COMIC else NEVER,
     ]
     return " ".join(p for p in parts if p)
 
@@ -145,7 +201,7 @@ def save(data: bytes, folder: Path, name: str) -> str:
 def draw_scenes(store: Any, row: dict[str, Any], scenes: list[dict[str, Any]], folder: Path, *, design: str,
                 palette: dict[str, str], ambient: str, resolution: str, style_name: str = "", login: Any = None,
                 clock: Any = None, gemini: Any = None, cloudflare: Any = None, order: tuple[str, ...] = ORDER,
-                prompt_of: Any = None) -> tuple[dict[str, dict[str, Any]], str]:
+                prompt_of: Any = None, openai: Any = None) -> tuple[dict[str, dict[str, Any]], str]:
     """({scene id: photo} for the scenes drawn, note). A photo is {path, id, credit, page, alt, generated} like the others, so the
     film's report and credits treat it the same way. ({}, note) when nothing was drawn, and the note says why.
 
@@ -154,7 +210,14 @@ def draw_scenes(store: Any, row: dict[str, Any], scenes: list[dict[str, Any]], f
     A provider whose allowance is used up or whose login is refused is not asked again for the rest of the film.
 
     `order` changes who is asked first (the film templates ask ChatGPT, then Cloudflare, then Gemini: Wan, 7 Nov 2026, "picture
-    from chatgpt or cloudflare"), and `prompt_of(scene)` gives a scene's whole picture request when the caller wrote its own."""
+    from chatgpt or cloudflare"), and `prompt_of(scene)` gives a scene's whole picture request when the caller wrote its own.
+
+    A Komik film (design "comic") is drawn by COMIC_ORDER only, ChatGPT and then OpenAI, whatever `order` says."""
+    kaklin = design == COMIC and prompt_of is None
+    if kaklin:
+        order, resolution = COMIC_ORDER, "landscape"
+    paid = (openai if openai is not None else OpenAIDrawer(store)) if kaklin and "openai" in order else None
+    paid_on = bool(paid and paid.ready())
     login = login or chatgpt_login.Login(store)
     drawer = gemini if gemini is not None else gemini_images.Drawer(store)
     cfg = login.settings()
@@ -164,24 +227,25 @@ def draw_scenes(store: Any, row: dict[str, Any], scenes: list[dict[str, Any]], f
     gpt: list[tuple[Any, str]] = [(login, str(cfg["model"]))] if cfg and cfg["enabled"] else []
     gpt += [(acc, str((acc.settings() or {}).get("model") or chatgpt_login.DEFAULT_MODEL)) for acc in extras]
     chatgpt_on = bool(gpt)
-    gemini_on = bool(drawer.ready())
+    gemini_on = not kaklin and bool(drawer.ready())
     flare = cloudflare if cloudflare is not None else cloudflare_images.Drawer(store)
-    flare_on = bool(flare.ready())
-    if cfg is None and not extras and not gemini_on and not flare_on:
+    flare_on = not kaklin and bool(flare.ready())
+    if cfg is None and not extras and not gemini_on and not flare_on and not paid_on and not kaklin:
         return {}, ""                                     # nothing connected: not worth a line in every film's report
-    if not chatgpt_on and not gemini_on and not flare_on:
-        return {}, "ChatGPT pictures: switched off"
+    if not chatgpt_on and not gemini_on and not flare_on and not paid_on:
+        return {}, ("Kak Lin pictures: neither ChatGPT nor OpenAI can draw now, so the scenes have no picture" if kaklin
+                    else "ChatGPT pictures: switched off")
     clock = clock or time.monotonic
     started = clock()
     first = cfg or (extras[0].settings() if extras else None)
     todo = storyboard(scenes, first["max_images"] if first else drawer.max_images())
     spent: set[int] = set()                    # ChatGPT accounts not asked again in this film (limit, or login refused)
     drew: set[int] = set()
-    on = {"chatgpt": chatgpt_on, "gemini": gemini_on, "cloudflare": flare_on}
+    on = {"chatgpt": chatgpt_on, "gemini": gemini_on, "cloudflare": flare_on, "openai": paid_on}
     active = [name for name in dict.fromkeys(order) if on.get(name)]
     tripped: set[str] = set()
     out: dict[str, dict[str, Any]] = {}
-    by: dict[str, int] = {"chatgpt": 0, "gemini": 0, "cloudflare": 0}
+    by: dict[str, int] = {"chatgpt": 0, "gemini": 0, "cloudflare": 0, "openai": 0}
     problems: list[str] = []
 
     def gpt_draw(sid: str, prompt: str) -> bytes:
@@ -229,6 +293,8 @@ def draw_scenes(store: Any, row: dict[str, Any], scenes: list[dict[str, Any]], f
                     data = gpt_draw(sid, prompt)
                 elif name == "gemini":
                     data = drawer.draw(prompt, resolution=resolution)
+                elif name == "openai":
+                    data = paid.draw(prompt, resolution=resolution)
                 else:
                     data = flare.draw(prompt, resolution=resolution)
                 rel = save(data, folder, f"scene-{sid}")
@@ -257,7 +323,9 @@ def draw_scenes(store: Any, row: dict[str, Any], scenes: list[dict[str, Any]], f
     for i in sorted(drew):
         gpt[i][0].ok()                                      # each account that drew a picture is proven
     tail = f" ({'; '.join(problems)[:300]})" if problems else ""
-    if flare_on:
+    if kaklin:
+        note = f"Kak Lin pictures: {len(out)} of {len(todo)} scenes drawn (ChatGPT {by['chatgpt']}, OpenAI {by['openai']})" + tail
+    elif flare_on:
         note = (f"Pictures: {len(out)} of {len(todo)} scenes drawn "
                 f"(ChatGPT {by['chatgpt']}, Gemini {by['gemini']}, Cloudflare {by['cloudflare']})" + tail)
     elif gemini_on:

@@ -10,7 +10,7 @@ export const SKIN_IDS = ['comic', 'pixel', 'chalk', 'glow', 'flat', 'papercut', 
 export const LEGACY_DESIGN_IDS = ['bright-editorial', 'continuous-line', 'blur-photo', 'blur-full'];
 export const designOptions = [
   {id:'auto', name:'Random · one of the 2D styles (recommended)', bm:'Rawak · satu daripada gaya 2D (disyorkan)', group:'auto'},
-  {id:'comic', name:'Comic art', bm:'Komik', group:'skin'},
+  {id:'comic', name:'Kak Lin comic', bm:'Komik Kak Lin', group:'skin'},
   {id:'pixel', name:'Pixel art', bm:'Piksel', group:'skin'},
   {id:'chalk', name:'Chalkboard', bm:'Papan hitam', group:'skin'},
   {id:'glow', name:'Glow sketch', bm:'Lakaran bercahaya', group:'skin'},

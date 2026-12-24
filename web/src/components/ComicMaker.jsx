@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Loader2, Pencil, Plus, RotateCcw, Trash2, Wand2 } from "lucide-react";
 import { STREAMS } from "../lib/brand";
-import { BUILT_IN, LIMITS, blankScript, comicLibrary, comicMeta, comicStage, entryProblem, episodeLine, formScript, newId, nextEpisode,
+import { BUILT_IN, LIMITS, ONLY, blankScript, comicLibrary, comicMeta, comicStage, entryProblem, episodeLine, formScript, newId, nextEpisode,
   redrawMeta, scriptFlags, scriptProblem, withEntry, withoutEntry, wordsNote } from "../lib/comic";
 import { flagWords } from "../lib/complianceBm";
 import { useLang } from "../lib/i18n";
@@ -317,7 +317,7 @@ export default function ComicMaker({ user, gens, posts, brand, settings, saveSet
         </div>
       </Card>
       <ComicDailyPanel settings={settings} saveSetting={saveSetting} onToast={onToast} go={go} />
-      <ComicLibraryEditor value={value} lib={lib} canSave={value !== undefined} saveSetting={saveSetting} onToast={onToast} />
+      {!ONLY && <ComicLibraryEditor value={value} lib={lib} canSave={value !== undefined} saveSetting={saveSetting} onToast={onToast} />}
       {go && <p className="mt-6 text-sm text-muted">{t("Hasil ada di", "Results are in")}{" "}
         <button type="button" className="text-accent underline" onClick={() => go("design-lib")}>{t("Pustaka poster", "the Poster library")}</button></p>}
     </>

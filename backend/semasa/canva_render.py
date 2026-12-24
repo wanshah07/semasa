@@ -377,11 +377,15 @@ def plan_card(slide: dict[str, Any], *, look: str, eyebrow: str, citation: str, 
     return _done(out, strict)
 
 
+_LABELLED = re.compile(r"^\s*(?:(?:Sumber|Source)\s*:\s*)+", re.I)
+
+
 def plan_kaklin(*, look: str, series: str, episode: str, title: str, source: str, strict: bool = True) -> Plan:
     """The 4:5 Kak Lin poster, page 2 of the single template: the series name, the episode, the title, the square comic and
     its source, in the colour of the block the episode follows (house_cycle)."""
     if look not in LOOKS:
         raise Skip(f"{look} has no Canva template")
+    source = _LABELLED.sub("", str(source or ""))       # the script's line carries its own "Sumber:" (comic_writer.source_line)
     out = Plan(look=look, pages=["kaklin"], kit="single")
     out.text.update(kl_label=str(series or "").upper(), kl_episode=str(episode or "").upper(), kl_title=str(title or ""),
                     kl_source=f"Sumber: {source}".strip() if str(source or "").strip() else "")

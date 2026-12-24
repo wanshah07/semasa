@@ -28,6 +28,12 @@ from semasa import (
 
 pytestmark = pytest.mark.storyboard_gate
 NOW = datetime(2026, 11, 16, 22, 40, tzinfo=UTC)  # 06:40 on Tue 17 Nov 2026, Malaysia time
+
+
+@pytest.fixture(autouse=True)
+def no_lock(monkeypatch):
+    """The daily series' own cast, with the 24 Dec 2026 one-style lock lifted (the lock: test_comic_only.py)."""
+    monkeypatch.setattr(comic_library, "ONLY", {})
 DAY = "2026-11-17"
 SETTINGS = {"prompt": "", "cli": "0.8.188"}
 

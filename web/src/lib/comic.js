@@ -9,6 +9,8 @@ import { readsMalay, scan, vagueHits } from "./compliance";
 
 export const LIMITS = RULES.limits;
 export const SPEAKERS = ["A", "B"];
+/* Wan, 24 Dec 2026: "make sure only this style comic design to be used, not other": the one style and series, or null. */
+export const ONLY = RULES.only || null;
 export const BUILT_IN = { styles: RULES.styles.map((s) => s.id), series: RULES.series.map((s) => s.id) };
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const chars = (s) => [...String(s ?? "")].length;
@@ -64,8 +66,13 @@ function merge(builtIn, own, clean, most) {
   return out;
 }
 
-/** { styles, series, defaultStyle, defaultSeries }: the built-in ones with Wan's merged over them (mirrors comic_library.library). */
-export function comicLibrary(value) {
+/** { styles, series, defaultStyle, defaultSeries }: the built-in ones with Wan's merged over them (mirrors comic_library.library). While
+    rules/comic.json has `only`, that one style and one series are the whole library. */
+export function comicLibrary(value, only = ONLY) {
+  if (only) {
+    return { styles: RULES.styles.filter((s) => s.id === only.style).map(cleanStyle), series: RULES.series.filter((s) => s.id === only.series).map(cleanSeries),
+      defaultStyle: only.style, defaultSeries: only.series };
+  }
   const v = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   const styles = merge(RULES.styles, v.styles, cleanStyle, LIMITS.own_styles);
   const series = merge(RULES.series, v.series, cleanSeries, LIMITS.own_series);

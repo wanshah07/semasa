@@ -41,6 +41,8 @@ log = get_logger("semasa.comic_job")
 # the makers the 16 Nov sample showed can spell a bubble come first; the rest still draw the people for the fallback
 # Wan, 24 Nov 2026: "KioskAPI is the last choice to save credit": ChatGPT, the free and prepaid makers, KiosAPI ("openai") last
 MAKERS = ("chatgpt", "cloudflare", "gemini", "replicate", "openai")
+FRAME_V = 2                          # the Kak Lin frame: 2 = the source line without its doubled "Sumber:" (24 Dec 2026)
+CANVA_BOX = (121, 376, 959, 1213)    # where the comic sits inside its border on a 1080 x 1350 Canva Kak Lin poster
 FULL_TRIES = 2                       # the comic with words is drawn at most twice before Semasa prints the words itself
 
 READ_SYSTEM = "You copy the words printed in a comic exactly as they are drawn. Answer with one JSON object only."
@@ -276,11 +278,13 @@ def _number(value: Any) -> int:
 
 def maker_chain(s: Any, store: Any, want: str = "") -> list[str]:
     """The picture makers a comic tries, in order: the one Wan picked for this comic first, then MAKERS, each only when it
-    has credentials here."""
+    has credentials here. While the comic is locked to one style (comic_library.ONLY) only the makers named there are asked,
+    even when none of them can draw now: the job then fails with the reason, and no other maker's strangers go on a post."""
     from . import media_generator as mg
-    out = [want] if want in mg.PROVIDER_CAPS else []
-    out += [n for n in MAKERS if n not in out and mg.has_credentials(n, s, store)]
-    return out or [s.provider]
+    allowed = tuple(comic_library.ONLY.get("makers") or ())
+    out = [want] if want in mg.PROVIDER_CAPS and (not allowed or want in allowed) else []
+    out += [n for n in (allowed or MAKERS) if n not in out and mg.has_credentials(n, s, store)]
+    return out or ([allowed[-1]] if allowed else [s.provider])
 
 
 def _reader(llm: Any) -> Any:
@@ -406,9 +410,9 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
                     raise ProviderError("the picture maker returned no picture")
                 used.update(maker=name, model=gen.model, **({"failover": tried} if tried else {}))
                 return gen.data
-        # a film is made from this comic (comic_film.py), or Canva's comic page carries it (canva_render.comic_source): either
-        # way the square drawing is kept, so neither has to draw the comic again
-        kept: dict[str, Any] | None = {} if c.get("film") or meta.get("carousel_page") else None
+        # the square drawing is always kept: a film (comic_film.py), Canva's comic page (canva_render.comic_source) and a later
+        # fix of the words or the frame (rerender.reframe_comic) all use it instead of paying for the comic again
+        kept: dict[str, Any] = {}
         raw = c.get("script")
         fitted: dict[str, Any] = {}
 
@@ -449,7 +453,7 @@ def process(store: Any, row: dict[str, Any], s: Any, llm: Any = None, *, provide
             square = comic.frame_square(picture, script, episode=line, theme=str(c.get("frame") or "teal"))
             sq_path = f"{day}/{row_id}-{stamp}-comic-square.jpg"
             c["page_square"] = {"path": sq_path, "url": db.upload_generated(store, sq_path, square, "image/jpeg")}
-        if kept and kept.get("art") is not None:
+        if kept.get("art") is not None:
             # the square picture the film is cut into panels from, stored once so a failed film never draws the comic again
             art_path = f"{day}/{row_id}-{stamp}-comic-art.jpg"
             c["art"] = {"path": art_path, "url": db.upload_generated(store, art_path, _jpeg(kept["art"]), "image/jpeg"),
@@ -506,7 +510,7 @@ def canva_kaklin(store: Any, row_id: str, c: dict[str, Any], picture: Any, scrip
         pics = canva_render.render(canva_render.Canva(store), plan, ground=None, sticker=None, comic_art=art,
                                    title=f"Semasa {row_id} (Kak Lin, {look})")
         c.pop("canva_fallback", None)
-        c["canva"] = {"look": look, "at": datetime.now(UTC).isoformat(),
+        c["canva"] = {"look": look, "v": FRAME_V, "at": datetime.now(UTC).isoformat(),
                       **({"shortened": {n: plan.text[n] for n in plan.shortened}} if plan.shortened else {})}
         return pics[0]
     except Exception as exc:  # noqa: BLE001 - Canva is never worth a lost episode: Semasa's own frame stands

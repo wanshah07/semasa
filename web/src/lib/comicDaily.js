@@ -5,6 +5,7 @@
    options.template is "comic"), the worker's own record of looked-at days (`comic_series_log`), and the button.
    Plain functions, so comicDaily.test.mjs runs them in Node. Nothing here decides anything the worker does not check again. */
 import RULES from "../../../rules/comic.json";
+import { ONLY } from "./comic";
 
 export const DAILY = RULES.daily;
 export const LANES = DAILY.lane_defs;
@@ -23,7 +24,7 @@ export function dailyConfig(value) {
   const given = Array.isArray(v.lanes) ? v.lanes : DAILY.lanes;
   const lanes = [];
   for (const id of given) if (LANE_IDS.includes(id) && !lanes.includes(id)) lanes.push(id);
-  return { enabled: v.enabled === true, paused: v.paused === true, lanes, at: hhmm(v.at, DAILY.at), series: String(v.series || DAILY.series),
+  return { enabled: v.enabled === true, paused: v.paused === true, lanes, at: hhmm(v.at, DAILY.at), series: ONLY ? ONLY.series : String(v.series || DAILY.series),
     wordsMode: v.words_mode === "auto" ? "auto" : "art", makeNow: String(v.make_now || "") };
 }
 

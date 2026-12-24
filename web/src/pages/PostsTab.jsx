@@ -51,7 +51,7 @@ function Thumb({ pic, small, stream }) {
 /* `stream`: the page is for one stream (Wan, 16 Nov 2026: LinkedIn has its own segment, and Bank post shows ws.regulab only).
    Everything on it, the counts, the list, the Schedule and the slot check, then reads that stream's posts and nothing else, and
    there is no stream to choose. Without it the page shows both, as before. */
-export default function PostsTab({ posts, media, log, brand, user, settings, onToast, focusId, setFocusId, stream = "" }) {
+export default function PostsTab({ posts, media, log, brand, user, settings, onToast, focusId, setFocusId, stream = "", at = null, onArrived }) {
   const { lang: uiLang, t } = useLang();
   const [status, setStatus] = useState("draft");
   const [listView, setListView] = useView("post");
@@ -60,6 +60,14 @@ export default function PostsTab({ posts, media, log, brand, user, settings, onT
   const [draftView, setDraftView] = useView("post.draft", "desk");
   const [picked, setPicked] = useState(null);
   const desk = status === "draft" && draftView === "desk";
+  // opened from Papan on one tab, or on one draft: that draft is picked on the desk, or opened in the editor when the drafts are cards
+  useEffect(() => {
+    if (!at) return;
+    setFocusId(null); setStatus(at.status);
+    if (at.pick) { if (draftView === "desk") setPicked(at.pick); else setFocusId(at.pick); }
+    onArrived?.();
+  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const compact = desk || status === "schedule";       // the desk and the schedule are work screens: a short heading, no intro
   const view = status === "draft" ? draftView : listView;
   const [pickedStream, setStreamF] = useState("all");
   const streamF = stream || pickedStream;
@@ -158,17 +166,17 @@ export default function PostsTab({ posts, media, log, brand, user, settings, onT
   };
 
   return (
-    <main className={`mx-auto max-w-page px-4 pb-20 sm:px-6 ${desk ? "pt-5" : "pt-10"}`}>
+    <main className={`mx-auto max-w-page px-4 pb-20 sm:px-6 ${compact ? "pt-5" : "pt-10"}`}>
       <motion.div variants={fadeUp} initial="hidden" animate="show">
         <p className="text-[13px] font-semibold text-accent" data-post-stream={stream || "all"}>{li ? "Post · LinkedIn" : stream ? "Post · ws.regulab" : "Post"}</p>
-        <h1 className={`leading-tight ${desk ? "mt-1 text-2xl" : "mt-2 text-3xl sm:text-4xl"}`}>{t("Satu pintu: kelulusan anda.", "One gate: your approval.")}</h1>
-        {li && !desk && (
+        <h1 className={`leading-tight ${compact ? "mt-1 text-2xl" : "mt-2 text-3xl sm:text-4xl"}`}>{status === "schedule" ? t("Jadual siaran", "Posting schedule") : t("Satu pintu: kelulusan anda.", "One gate: your approval.")}</h1>
+        {li && !compact && (
           <p className="mt-3 max-w-2xl text-sm text-muted">
             {t("Post LinkedIn anda sendiri: ditulis dalam English atas nama anda sebagai ahli kimia, tanpa jenama ws.regulab pada kad. Post ws.regulab ada di Kandungan → Bank post.",
               "Your own LinkedIn posts: written in English under your name as a chemist, with no ws.regulab branding on the card. ws.regulab posts are in Content → Post bank.")}
           </p>
         )}
-        <p className={`mt-3 hidden max-w-2xl text-sm text-muted ${desk ? "" : "sm:block"}`}>
+        <p className={`mt-3 hidden max-w-2xl text-sm text-muted ${compact ? "" : "sm:block"}`}>
           {t("Setiap draf disemak dengan peraturan yang sama seperti Studio (tiada CTA, tiada laman web dalam kapsyen, "
             + "tiada sumber media sosial, BM Malaysia). Hanya post yang anda luluskan akan dihantar.",
           "Every draft is checked against the same rules as Studio (no CTA, no website in a caption, "
@@ -199,7 +207,7 @@ export default function PostsTab({ posts, media, log, brand, user, settings, onT
         </p>
       )}
 
-      <div className={`${desk ? "mt-4" : "mt-6"} flex flex-wrap items-center justify-between gap-2`}>
+      <div className={`${compact ? "mt-4" : "mt-6"} flex flex-wrap items-center justify-between gap-2`}>
         {/* one row that scrolls sideways on a phone (seven 44 px pills wrapped to two rows above the list) */}
         <div className="-mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 text-xs sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0">
           {tabsOf(t).map(([v, l]) => (

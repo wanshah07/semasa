@@ -54,12 +54,16 @@ type Props = {
   keys?: OverviewKeys;
   /** Drawn above the stat tiles (the home dashboard's hero band). */
   header?: React.ReactNode;
+  /** Draw the figures as one quiet strip instead of a card each (the home dashboard, where the work to do comes first). */
+  strip?: boolean;
+  /** Drawn right under the figures. */
+  underStats?: React.ReactNode;
   /** Which blocks to draw (the home dashboard lets Wan hide some, pages/HomeTab.jsx); every block shows when omitted. */
   show?: { chart?: boolean; projects?: boolean; activity?: boolean };
   className?: string;
 };
 
-export function App1({ stats, series, projects, activity, words, aside, below, formatValue, keys, header, show, className }: Props) {
+export function App1({ stats, series, projects, activity, words, aside, below, formatValue, keys, header, strip, underStats, show, className }: Props) {
   const on = { chart: show?.chart !== false, projects: show?.projects !== false, activity: show?.activity !== false };
   const k: OverviewKeys = keys || { line: "invoiced", area: "paid" };
   const config: ChartConfig = {
@@ -71,7 +75,17 @@ export function App1({ stats, series, projects, activity, words, aside, below, f
   return (
     <div className={cn("flex flex-col gap-4", className)}>
       {header}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {strip ? (
+        <Card className="grid grid-cols-2 overflow-hidden lg:grid-cols-4" data-stat-strip>
+          {stats.map((stat, i) => (
+            <div key={stat.label} className={cn("min-w-0 border-line/80 px-4 py-4 sm:px-5", i % 2 === 1 && "border-l", i > 1 && "border-t lg:border-t-0", i === 2 && "lg:border-l")}>
+              <p className="text-[13px] text-muted">{stat.label}</p>
+              <p className={cn("mt-0.5 truncate text-2xl font-medium tabular-nums", stat.tone === "danger" ? "text-danger" : "text-ink")}>{stat.value}</p>
+              {stat.hint && <p className={cn("text-xs", stat.tone === "danger" ? "text-danger" : "text-muted")}>{stat.hint}</p>}
+            </div>
+          ))}
+        </Card>
+      ) : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (
           <Card key={stat.label} className={cn(stat.tone === "danger" && "border-danger/40", stat.tone === "ok" && "border-ok/40")}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -84,7 +98,8 @@ export function App1({ stats, series, projects, activity, words, aside, below, f
             </CardContent>
           </Card>
         ))}
-      </div>
+      </div>}
+      {underStats}
 
       {(on.chart || aside || below) && <div className={cn("grid gap-4 [&>*]:min-w-0", (on.chart || below) && aside && "lg:grid-cols-[3fr_2fr]", !on.chart && !below && aside && "lg:grid-cols-2")}>
         {(on.chart || below) && <div className="flex min-w-0 flex-col gap-4">

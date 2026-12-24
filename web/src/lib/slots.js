@@ -96,14 +96,15 @@ export function nextFreeSlot({ posts, brand, stream, domain = null, skipId = nul
   return null;
 }
 
-/** The calendar: `days` dates from today, each with its slots, who holds them, and what is wrong. */
-export function coverage({ posts, brand, stream, days = 21, now = Date.now() }) {
+/** The calendar: `days` dates from today (or from `from` days after it, negative for the past), each with its slots, who holds them,
+    and what is wrong. */
+export function coverage({ posts, brand, stream, days = 21, from = 0, now = Date.now() }) {
   const mine = posts.filter((p) => holds(p) && (p.stream || "regulab") === stream);
   const slots = slotsOf(brand, stream);
   const today = myt(now).date;
   const out = [];
   for (let i = 0; i < days; i++) {
-    const date = addDays(today, i);
+    const date = addDays(today, from + i);
     const posting = postsOn(brand, stream, date);
     const at = mine.filter((p) => p.date === date);
     const cells = slots.map((slot) => {

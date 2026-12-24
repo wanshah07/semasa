@@ -186,7 +186,7 @@ def test_attached_to_a_post_it_is_added_never_replacing_the_posts_carousel():
 
 def test_the_publisher_judges_it_as_artwork_not_as_the_posts_slides():
     entry = publisher.scan_entry({"mode": "slides", "meta": {"design": "poster", "slides": POSTER}})
-    assert entry == {"alt": "", "artwork": POSTER}
+    assert entry == {"alt": "", "pictures": 0, "artwork": POSTER}
     cap = "Notifikasi kosmetik bukan kelulusan produk. NPRA menyemak dokumen selepas produk dipasarkan."
     post = {"stream": "regulab", "lang": "bm", "text": {"bm": {p: cap for p in ("instagram", "facebook", "threads")}},
             "media": [entry]}

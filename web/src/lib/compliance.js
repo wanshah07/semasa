@@ -119,6 +119,7 @@ export function indoHits(text, extra) {
   return msgs;
 }
 
+export const MAX_PICTURES = RULES.max_pictures;       // what Facebook and Threads take on one post, every page counted
 const MAX_POINTS = 5;                 // points on ONE slide; the number of slides has no limit (Wan, 9 Nov 2026)
 
 /** [{title, points[]}]: the one shape the writer, this page, the renderer and the scan use.
@@ -257,9 +258,9 @@ export const slidesKey = (raw) => JSON.stringify(normaliseSlides(raw));
 /** What the scan needs of one attached media row: its alt text and, for a drawn slide set, the words
     it was drawn from (the publisher builds the same entry: backend/semasa/publisher.py scan_entry). */
 export const scanMedia = (m) => (m.mode === "slides"
-  ? { alt: m.meta?.alt || "", [m.meta?.design ? "artwork" : "slides"]: m.meta?.slides || [],
+  ? { alt: m.meta?.alt || "", pictures: (m.meta?.slide_urls || []).filter(Boolean).length, [m.meta?.design ? "artwork" : "slides"]: m.meta?.slides || [],
       ...(m.meta?.undrawn && !m.meta?.design ? { undrawn: true } : {}) }
-  : { alt: m.meta?.alt || "" });
+  : { alt: m.meta?.alt || "", pictures: m.type !== "video" && m.generated_media_url ? 1 : 0 });
 
 /** -> [{hard, where, msg}]. Any hard flag blocks Approve and blocks the send. */
 /** Words only, one space between: how a checked statement is looked for in the post as it is now. */
@@ -435,6 +436,9 @@ export function scan(post, brandIn = null, schedule = null, indoExtra = null) {
   if (drawn.some((m) => m.undrawn || slidesKey(drawnWords(m.slides)) !== key))
     add(true, "Slides", "the slide pictures carry different words from the slides written here. Draw them again (Jana slaid) so what is sent is what was checked.");
   else if (slides.length && !drawn.length) add(false, "Slides", "written but not drawn yet. Only drawn slides are sent.");
+  const pictures = (post.media || []).reduce((n, m) => n + (Number(m?.pictures) || 0), 0);
+  if (stream !== "linkedin" && pictures > MAX_PICTURES)
+    add(false, "Pictures", `${pictures} pictures, and Facebook and Threads take ${MAX_PICTURES} at most. Take a slide out and draw them again (Jana slaid).`);
 
   flags.push(...factFlags(post));
   if (stream === "regulab" && post.domain === "fatwa") {

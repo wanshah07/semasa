@@ -41,7 +41,7 @@ from typing import Any
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
-from . import glossary, house_frame
+from . import compliance, glossary, house_frame
 from .log import get_logger
 
 log = get_logger(__name__)
@@ -207,12 +207,34 @@ def plain(text: Any) -> str:
     return " ".join(STRAY_STAR.sub("", EMPH.sub(r"\1", str(text or ""))).split())
 
 
+def fold(points: list[dict[str, Any]], spare: int) -> list[dict[str, Any]]:
+    """The numbered pages joined, the two shortest neighbours first, until `spare` pages are left (Wan, 24 Dec 2026: a carousel
+    of 11 pictures, and Facebook and Threads take 10). No word is lost: a joined page too long for its box is `fit`'s to
+    shorten, under its own rules. Slides with an ayat page between them are not neighbours. The list is returned longer than
+    asked when nothing more can be joined."""
+    from . import carousel
+    out = list(points)
+    while len(out) > spare:
+        best = None
+        for i, (a, b) in enumerate(zip(out, out[1:], strict=False)):
+            if "_n" in a and "_n" in b and b["_n"] - a.get("_to", a["_n"]) > 1:
+                continue
+            both = carousel.join({**a, "note": ""}, {**b, "note": ""})        # a page's note is never printed
+            size = len(body_of(a)) + len(body_of(b))
+            if both and (best is None or size < best[0]):
+                best = (size, i, {**both, **({"_to": b.get("_to", b["_n"])} if "_n" in b else {})})
+        if best is None:
+            break
+        out[best[1]:best[1] + 2] = [best[2]]
+    return out
+
+
 def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str, comic: dict[str, Any] | None = None,
          has_ground: bool = False, has_sticker: bool = False, strict: bool = True, sumber: bool = True,
-         inserted: int = 0, appended: int = 0) -> Plan:
+         inserted: int = 0, appended: int = 0, most: int = compliance.MAX_PICTURES) -> Plan:
     """`sumber=False` leaves Wan's SUMBER page out (22 Dec 2026): a last slide that is only a closing line is not drawn, and one
     with points is a page like the others. `inserted` pages are put after the cover and `appended` after the last page by the
-    caller, and the page numbers count them.
+    caller, and the page numbers count them. The numbered pages are joined (`fold`) until all of it is at most `most` pictures.
 
     The Canva pages and every field's words for a written carousel. Raises Skip when the set does not fit Wan's pages;
     with strict=False a word too long for its box is left for `fit` to shorten instead."""
@@ -253,6 +275,10 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
         points.append(as_words(seen.pop("heat")))
     if not points and not seen:
         raise Skip("no page between the cover and SUMBER")
+    others = len(out.pages) + len(seen) + int(sumber) + inserted + appended
+    points = fold(points, most - others)
+    if len(points) + others > most:
+        raise Skip(f"{len(points) + others} pictures; a post takes {most}")
     if len(points) > MAX_POINTS:
         raise Skip(f"{len(points)} numbered pages; Wan's template has {MAX_POINTS} (01-{MAX_POINTS:02d})")
     if "time" in seen:
@@ -330,7 +356,8 @@ def placed(p: Plan, verses: list[tuple[int, dict[str, Any]]], comics: int) -> li
     after: dict[int, list[int]] = {}
     for v, (n, _) in enumerate(verses):
         before = [k for k in p.pages if p.slide_no.get(k, n) < n]
-        at = max(before, key=lambda k: p.slide_no[k]) if before else "cover"
+        # a slide `settle` ran on to a second page is followed by the verse after its last page
+        at = max(before, key=lambda k: (p.slide_no[k], p.pages.index(k))) if before else "cover"
         after.setdefault(p.pages.index(at), []).append(v)
     out: list[tuple[str, int]] = []
     for i in range(len(p.pages)):
@@ -612,10 +639,12 @@ def why_refused(p: Plan, name: str, old: str, new: str, max_chars: int) -> str:
 def settle(p: Plan) -> Plan:
     """What the writer could not shorten and a page can carry without losing a word: a numbered page's paragraph too long for
     its box runs on to a second page, split between sentences (Wan, 22 Dec 2026: "Make sure all draft use the format"). The
-    plan is returned as it is when the pages would pass the template's MAX_POINTS or one sentence alone is too long."""
+    plan is returned as it is when the pages would pass the template's MAX_POINTS, the set would pass the pictures a post takes,
+    or one sentence alone is too long."""
     kind, size, width, most, spacing = SPEC["fit"]["p_body"]
     old = [k for k in p.pages if re.fullmatch(r"p\d", k)]
     pages: list[tuple[str, str, list[tuple[str, str]]]] = []
+    came: list[int | None] = []                    # the written slide each page came from (`placed` puts the ayat pages by it)
     for k in old:
         chunks, cur = [], ""
         for sentence in SENTENCE.split(p.text[f"{k}_body"]):
@@ -629,13 +658,16 @@ def settle(p: Plan) -> Plan:
         if any(lines_of(c, kind, size, width, spacing) > most for c in chunks):
             return p
         pages += [(p.text[f"{k}_title"], c, p.feet.get(k, []) if i == 0 else []) for i, c in enumerate(chunks)]
-    if len(pages) == len(old) or len(pages) > MAX_POINTS:
-        return p
+        came += [p.slide_no.get(k)] * len(chunks)
     added = len(pages) - len(old)
+    if not added or len(pages) > MAX_POINTS or int(p.text["cover_pager"].split("/")[1]) + added > compliance.MAX_PICTURES:
+        return p
     picture = p.pictures.get(f"{old[0]}_pic", "blank")
     p.pages = [k for k in p.pages if k not in old] + [f"p{i}" for i in range(1, len(pages) + 1)]
     p.pages.sort(key=list(SPEC["pages"]).index)
     p.feet = {k: v for k, v in p.feet.items() if k not in old}
+    p.slide_no = {**{k: v for k, v in p.slide_no.items() if k not in old},
+                  **{f"p{i}": n for i, n in enumerate(came, 1) if n is not None}}
     for i, (title, body, feet) in enumerate(pages, 1):
         p.feet[f"p{i}"] = feet
         p.text.update({f"p{i}_num": f"{i:02d}", f"p{i}_title": title, f"p{i}_body": body, f"p{i}_foot": foot_text(feet, p.lang)})

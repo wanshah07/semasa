@@ -16,7 +16,7 @@ const tmp = join(mkdtempSync(join(tmpdir(), "cmpbm-")), "compliance.mjs");
 writeFileSync(tmp, readFileSync(new URL("./src/lib/compliance.js", import.meta.url), "utf8").replace(/^import RULES from .*$/m, `const RULES = ${rulesText};`));
 
 writeFileSync(join(dirname(tmp), "glossary.js"), glossarySource());
-const { scan } = await import(pathToFileURL(tmp).href);
+const { scan, scanMedia } = await import(pathToFileURL(tmp).href);
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
 
@@ -37,6 +37,12 @@ t("every fixed message compliance.js writes has Malay", () => {
 
 t("messages with numbers and words in them", () => {
   assert.equal(msgBm("2301 chars, over the 2200 limit"), "2301 aksara, melebihi had 2200");
+  // the 10-page rule (24 Dec 2026): the browser counts what a post sends as the publisher does, and warns in Malay
+  const set = (n) => scanMedia({ mode: "slides", type: "image", meta: { slides: [], slide_urls: Array(n).fill("https://x/1.jpg") } });
+  const over = (n, stream = "regulab") => scan({ stream, slides: [], text: {}, media: [set(n)] }).filter((f) => f.where === "Pictures");
+  assert.deepEqual([over(10).length, over(11, "linkedin").length, over(11).length, over(11)[0].hard], [0, 0, 1, false]);
+  assert.equal(msgBm(over(11)[0].msg), "11 gambar, sedangkan Facebook dan Threads menerima paling banyak 10. Buang satu slaid dan lukis semula (Jana slaid).");
+  assert.equal(whereBm("Pictures"), "Gambar");
   assert.equal(msgBm("9 hashtags, over the 8 limit"), "9 hashtag, melebihi had 8");
   assert.equal(msgBm('Bahasa Indonesia word "kualitas"'), 'perkataan Bahasa Indonesia "kualitas"');
   assert.equal(msgBm('Bahasa Indonesia word "sekarang ini" (tabung: write "kini")'), 'perkataan Bahasa Indonesia "sekarang ini" (tabung: tulis "kini")');

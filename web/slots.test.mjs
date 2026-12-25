@@ -1,7 +1,7 @@
 /* web/src/lib/slots.js, the page's half of the position rules (the worker's half is ideas.next_free_position). */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { approvePosition, canResend, captionKey, captionKeys, clashes, coverage, duplicatesOf, failedChannels, fmtLeft, handOverInTime, handedOver, holdersOf, isPastDue, lateLinkedInSlots, liSendDay, moveCheck, myt, nextFreeSlot, nextRunMs, offRota, onRota, overrideCheck, clearPlan, postsOn, purgeLeftMs, queuedChannels, refOf, resendChannels, sentChannels, slotGone, slotsOf, isCustomSlot, validClock } from "./src/lib/slots.js";
+import { approvePosition, canResend, captionKey, captionKeys, clashes, coverage, duplicatesOf, failedChannels, fmtLeft, handOverInTime, handedOver, holdersOf, isPastDue, lateLinkedInSlots, liSendDay, moveCheck, myt, nextFreeSlot, nextRunMs, offRota, onRota, overrideCheck, clearPlan, postsOn, purgeLeftMs, queuedChannels, refOf, resendChannels, sentChannels, slotGone, slotsOf, slotsOn, trialOf, isCustomSlot, validClock } from "./src/lib/slots.js";
 
 const BRAND = {
   regulab: { slots: ["13:00", "08:00", "21:00"],
@@ -197,6 +197,24 @@ t("a time outside the fixed slots is a custom slot, and only a real 24-hour cloc
 /* ---- sending the failed channels of a half-sent post again (Wan, 16 Nov 2026: "move to new slot") ---- */
 const OLD = "2026-09-23T00:00:00.000Z";                   // 23 Sep 08:00 MYT: the slot the channels failed at
 const zrec = (status, over = {}) => ({ id: "a".repeat(24), route: "zernio", mode: "customScheduled", status, dueAt: OLD, ...over });
+// Wan, 25 Dec 2026: "start trial": three posts a day for two weeks. backend/semasa/slotplan.py says the same.
+t("a trial replaces the slots between its dates and at no other time", () => {
+  const trial = { from: "2026-09-28", to: "2026-09-29", slots: ["21:00", "11:45"] };
+  const b = { ...BRAND, regulab: { ...BRAND.regulab, trial } };
+  assert.deepEqual(["2026-09-27", "2026-09-28", "2026-09-29", "2026-09-30"].map((d) => slotsOn(b, "regulab", d).length), [3, 2, 2, 3]);
+  assert.deepEqual(slotsOn(b, "regulab", "2026-09-28"), ["11:45", "21:00"]);
+  assert.deepEqual(slotsOn(b, "linkedin", "2026-09-28"), ["06:00", "19:00"]);
+  assert.deepEqual(slotsOn(b, "regulab", ""), slotsOf(b, "regulab"), "no date chosen yet: the everyday slots");
+  for (const bad of [null, "x", {}, { ...trial, slots: [] }, { ...trial, slots: ["25:00"] }, { ...trial, to: "2026-01-01" }, { ...trial, from: "28/9" }])
+    assert.equal(trialOf({ regulab: { trial: bad } }, "regulab"), null);
+  const days = coverage({ posts: [], brand: b, stream: "regulab", days: 7, now: NOW });
+  assert.deepEqual(days.find((d) => d.date === "2026-09-28").cells.map((c) => c.slot), ["11:45", "21:00"], "no gap is drawn for a slot left empty on purpose");
+  assert.deepEqual(nextFreeSlot({ posts: [], brand: b, stream: "regulab", fromDate: "2026-09-28", now: NOW }), { date: "2026-09-28", slot: "11:45" });
+  const post = { id: "a", status: "draft", stream: "regulab", date: "2026-09-25", slot: "08:00", domain: "kosmetik" };
+  assert.equal(moveCheck({ post, date: "2026-09-28", slot: "08:00", posts: [], brand: b, now: NOW }).why, "slot");
+  assert.equal(moveCheck({ post, date: "2026-09-28", slot: "11:45", posts: [], brand: b, now: NOW }).ok, true);
+});
+
 const half = (over = {}) => ({ id: "h", stream: "regulab", status: "scheduled", date: "2026-09-23", slot: "08:00", domain: "kosmetik",
   published: { instagram: zrec("sent"), tiktok: zrec("error"), threads: zrec("error") }, ...over });
 

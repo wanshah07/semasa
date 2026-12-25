@@ -23,7 +23,7 @@ def test_a_purged_rejection_is_still_remembered_by_autofill():
                    db.IDEAS: [{"id": "i1", "source_url": URL, "source_title": "Valproate dan kehamilan", "source_summary": "x"}]})
     archive.purge_rejected(st, NOW)
     assert st.tables[db.POSTS] == []
-    assert ("Valproate dan kehamilan", "x") in autofill.rejected_stories(st)
+    assert ("Valproate dan kehamilan", "x", URL) in autofill.rejected_stories(st)
     again = {"id": "i2", "source_url": URL, "source_title": "Tajuk lain", "source_summary": ""}
     assert "rejected it" in autofill.rejected_source_match(st, again)
     # a second rejected page of the same document blocks the whole document, although the first post is gone

@@ -99,3 +99,89 @@ def test_zernio_delete_treats_an_already_gone_post_as_done_and_anything_else_as_
         assert "409" in str(exc)
     hub = senders.ZernioHub({"acc1": ok})
     assert hub.delete("z1", "acc1") == {"message": "deleted"}
+
+
+# ---- moved to another slot with the approval kept (Wan, 25 Dec 2026: "start trial") ----
+def _plan(posts, moves):
+    """posts: (id, date, slot, status, published); moves: (post id, date, slot)."""
+    rows = [{"id": i, "stream": "regulab", "date": d, "slot": s, "status": st, "published": pub, "errors": {}, "approved_by": "u",
+             "approved_at": "t", "text": {"bm": {"threads": i}}, "decisions": [], "updated_at": "u1"}
+            for i, d, s, st, pub in posts]
+    asks = [{"id": f"m{n}", "post_id": p, "state": "pending", "requested_at": f"2026-11-10T14:00:{n:02d}Z", "to_date": d,
+             "to_slot": s, "note": "trial"} for n, (p, d, s) in enumerate(moves)]
+    return FakeStore(semasa_posts=rows, semasa_post_pullbacks=asks, semasa_log=[])
+
+
+def _at(store):
+    return {p["id"]: (p["date"], p["slot"], p["status"], bool(p["published"])) for p in store.tables["semasa_posts"]}
+
+
+def test_a_queued_post_moves_and_stays_approved_with_its_words_untouched():
+    store, hub = _plan([("a", "2026-11-12", "08:00", "scheduled", {"threads": _rec(), "facebook": _rec(i="z2", acc="acc2")})],
+                       [("a", "2026-11-20", "16:00")]), Hub()
+    assert pullback.run(store, NOW, {"zernio": hub}) == {"done": 1, "refused": 0, "failed": 0}
+    assert sorted(hub.deleted) == [("z1", "acc1"), ("z2", "acc2")]
+    post = store.tables["semasa_posts"][0]
+    assert _at(store)["a"] == ("2026-11-20", "16:00", "approved", False)
+    assert post["approved_by"] == "u" and post["approved_at"] == "t" and post["text"] == {"bm": {"threads": "a"}}
+    assert post["decisions"][-1]["action"] == "moved" and "2026-11-12 08:00 to 2026-11-20 16:00" in post["decisions"][-1]["note"]
+    assert pullback.run(store, NOW, {"zernio": hub}) == {"done": 0, "refused": 0, "failed": 0}, "a second run finds nothing to do"
+    assert len(hub.deleted) == 2
+
+
+def test_a_chain_of_moves_settles_in_any_order_and_a_slot_never_freed_is_refused():
+    posts = [("a", "2026-11-12", "08:00", "scheduled", {"threads": _rec(i="za")}), ("b", "2026-11-12", "11:45", "approved", {}),
+             ("c", "2026-11-12", "16:00", "approved", {}), ("d", "2026-11-13", "08:00", "approved", {}),
+             ("e", "2026-11-14", "08:00", "approved", {})]
+    store, hub = _plan(posts, [("a", "2026-11-12", "11:45"), ("b", "2026-11-12", "16:00"), ("c", "2026-11-30", "08:00"),
+                               ("d", "2026-11-14", "08:00")]), Hub()
+    assert pullback.run(store, NOW, {"zernio": hub}) == {"done": 3, "refused": 1, "failed": 0}
+    at = _at(store)
+    assert [at[i][:2] for i in "abc"] == [("2026-11-12", "11:45"), ("2026-11-12", "16:00"), ("2026-11-30", "08:00")]
+    assert at["d"][:2] == ("2026-11-13", "08:00"), "never two posts on one slot"
+    assert "still holds 2026-11-14 08:00" in store.tables["semasa_post_pullbacks"][3]["note"]
+
+
+def test_a_move_is_refused_when_it_could_send_twice_or_too_late_and_nothing_is_touched():
+    cases = [("scheduled", {"threads": _rec(status="sent"), "facebook": _rec(i="z2")}, "2026-11-12", "2026-11-20", "gone out"),
+             ("scheduled", {"threads": _rec(status="unconfirmed")}, "2026-11-12", "2026-11-20", "gone out"),
+             ("scheduled", {"threads": _rec(route="buffer")}, "2026-11-12", "2026-11-20", "not held by Zernio"),
+             ("draft", {}, "2026-11-12", "2026-11-20", "it is draft"),
+             ("posted", {}, "2026-11-01", "2026-11-20", "it is posted"),
+             ("approved", {}, "2026-11-12", "2026-11-10", "too close")]
+    for status, pub, was, to, why in cases:
+        store, hub = _plan([("a", was, "08:00", status, pub)], [("a", to, "16:00")]), Hub()
+        assert pullback.run(store, NOW, {"zernio": hub})["refused"] == 1, why
+        assert hub.deleted == [] and _at(store)["a"][:3] == (was, "08:00", status)
+        assert why in store.tables["semasa_post_pullbacks"][0]["note"]
+    soon, hub = _plan([("a", "2026-11-11", "00:30", "scheduled", {"threads": _rec()})], [("a", "2026-11-20", "16:00")]), Hub()
+    assert pullback.run(soon, NOW, {"zernio": hub})["refused"] == 1 and hub.deleted == []        # due in 90 minutes
+
+
+def test_a_channel_zernio_would_not_give_back_leaves_the_post_at_its_old_slot_and_requeues_only_what_was_taken():
+    class Half(Hub):
+        def delete(self, post_id, account_id=""):
+            if post_id == "z2":
+                raise senders.SendError("transient", "Zernio answered 503")
+            return super().delete(post_id, account_id)
+    store, hub = _plan([("a", "2026-11-12", "08:00", "scheduled", {"threads": _rec(), "facebook": _rec(i="z2")})],
+                       [("a", "2026-11-20", "16:00")]), Half()
+    assert pullback.run(store, NOW, {"zernio": hub})["refused"] == 1
+    post = store.tables["semasa_posts"][0]
+    assert (post["date"], post["slot"], post["status"]) == ("2026-11-12", "08:00", "approved")
+    assert list(post["published"]) == ["facebook"]
+
+
+def test_a_post_the_publisher_is_queueing_at_that_moment_is_not_moved():
+    store = _plan([("a", "2026-11-12", "08:00", "approved", {})], [("a", "2026-11-20", "16:00")])
+    real = pullback.rollforward.holders
+
+    def meanwhile(s, post):
+        s.tables["semasa_posts"][0].update(status="scheduled", published={"threads": _rec()}, updated_at="u2")
+        return real(s, post)
+    pullback.rollforward.holders = meanwhile
+    try:
+        assert pullback.run(store, NOW, {"zernio": Hub()})["refused"] == 1
+    finally:
+        pullback.rollforward.holders = real
+    assert _at(store)["a"] == ("2026-11-12", "08:00", "scheduled", True)

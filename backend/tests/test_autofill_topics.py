@@ -82,7 +82,7 @@ def test_rejected_stories_are_read_from_rejected_posts_only():
                            {"id": "i2", "source_title": "Another", "source_summary": ""}],
                    posts=[{"id": "p1", "idea_id": "i1", "status": "rejected"}, {"id": "p2", "idea_id": "i2", "status": "draft"},
                           {"id": "p3", "idea_id": None, "status": "rejected"}])
-    assert autofill.rejected_stories(store) == [("A story", "s")]
+    assert autofill.rejected_stories(store) == [("A story", "s", "")]
 
 
 # ------------------------------------------------------------------- economy, disaster and sport headlines are welcome

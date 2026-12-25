@@ -5,7 +5,7 @@ import { dayNames } from "../lib/brand";
 import { domainShort } from "../lib/domainWords";
 import { headline, standing } from "../lib/today";
 import { approveBy } from "../lib/postReview";
-import { addDays, canResend, coverage, moveCheck, myt, refOf, slotsOf } from "../lib/slots";
+import { addDays, canResend, coverage, moveCheck, myt, refOf } from "../lib/slots";
 import Mark, { MARKS } from "./PostMark";
 
 /* The schedule, one week at a time with every post's title in its slot (Wan, 24 Dec 2026: "build both A"). It was four weeks of small
@@ -31,14 +31,14 @@ const TINT = {
   failed: "border-danger/50 bg-danger/5", missed: "border-danger/50 bg-danger/5",
 };
 
-/** The slot rows of a week: the stream's own slots, and any other time a post was given that week. */
-const rowsOf = (days, slots) => [...new Set([...slots, ...days.flatMap((d) => d.extra.map((p) => p.slot))])].sort();
+/** The slot rows of a week: the slots each of its days posts on, and any other time a post was given that week. */
+const rowsOf = (days) => [...new Set([...days.flatMap((d) => d.cells.map((c) => c.slot)), ...days.flatMap((d) => d.extra.map((p) => p.slot))])].sort();
 const postsAt = (d, slot) => [...(d.cells.find((c) => c.slot === slot)?.posts || []), ...d.extra.filter((p) => p.slot === slot)];
 const filledOf = (d) => d.cells.filter((c) => c.posts.length).length;
 
 function Lane({ stream, days, brand, onOpen, onNewIdea, canMove, drag, dragPost, startDrag, endDrag, pick, onDropHere, posts, filter, at, setAt, titled }) {
   const { t, lang } = useLang();
-  const rows = rowsOf(days, slotsOf(brand, stream));
+  const rows = rowsOf(days);
   const names = dayNames();
   const dragHere = dragPost && (dragPost.stream || "regulab") === stream;       // only a post of THIS stream may land in this lane
   const accepts = (e) => canMove && Array.from(e.dataTransfer.types || []).includes(`application/x-semasa-${stream}`);

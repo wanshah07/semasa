@@ -22,7 +22,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import db, rollforward
+from . import db, rollforward, slotplan
 from . import telegram_catalogue as cat
 from . import telegram_menu as menu
 from . import telegram_tools as tt
@@ -566,7 +566,6 @@ def _move(
     settings = load_settings(store)
     stream = post.get("stream") or "regulab"
     brand = settings.get("brand") or {}
-    slots = [str(s) for s in ((brand.get(stream) or {}).get("slots") or [])]
     date, slot = act.get("date") or str(post.get("date") or ""), act.get("slot") or str(post.get("slot") or "")
     if not act.get("date") and not act.get("slot"):
         pos = rollforward.next_position(post, brand, rollforward.taken_now(store, stream, now), now)
@@ -574,6 +573,7 @@ def _move(
             bot.send(chat, "Tiada slot kosong yang dekat." if bm else "No free slot soon.", reply_to=mid)
             return "move: no slot"
         date, slot = pos
+    slots = slotplan.slots_on(brand, stream, date) if (brand.get(stream) or {}).get("slots") else []
     if slots and slot not in slots:
         bot.send(
             chat,

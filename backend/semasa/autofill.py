@@ -94,7 +94,7 @@ FOCUS_WINDOW = 6                # how many of the latest auto-written ideas the 
 FAQS = "semasa_faqs"
 FAQ_DOMAIN = {"halal": "halal_my", "skincare": "kosmetik", "kosmetik": "kosmetik", "makanan": "makanan",
               "farmaseutikal": "farmaseutikal"}               # web/src/lib/brand.js FAQ_CATEGORY_TO_DOMAIN
-FAQ_POOL = 400                  # the newest FAQ rows read a run
+FAQ_POOL = 1000                 # the FAQ rows read a run: the whole bank (924 ready on 25 Dec 2026)
 # UNOFFICIAL SOURCES (Wan, 26 Nov 2026: "maybe can include unofficial, my side will review at final before approval"). The feed's
 # community rows (what people are saying on Threads, Facebook, Instagram, YouTube and Reddit) and the newspaper headlines may
 # fill a ws.regulab position AFTER every official item, so the drafts floor never runs dry; nothing is posted without his
@@ -429,7 +429,19 @@ def same_story_profile(a: tuple[frozenset[str], ...], b: tuple[frozenset[str], .
 # four ws.regulab domains were dropped, and autofill wrote nothing for 58 empty slots. These sections keep the title rule
 # (same_event) and the used-link check; a headline seen twice is still one story. MYRA's rows are log fragments, not headlines,
 # and keep the full comparison.
-BY_ADDRESS = ("regulatory", "publication", "website", "folder")
+BY_ADDRESS = ("regulatory", "publication", "website", "folder", "faq")
+# A QUESTION IS NOT A NEWS STORY (25 Dec 2026). Wan's halal answers all name MyHalal, SPHM and Sijil, so the name-weighted
+# comparison let 11 of the 201 halal answers it read through and the pool said "FAQ 0" on every run. A question of the FAQ bank or
+# of OneDrive lends its names to no comparison either: with the bank in the pool, every halal post from Threads would match one.
+QUESTION_SECTIONS = ("faq", "folder")
+
+
+def is_question_idea(row: dict[str, Any]) -> bool:
+    """An idea made from the FAQ bank or from a question in OneDrive."""
+    brief = row.get("brief") if isinstance(row.get("brief"), dict) else {}
+    return bool(brief.get("faq_id")) or str(row.get("source_url") or "").startswith(("faq://", "onedrive://"))
+
+
 _UPDATE_TAIL = re.compile(r"[-_/]?update[-_]?\d+/?$", re.I)
 
 
@@ -452,6 +464,7 @@ def one_per_story(rows: list[dict[str, Any]], spent_stories: set[str] | None = N
     best: dict[str, dict[str, Any]] = {}
     profiles: dict[str, tuple[frozenset[str], ...]] = {}
     order: list[str] = []
+    questions: set[str] = set()                            # keys compared by title only, whichever row asks
     for r in rows:
         key = story_key(r.get("title"))
         if r.get("section") == "deadline":
@@ -477,10 +490,13 @@ def one_per_story(rows: list[dict[str, Any]], spent_stories: set[str] | None = N
         if key not in best and (any(same_event(prof[0], t) for t in spent_tokens)
                                 or (not official and any(same_story_profile(prof, q) for q in spent_profiles))):
             continue                                       # the same event under another headline, already written up
-        same = (lambda a, b: same_event(a[0], b[0])) if official else same_story_profile
-        twin = key if key in best else next((k for k in order if same(prof, profiles[k])), None)
+        twin = key if key in best else next(
+            (k for k in order if (same_event(prof[0], profiles[k][0]) if official or k in questions
+                                  else same_story_profile(prof, profiles[k]))), None)
         if twin is None:
             best[key], profiles[key] = r, prof
+            if r.get("section") in QUESTION_SECTIONS:
+                questions.add(key)
             order.append(key)
         elif "news.google.com" in str(best[twin].get("url")) and "news.google.com" not in str(r.get("url")):
             best[twin] = r
@@ -491,11 +507,11 @@ def used_profiles(store: Any, days: int = 14, now: datetime | None = None) -> li
     """The name-weighted profiles (title and summary) of the ideas made lately. Never raises."""
     since = ((now or datetime.now(UTC)) - timedelta(days=days)).isoformat()
     try:
-        rows = (store.table(db.IDEAS).select("source_title,source_summary,source_url").gte("created_at", since).limit(1000)
+        rows = (store.table(db.IDEAS).select("source_title,source_summary,source_url,brief").gte("created_at", since).limit(1000)
                 .execute().data or [])
         # an idea written from a guideline section holds 3,000 characters of the regulator's own words: counted as a "story" it
         # would make every notice from that regulator look already written (a name in common plus four words)
-        rows = [r for r in rows if not guidelines.by_scheme(r.get("source_url"))]
+        rows = [r for r in rows if not guidelines.by_scheme(r.get("source_url")) and not is_question_idea(r)]
     except Exception as exc:  # noqa: BLE001
         log.info("used profiles not read: %s", str(exc)[:100])
         return []
@@ -972,7 +988,9 @@ def bank_turns(pool: list[dict[str, Any]]) -> dict[int, int]:
     """The order the angle bank is drawn in (5 Dec 2026). Newest first put 300 guideline sections, loaded in one minute, ahead of
     everything, one document after another: ten posts running from one appendix. Instead the guideline DOCUMENTS take turns (one
     section of each, each document read in its own page order), and they alternate with Wan's own angles (newest first, as
-    before). Returns {id(item): turn}; an item outside the bank has no turn."""
+    before). An FAQ answer takes a turn too, one beside every two rows of the bank (25 Dec 2026): with no turn it stood ahead
+    of the whole bank, and once the FAQ bank was readable its answers would have put every chapter of the halal manual last.
+    Returns {id(item): turn}; any other item has no turn."""
     bank = [x for x in pool if x.get("section") == "folder"]
     guides: dict[str, list[dict[str, Any]]] = {}
     own: list[dict[str, Any]] = []
@@ -993,7 +1011,8 @@ def bank_turns(pool: list[dict[str, Any]]) -> dict[int, int]:
     order: list[dict[str, Any]] = []
     for i in range(max(len(own), len(mixed))):
         order += own[i:i + 1] + mixed[i:i + 1]
-    return {id(x): n for n, x in enumerate(order)}
+    faqs = sorted((x for x in pool if x.get("section") == "faq"), key=age_of)
+    return {id(x): n for n, x in enumerate(order)} | {id(x): 2 * n for n, x in enumerate(faqs)}
 
 
 def rank_candidates(pool: list[dict[str, Any]], now: datetime | None = None) -> list[dict[str, Any]]:

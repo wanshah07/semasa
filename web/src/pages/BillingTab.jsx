@@ -8,8 +8,8 @@ import { stampMYT } from "../lib/format";
 import { TABLES, errText, supabase } from "../lib/SupabaseClient";
 import { useTable } from "../lib/hooks";
 import {
-  DEFAULT_OFFSETS, KINDS, OPEN, PROJECT_STATUS, addDays, billingSettings, calcTotals, clientSnapshot, effectiveStatus, emailFor,
-  emailOf, fileName, fmtDate, invoiceFromQuotation, isoDate, kindLabel, money, nextReminder, numberPreview, projectSummary, publicLink,
+  DEFAULT_OFFSETS, KINDS, OPEN, PROJECT_STATUS, addDays, balanceOf, billingSettings, calcTotals, clientSnapshot, effectiveStatus, emailFor,
+  emailOf, fileName, fmtDate, invoiceFromQuotation, isoDate, kindLabel, money, nextReminder, numberPreview, onCompletion, partsOf, projectSummary, publicLink, received,
   receiptFromInvoice, statusLabel, summary, validEmail, validateDoc, weeklySeries, projectProgress,
 } from "../lib/billing";
 import { documentHtml, pagesHtml } from "../lib/billingDoc";
@@ -77,6 +77,7 @@ export default function BillingTab({ user, settings, save, onToast, lockBusiness
   const [viewing, setViewing] = useState(null);        // an issued document in the viewer
   const [sending, setSending] = useState(null);        // { doc, action }
   const [paying, setPaying] = useState(null);          // { docs: [...] }
+  const [parting, setParting] = useState(null);
   const [clientsOpen, setClientsOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -135,6 +136,7 @@ export default function BillingTab({ user, settings, save, onToast, lockBusiness
     .filter((d) => kind === "all" || d.kind === kind)
     .map((d) => ({ id: d.id, kind: d.kind, number: d.number, status: d.status, effective: effectiveStatus(d, today), client: d.client?.name || t("(tiada pelanggan)", "(no client)"),
       initials: initialsOf(d.client?.name), reference: projectName(d.project_id) || d.reference || (d.kind === "receipt" ? parentNumber(d) : ""), total: Number(d.total) || 0,
+      due: d.kind === "invoice" ? balanceOf(d) : undefined, dueLabel: OPEN.includes(d.status) && partsOf(d).length ? `${t("baki", "due")} ${money(balanceOf(d), { currency: d.currency || "MYR" })}` : "",
       currency: d.currency || "MYR", issue_date: d.issue_date, due_date: d.due_date, sent_at: d.sent_at, viewed_at: d.viewed_at, pdf_url: d.pdf_url })),
   [docs, kind, today, t, projects]);   // eslint-disable-line react-hooks/exhaustive-deps
   function parentNumber(d) { return docs.find((x) => x.id === d.parent_id)?.number || ""; }
@@ -230,6 +232,7 @@ export default function BillingTab({ user, settings, save, onToast, lockBusiness
       case "send": setSending({ doc: d, action: "send" }); return;
       case "reminder": setSending({ doc: d, action: "reminder" }); return;
       case "paid": setPaying({ docs: [d] }); return;
+      case "part": setParting(d); return;
       case "convert": {
         const draft = invoiceFromQuotation(d, cfg, today);
         const { data, error } = await supabase.from(TABLES.billingDocs).insert({ ...draft, ...bizField(d), created_by: user?.id || null }).select("*");
@@ -285,7 +288,8 @@ export default function BillingTab({ user, settings, save, onToast, lockBusiness
 
   const markPaid = guard(async ({ docs: ds, method, date, reference, sendReceipt }) => {
     for (const inv of ds) {
-      const payment = { method, date, reference };
+      const { on_completion: _done, ...kept } = inv.payment || {};              // parts already received stay on the record
+      const payment = { ...kept, method, date, reference };
       await patchDoc(inv.id, { status: "paid", paid_at: new Date(`${date}T12:00:00+08:00`).toISOString(), payment });
       await logEvent(inv.id, "paid", payment);
       const draft = receiptFromInvoice(inv, payment, cfg, today);
@@ -300,6 +304,14 @@ export default function BillingTab({ user, settings, save, onToast, lockBusiness
       onToast(t("{i} dibayar · resit {r} dikeluarkan.", "{i} paid · receipt {r} issued.", { i: inv.number, r: number }), "ok");
     }
     setPaying(null);
+  });
+
+  const saveParts = guard(async ({ doc, parts, onDone }) => {
+    const payment = { ...(doc.payment || {}), parts, on_completion: onDone };
+    await patchDoc(doc.id, { payment });
+    await logEvent(doc.id, "part", { parts, on_completion: onDone });
+    setParting(null); setViewing(null);
+    onToast(t("Bayaran separa disimpan · baki {b}", "Part payment saved · balance {b}", { b: money(balanceOf({ ...doc, payment }), { currency: doc.currency || "MYR" }) }), "ok");
   });
 
   // ---- render ----------------------------------------------------------------------------------------------------------------
@@ -394,6 +406,7 @@ export default function BillingTab({ user, settings, save, onToast, lockBusiness
         })} t={t} lang={lang} today={today} site={site} />}
       {sending && <SendModal doc={sending.doc} action={sending.action} cfg={cfg} clients={clients} site={site} onClose={() => setSending(null)} onSend={sendNow} busy={!!busy} t={t} />}
       {paying && <PayModal docs={paying.docs} lang={lang} onClose={() => setPaying(null)} onPay={markPaid} busy={!!busy} t={t} today={today} />}
+      {parting && <PartModal doc={parting} lang={lang} onClose={() => setParting(null)} onSave={saveParts} busy={!!busy} t={t} today={today} />}
       {clientsOpen && <ClientsModal clients={clients} docs={docs} defaultLang={cfg.lang} onClose={() => setClientsOpen(false)} onSave={guard(upsertClient)} onDelete={guard(async (c) => {
         if (!window.confirm(t("Padam {n}? Dokumen yang sudah dikeluarkan kekal (butirannya disalin pada kertas).", "Delete {n}? Issued documents keep their copy of the details.", { n: c.name }))) return;
         const { error } = await supabase.from(TABLES.clients).delete().eq("id", c.id); if (error) throw new Error(errText(error)); clientsT.reload();
@@ -441,6 +454,7 @@ function eventLabel(ev, t) {
     case "reminder": return t("peringatan dihantar ke {to}", "reminder sent to {to}", { to: d.to || "" });
     case "viewed": return t("dibuka oleh pelanggan", "opened by the client");
     case "paid": return t("dibayar ({m})", "paid ({m})", { m: d.method || "" });
+    case "part": return t("bayaran separa direkodkan", "part payment recorded");
     case "converted": return t("dijadikan invois", "converted to an invoice");
     case "void": return t("dibatalkan", "voided");
     case "expired": return t("luput", "expired");
@@ -635,13 +649,18 @@ function Viewer({ doc: d, html, events, outbox, onClose, onAction, onRetry, t, l
             <div className="font-display text-2xl tabular-nums">{money(d.total, { currency: d.currency || "MYR" })}</div>
             <div className="mt-1 text-xs text-muted">{t("Dikeluarkan", "Issued")} {fmtDate(d.issue_date)}{d.due_date ? ` · ${d.kind === "quotation" ? t("sah sehingga", "valid until") : t("akhir", "due")} ${fmtDate(d.due_date)}` : ""}</div>
             {d.client?.email && <div className="mt-1 text-xs text-muted">{d.client.email}</div>}
-            {d.kind === "invoice" && OPEN.includes(d.status) && <div className="mt-2 text-xs text-muted">{reminder != null
+            {partsOf(d).length > 0 && d.status !== "paid" && <div className="mt-2 border-t border-line pt-2">
+              {partsOf(d).map((p, i) => <div key={i} className="flex justify-between text-xs"><span className="text-muted">{t("Diterima", "Received")} {p.date ? fmtDate(p.date) : t("(tarikh belum diisi)", "(no date yet)")}</span><span className="tabular-nums">{money(p.amount, { currency: d.currency || "MYR" })}</span></div>)}
+              <div className="mt-1 flex justify-between text-sm font-medium"><span>{onCompletion(d) ? t("Baki selepas kerja siap", "Balance when the job is done") : t("Baki", "Balance")}</span><span className="tabular-nums">{money(balanceOf(d), { currency: d.currency || "MYR" })}</span></div>
+            </div>}
+            {d.kind === "invoice" && OPEN.includes(d.status) && !onCompletion(d) && <div className="mt-2 text-xs text-muted">{reminder != null
               ? t("Peringatan automatik seterusnya: hari {o} berbanding tarikh akhir (sedia dihantar).", "Next automatic reminder: day {o} relative to due (ready to send).", { o: reminder })
               : d.status === "issued" ? t("Belum dihantar: peringatan automatik bermula selepas e-mel pertama.", "Not sent yet: automatic reminders start after the first e-mail.") : ""}</div>}
           </div>
           <div className="flex flex-wrap gap-2">
             {d.kind === "invoice" && ["issued", "sent", "viewed", "overdue"].includes(st) && <>
-              <Button size="sm" onClick={() => onAction("paid")}><Check size={14} /> {t("Tanda dibayar → resit", "Mark paid → receipt")}</Button>
+              <Button size="sm" onClick={() => onAction("paid")}><Check size={14} /> {partsOf(d).length ? t("Baki dibayar → resit", "Balance paid → receipt") : t("Tanda dibayar → resit", "Mark paid → receipt")}</Button>
+              <Button variant="soft" size="sm" onClick={() => onAction("part")}><Wallet size={14} /> {t("Bayaran separa", "Part payment")}</Button>
               {st !== "issued" && <Button variant="soft" size="sm" onClick={() => onAction("reminder")}><Bell size={14} /> {t("Peringatan", "Reminder")}</Button>}
             </>}
             {d.kind === "quotation" && ["issued", "sent", "viewed", "accepted", "expired"].includes(st) && <Button size="sm" onClick={() => onAction("convert")}><Receipt size={14} /> {t("Jadikan invois", "Convert to invoice")}</Button>}
@@ -707,12 +726,13 @@ function PayModal({ docs, lang, onClose, onPay, busy, t, today }) {
   const [date, setDate] = useState(today);
   const [reference, setReference] = useState("");
   const [sendReceipt, setSendReceipt] = useState(true);
-  const total = docs.reduce((s, d) => s + (Number(d.total) || 0), 0);
+  const total = docs.reduce((s, d) => s + balanceOf(d), 0);
+  const had = docs.reduce((s, d) => s + received(d), 0);
   return (
     <Sheet title={t("Tanda dibayar: {n}", "Mark as paid: {n}", { n: docs.map((d) => d.number).join(", ") })} onClose={onClose} width="max-w-lg"
       actions={<Button size="sm" disabled={busy || !date} onClick={() => onPay({ docs, method, date, reference, sendReceipt })}><Check size={14} /> {t("Bayar & keluarkan resit", "Paid & issue receipt")}</Button>}>
       <div className="space-y-3">
-        <div className="rounded-tile bg-surface-2 p-3 text-sm">{t("Jumlah", "Total")}: <b className="tabular-nums">{money(total, { currency: "MYR" })}</b> · {t("{n} invois", "{n} invoices", { n: docs.length })}</div>
+        <div className="rounded-tile bg-surface-2 p-3 text-sm">{had > 0 ? t("Baki", "Balance") : t("Jumlah", "Total")}: <b className="tabular-nums">{money(total, { currency: "MYR" })}</b> · {t("{n} invois", "{n} invoices", { n: docs.length })}{had > 0 ? ` · ${t("sudah diterima", "already received")} ${money(had, { currency: "MYR" })}` : ""}</div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block"><Label>{t("Tarikh bayaran", "Payment date")}</Label><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <label className="block"><Label>{t("Kaedah", "Method")}</Label><Select value={method} onChange={setMethod} options={METHODS[lang].map((m) => [m, m])} className="w-full" /></label>
@@ -720,6 +740,35 @@ function PayModal({ docs, lang, onClose, onPay, busy, t, today }) {
         <label className="block"><Label>{t("Rujukan bayaran (pilihan)", "Payment reference (optional)")}</Label><Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="DuitNow / cek / slip" /></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sendReceipt} onChange={(e) => setSendReceipt(e.target.checked)} />{t("E-mel resit kepada pelanggan", "E-mail the receipt to the client")}</label>
         <p className="text-xs text-muted">{t("Setiap invois mendapat resit bernombor sendiri (RPT-…), dengan baris dan jumlah yang sama.", "Each invoice gets its own numbered receipt (RPT-…), with the same lines and total.")}</p>
+      </div>
+    </Sheet>
+  );
+}
+
+/** The payments an invoice has had so far, and whether the balance waits for the job to be done. */
+function PartModal({ doc: d, lang, onClose, onSave, busy, t, today }) {
+  const cur = { currency: d.currency || "MYR" };
+  const [rows, setRows] = useState(() => (partsOf(d).length ? partsOf(d) : [{ amount: "", date: today, method: METHODS[lang][0], reference: "" }]));
+  const [onDone, setOnDone] = useState(partsOf(d).length ? d.payment?.on_completion === true : true);
+  const set = (i, k, v) => setRows(rows.map((r, n) => (n === i ? { ...r, [k]: v } : r)));
+  const parts = rows.filter((r) => Number(r.amount) > 0).map((r) => ({ ...r, amount: Math.round(Number(r.amount) * 100) / 100 }));
+  const rest = Math.round(((Number(d.total) || 0) - parts.reduce((s, r) => s + r.amount, 0)) * 100) / 100;
+  return (
+    <Sheet title={t("Bayaran separa: {n}", "Part payment: {n}", { n: d.number })} onClose={onClose} width="max-w-2xl"
+      actions={<Button size="sm" disabled={busy || rest <= 0} onClick={() => onSave({ doc: d, parts, onDone: onDone && parts.length > 0 })}><Check size={14} /> {t("Simpan", "Save")}</Button>}>
+      <div className="space-y-3">
+        {rows.map((r, i) => (
+          <div key={i} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <label className="block"><Label>{t("Jumlah diterima", "Amount received")}</Label><Input type="number" min="0" step="0.01" value={r.amount} onChange={(e) => set(i, "amount", e.target.value)} /></label>
+            <label className="block"><Label>{t("Tarikh", "Date")}</Label><Input type="date" value={r.date || ""} onChange={(e) => set(i, "date", e.target.value)} /></label>
+            <label className="block"><Label>{t("Kaedah", "Method")}</Label><Select value={r.method || METHODS[lang][0]} onChange={(v) => set(i, "method", v)} options={METHODS[lang].map((m) => [m, m])} className="w-full" /></label>
+            <Button variant="ghost" size="sm" aria-label={t("Buang bayaran ini", "Remove this payment")} onClick={() => setRows(rows.filter((_, n) => n !== i))}><Trash2 size={14} /></Button>
+          </div>
+        ))}
+        <Button variant="ghost" size="sm" onClick={() => setRows([...rows, { amount: "", date: today, method: METHODS[lang][0], reference: "" }])}><Plus size={14} /> {t("Tambah bayaran", "Add a payment")}</Button>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onDone} onChange={(e) => setOnDone(e.target.checked)} />{t("Baki dibayar selepas kerja siap (tiada peringatan, tidak dikira lewat)", "The balance is paid when the job is done (no reminders, never counted late)")}</label>
+        <div className="rounded-tile bg-surface-2 p-3 text-sm">{t("Baki", "Balance")}: <b className="tabular-nums">{money(Math.max(rest, 0), cur)}</b> {t("daripada", "of")} {money(d.total, cur)}
+          {rest <= 0 && <div className="mt-1 text-xs text-danger">{t("Jumlah ini menjelaskan invois sepenuhnya: guna “Tanda dibayar”.", "This settles the whole invoice: use “Mark paid” instead.")}</div>}</div>
       </div>
     </Sheet>
   );

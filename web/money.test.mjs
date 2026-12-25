@@ -64,4 +64,14 @@ t("this month's net against last month's", () => {
   assert.deepEqual(monthNet(loss, today), { net: 900, previous: -50, change: null }, "no percent against a month that lost money");
 });
 
+t("a part payment is money in on its own day and only the balance is pending; the whole is never counted twice", () => {
+  const half = { id: "h", kind: "invoice", status: "issued", total: 10000, currency: "MYR", due_date: "2026-10-01",
+    payment: { parts: [{ amount: 6000, date: "2026-11-03" }], on_completion: true } };
+  const got = (d) => moneyMovements({ docs: [d] }, today).map((m) => [m.amount, m.date, m.status]);
+  assert.deepEqual(got(half), [[4000, today, "Pending"], [6000, "2026-11-03", "Completed"]]);
+  assert.deepEqual(got({ ...half, payment: { ...half.payment, parts: [{ amount: 6000, date: "" }] } }), [[4000, today, "Pending"]]);
+  assert.deepEqual(got({ ...half, status: "paid", paid_at: "2026-11-06T02:00:00Z" }), [[4000, "2026-11-06", "Completed"], [6000, "2026-11-03", "Completed"]]);
+  assert.deepEqual(got({ ...half, status: "void" }), []);
+});
+
 console.log(`money: ${n} checks passed`);

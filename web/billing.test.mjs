@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {
   addDays, afterReminder, billingSettings, calcTotals, clientSnapshot, daysBetween, effectiveStatus, emailFor, fileName, fmtDate,
-  invoiceFromQuotation, money, nextReminder, numberPreview, projectSummary, publicLink, receiptFromInvoice, summary, validateDoc,
+  invoiceFromQuotation, balanceOf, paymentsOf, received, money, nextReminder, numberPreview, projectSummary, publicLink, receiptFromInvoice, summary, validateDoc,
   weeklySeries, projectProgress,
 } from "./src/lib/billing.js";
 import { documentHtml, pagesHtml } from "./src/lib/billingDoc.js";
@@ -170,4 +170,21 @@ console.log(`billing: ${n} cases ok`);
   assert.equal(projectProgress({ id: "none", status: "active" }, [{ kind: "quotation", status: "sent", total: 1, project_id: "none" }], today), 25);
   assert.equal(projectProgress({ id: "none", status: "lead" }, [], today), 10);
 }
+t("an invoice paid in part owes only the balance, and one that waits for the job is never late or chased", () => {
+  const half = { id: "h", kind: "invoice", status: "sent", number: "INV-1", total: 10000, project_id: "p", issue_date: "2026-10-12", due_date: "2026-11-11",
+    payment: { parts: [{ amount: 6000, date: "2026-12-02" }], on_completion: true } };
+  const day = "2026-12-25";
+  assert.equal(balanceOf(half), 4000); assert.equal(received(half), 6000);
+  assert.equal(effectiveStatus(half, day), "sent"); assert.equal(nextReminder(half, [1, 14], day), null);
+  const s = summary([half], day);
+  assert.deepEqual([s.outstanding, s.overdue, s.paidMonth, s.aging.current], [4000, 0, 6000, 4000]);
+  assert.deepEqual([projectSummary("p", [half], day).paid, projectSummary("p", [half], day).outstanding], [6000, 4000]);
+  const plain = { ...half, payment: { parts: half.payment.parts } };
+  assert.equal(effectiveStatus(plain, day), "overdue"); assert.equal(summary([plain], day).overdue, 4000);
+  assert.ok(emailFor({ doc: plain, action: "reminder" }).html.includes("4,000.00") && !emailFor({ doc: plain, action: "reminder" }).html.includes("10,000.00"));
+  const done = { ...half, status: "paid", paid_at: "2027-02-01T04:00:00Z" };
+  assert.deepEqual(paymentsOf(done).map((p) => p.amount), [6000, 4000]); assert.equal(balanceOf(done), 0);
+  assert.deepEqual(paymentsOf({ kind: "invoice", status: "paid", total: 500, paid_at: "x" }), [{ amount: 500, date: "x" }]);
+});
+
 console.log("overview: 11 cases ok");

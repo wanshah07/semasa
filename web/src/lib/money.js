@@ -1,12 +1,12 @@
 /* Ringkasan wang (Wan, 7 Nov 2026: the glass money dashboard, "Ringkasan wang (Disyorkan)"). The page's arithmetic, with no
    reads and no React, so web/money.test.mjs runs it under Node. Every figure comes from a table Semasa already keeps:
-   - money IN is an invoice marked PAID, on the day it was paid (a receipt document is that payment's paper and is never
+   - money IN is every payment of an invoice (a part payment, or the balance when it is marked PAID), each on its own day (a receipt document is that payment's paper and is never
      counted twice; lib/billing.js projectSummary follows the same rule). An invoice still open is shown as pending, never summed;
    - money OUT is a purchase receipt that has been read (semasa_receipts), on its own date, plus a subscription's last payment
      when no receipt was filed for it that month (so a bill is never counted twice). The next 30 days of subscriptions are pending;
    - only ringgit is summed: a foreign figure with no ringgit amount is left out rather than converted at a guessed rate.
    The page (pages/MoneyTab.jsx) hands in only the rows of the business it shows (supabase/066 business_id). */
-import { isOpenInvoice } from "./billing.js";
+import { balanceOf, isOpenInvoice, onCompletion, paymentsOf } from "./billing.js";
 import { amountMYR as receiptMYR } from "./receipts.js";
 import { amountMYR as subMYR } from "./subscriptions.js";
 
@@ -30,11 +30,16 @@ export function moneyMovements({ docs = [], receipts = [], subs = [] } = {}, tod
   for (const d of docs || []) {
     if (d.kind !== "invoice" || !isMYR(d.currency)) continue;
     const name = d.client?.name || d.number || "Invois";
-    if (d.status === "paid") {
-      const date = mytDate(d.paid_at) || d.issue_date || "";
-      if (date) out.push({ id: `inv-${d.id}`, name, kind: "in", category: "income", date, amount: r2(d.total), status: "Completed", source: "invoice" });
-    } else if (today && isOpenInvoice(d, today)) {
-      out.push({ id: `inv-${d.id}`, name, kind: "in", category: "income", date: d.due_date || d.issue_date || today, amount: r2(d.total), status: "Pending", source: "invoice" });
+    if (["draft", "void"].includes(d.status)) continue;
+    const got = paymentsOf(d);
+    got.forEach((p, i) => {
+      const last = d.status === "paid" && i === got.length - 1;
+      const date = mytDate(p.date) || (last ? d.issue_date || "" : "");           // a part with no day belongs to no month
+      if (date) out.push({ id: last ? `inv-${d.id}` : `inv-${d.id}-${i + 1}`, name, kind: "in", category: "income", date, amount: p.amount, status: "Completed", source: "invoice" });
+    });
+    if (today && isOpenInvoice(d, today) && balanceOf(d) > 0) {
+      const date = onCompletion(d) ? today : d.due_date || d.issue_date || today;  // the balance waits for the job, not for a day gone by
+      out.push({ id: `inv-${d.id}`, name, kind: "in", category: "income", date, amount: balanceOf(d), status: "Pending", source: "invoice" });
     }
   }
   const filed = new Set();                               // subscription + month a receipt already covers

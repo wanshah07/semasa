@@ -632,7 +632,7 @@ def health_text(store: Any) -> str:
 
 
 def billing_text(store: Any) -> str:
-    rows = store.table(db.BILLING_DOCS).select("kind,number,status,total,currency,due_date,client") \
+    rows = store.table(db.BILLING_DOCS).select("kind,number,status,total,currency,due_date,client,payment") \
         .in_("status", list(billing.OPEN)).execute().data or []
     if not rows:
         return "💰 Tiada invois atau sebut harga terbuka."
@@ -641,10 +641,11 @@ def billing_text(store: Any) -> str:
     total: dict[str, float] = {}
     for d in rows[:15]:
         cur = d.get("currency") or "MYR"
-        total[cur] = total.get(cur, 0.0) + (float(d.get("total") or 0) if d.get("kind") == "invoice" else 0.0)
+        total[cur] = total.get(cur, 0.0) + (billing.balance_of(d) if d.get("kind") == "invoice" else 0.0)
         who = ((d.get("client") or {}).get("name") or "")[:40]
-        amount = f"{cur} {float(d.get('total') or 0):,.2f}"
-        lines.append(f"• {d.get('number')} · {who} · {amount} · tarikh akhir {d.get('due_date') or '-'}")
+        amount = f"{cur} {billing.balance_of(d):,.2f}"
+        when = "baki selepas kerja siap" if billing.on_completion(d) else f"tarikh akhir {d.get('due_date') or '-'}"
+        lines.append(f"• {d.get('number')} · {who} · {amount} · {when}")
     if total:
         lines.append("\nJumlah invois belum dibayar: " + ", ".join(f"{c} {v:,.2f}" for c, v in total.items()))
     return "\n".join(lines)

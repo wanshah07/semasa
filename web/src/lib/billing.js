@@ -68,10 +68,28 @@ export function addDays(iso, n) {
 export const daysBetween = (a, b) => Math.round((Date.UTC(...splitIso(b)) - Date.UTC(...splitIso(a))) / 86400000);
 const splitIso = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return [y, m - 1, d]; };
 
+/* ---- part payments (Wan, 25 Dec 2026: "already paid half, another half after complete job") ------------------------------
+   An open invoice may carry `payment.parts` [{amount, date, method, reference}] and `payment.on_completion`: the balance falls due
+   when the job is done, so it is never late and never chased. Marking it paid settles the balance and keeps the parts. A part with
+   no date counts as received but belongs to no month. backend/semasa/billing.py has the same rules. */
+export const partsOf = (d) => (d?.kind === "invoice" && Array.isArray(d.payment?.parts) ? d.payment.parts.filter((p) => Number(p?.amount) > 0) : []);
+const partsSum = (d) => partsOf(d).reduce((s, p) => s + Number(p.amount), 0);
+/** What has come in for an invoice, and what is still owed on it. */
+export const received = (d) => (d?.status === "paid" ? r2(d.total) : Math.min(r2(partsSum(d)), r2(d?.total)));
+export const balanceOf = (d) => r2((Number(d?.total) || 0) - received(d));
+export const onCompletion = (d) => d?.kind === "invoice" && OPEN.includes(d.status) && d.payment?.on_completion === true;
+/** Every payment of an invoice, each on its own day: [{amount, date}], the last being the balance on the day it was marked paid. */
+export function paymentsOf(d) {
+  const out = partsOf(d).map((p) => ({ amount: r2(p.amount), date: p.date || "" }));
+  const rest = d?.status === "paid" ? r2((Number(d.total) || 0) - partsSum(d)) : 0;
+  if (rest > 0) out.push({ amount: rest, date: d.paid_at || "" });
+  return out;
+}
+
 /** What the document IS today: the stored status, or the derived overdue/expired once its date has passed. */
 export function effectiveStatus(doc, today = isoDate()) {
   const s = doc?.status || "draft";
-  if (!OPEN.includes(s) || !doc?.due_date) return s;
+  if (!OPEN.includes(s) || !doc?.due_date || onCompletion(doc)) return s;
   const late = String(doc.due_date).slice(0, 10) < today;
   if (!late) return s;
   if (doc.kind === "invoice") return "overdue";
@@ -124,6 +142,7 @@ export function validateDoc(doc, lang = "bm") {
 export function nextReminder(doc, offsets = DEFAULT_OFFSETS, today = isoDate()) {
   if (!doc || doc.kind !== "invoice" || !doc.due_date) return null;
   if (!["sent", "viewed"].includes(doc.status)) return null;            // never e-mailed: nothing to remind about
+  if (onCompletion(doc)) return null;                                   // the balance waits for the job
   const sent = new Set((doc.reminders?.sent || []).map(Number));
   const due = [...new Set((offsets || []).map(Number).filter(Number.isFinite))].sort((a, b) => a - b)
     .filter((o) => !sent.has(o) && today >= addDays(doc.due_date, o));
@@ -142,20 +161,21 @@ export function summary(docs, today = isoDate()) {
   const open = inv.filter((d) => isOpenInvoice(d, today));
   const overdue = open.filter((d) => effectiveStatus(d, today) === "overdue");
   const sum = (xs) => r2(xs.reduce((s, d) => s + (Number(d.total) || 0), 0));
-  const paid = inv.filter((d) => d.status === "paid" && String(d.paid_at || "").slice(0, 7) === month);
+  const owed = (xs) => r2(xs.reduce((s, d) => s + balanceOf(d), 0));
+  const paid = inv.flatMap(paymentsOf).filter((p) => String(p.date).slice(0, 7) === month);
   const quotes = (docs || []).filter((d) => d.kind === "quotation");
   const openQ = quotes.filter((d) => OPEN.includes(effectiveStatus(d, today)));
   const won = quotes.filter((d) => ["accepted", "converted"].includes(d.status)).length;
   const lost = quotes.filter((d) => ["declined", "expired"].includes(effectiveStatus(d, today))).length;
   const aging = { current: 0, d30: 0, d60: 0, d90: 0, older: 0 };
   for (const d of open) {
-    const late = daysBetween(d.due_date, today);
+    const late = onCompletion(d) || !d.due_date ? 0 : daysBetween(d.due_date, today);
     const k = late <= 0 ? "current" : late <= 30 ? "d30" : late <= 60 ? "d60" : late <= 90 ? "d90" : "older";
-    aging[k] = r2(aging[k] + (Number(d.total) || 0));
+    aging[k] = r2(aging[k] + balanceOf(d));
   }
   return {
-    outstanding: sum(open), outstandingCount: open.length, overdue: sum(overdue), overdueCount: overdue.length,
-    paidMonth: sum(paid), paidMonthCount: paid.length, openQuotes: sum(openQ), openQuotesCount: openQ.length,
+    outstanding: owed(open), outstandingCount: open.length, overdue: owed(overdue), overdueCount: overdue.length,
+    paidMonth: r2(paid.reduce((s, p) => s + p.amount, 0)), paidMonthCount: paid.length, openQuotes: sum(openQ), openQuotesCount: openQ.length,
     winRate: won + lost ? Math.round((100 * won) / (won + lost)) : null, aging,
   };
 }
@@ -167,8 +187,9 @@ export function projectSummary(projectId, docs, today = isoDate()) {
   const sum = (xs) => r2(xs.reduce((s, d) => s + (Number(d.total) || 0), 0));
   const inv = mine.filter((d) => d.kind === "invoice");
   const open = inv.filter((d) => isOpenInvoice(d, today));
-  return { quoted: sum(mine.filter((d) => d.kind === "quotation")), invoiced: sum(inv), paid: sum(inv.filter((d) => d.status === "paid")),
-    outstanding: sum(open), overdue: sum(open.filter((d) => effectiveStatus(d, today) === "overdue")), count: mine.length };
+  const owed = (xs) => r2(xs.reduce((s, d) => s + balanceOf(d), 0));
+  return { quoted: sum(mine.filter((d) => d.kind === "quotation")), invoiced: sum(inv), paid: r2(inv.reduce((s, d) => s + received(d), 0)),
+    outstanding: owed(open), overdue: owed(open.filter((d) => effectiveStatus(d, today) === "overdue")), count: mine.length };
 }
 /** Money by ISO week for the overview chart (components/ui/app-1.tsx): `invoiced` is every non-void invoice by its issue date,
     `paid` every paid invoice by the day it was paid. The last `weeks` weeks ending on `today`, oldest first, every week present
@@ -182,7 +203,7 @@ export function weeklySeries(docs, today = isoDate(), weeks = 8) {
   for (const d of docs || []) {
     if (d.kind !== "invoice" || d.status === "void" || d.status === "draft") continue;
     const w = at(d.issue_date); if (w) w.invoiced = r2(w.invoiced + (Number(d.total) || 0));
-    if (d.status === "paid") { const p = at(d.paid_at); if (p) p.paid = r2(p.paid + (Number(d.total) || 0)); }
+    for (const x of paymentsOf(d)) { const p = at(x.date); if (p) p.paid = r2(p.paid + x.amount); }
   }
   return out.map(({ key, ...rest }) => rest);   // eslint-disable-line no-unused-vars
 }
@@ -217,7 +238,8 @@ export function emailFor({ doc, action = "send", settings = {}, link = "", lang 
   const bank = settings.bank || {};
   const kind = kindLabel(doc.kind, L);
   const who = doc.client?.attention || doc.client?.name || "";
-  const total = money(doc.total, { currency: doc.currency || "MYR" });
+  // a reminder asks for what is still owed, never for a part already paid
+  const total = money(action === "reminder" ? balanceOf(doc) : doc.total, { currency: doc.currency || "MYR" });
   const due = fmtDate(doc.due_date);
   const late = doc.due_date ? daysBetween(doc.due_date, isoDate()) : 0;
   const T = L === "en" ? {

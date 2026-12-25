@@ -81,6 +81,11 @@ test('health shows at most twelve problems and redacts credentials from diagnost
   assert.ok(!menu.text.includes('—'));
 });
 
+test('billing shows only the balance of an invoice paid in part', () => {
+  const doc = { number: 'INV-9', kind: 'invoice', status: 'issued', total: 10000, currency: 'MYR', due_date: '2026-11-11', client: { name: 'Klien' }, payment: { parts: [{ amount: 6000, date: '' }], on_completion: true } };
+  const said = JSON.stringify(api.commandReply('bil', { billingDocs: [doc] }, options));
+  assert.ok(said.includes('MYR 4,000.00 · baki selepas kerja siap') && !said.includes('10,000.00') && !said.includes('tarikh akhir'));
+});
 test('billing sorts open documents and totals invoices per currency across the full result', () => {
   const invoice = (number, total, currency = 'MYR', due_date = null) => ({kind:'invoice',number,total,currency,due_date,status:'sent',client:{name:'Pelanggan'}});
   const billingDocs = [invoice('INV-2',1000.5,'MYR','2026-12-01'), {...invoice('QT-1',2000,'MYR','2026-11-09'),kind:'quotation'}, invoice('USD-1','12.3','USD','2026-11-10'), invoice('PAID',999,'MYR','2026-11-01')];

@@ -623,16 +623,16 @@ def run(
     learn(store, llm, cfg, state, whose, now, opened, judged, next=following, error=err or None)
     bot, link = bot or tb.make_bot(), link or tb.link_of(store)
     cards = tell(store, bot, int(link["chat_id"]), now) if bot and link and (now + MYT).hour in HOURS else 0
-    offered = to_comment(store, llm, bot, int(link["chat_id"]), posts, now) if bot and link else 0
+    offered = to_comment(store, llm, bot, int(link["chat_id"]), posts, now) if bot and link else "0 to comment on (no Telegram)"
     return (
         f"Leads: {len(posts)} post(s) read on {len(words)} subjects{f' ({err})' if err else ''}, {fresh} new, "
         f"{n['judged']} judged, "
         f"{n['leads']} lead(s), {n['later']} for the next run, {cards} card(s) sent, "
-        f"{offered} post(s) offered to comment on"
+        f"{offered}"
     )
 
 
-def to_comment(store: Any, llm: Any, bot: Any, chat: int, posts: list[dict[str, Any]], now: datetime) -> int:
+def to_comment(store: Any, llm: Any, bot: Any, chat: int, posts: list[dict[str, Any]], now: datetime) -> str:
     """engage.py, which must never stop the run it ends. A post waiting on a prospect's card is not offered a second time."""
     from . import engage
 
@@ -640,8 +640,7 @@ def to_comment(store: Any, llm: Any, bot: Any, chat: int, posts: list[dict[str, 
         waiting = {r["url"] for r in store.table(TABLE).select("url").eq("status", "waiting").execute().data or []}
         return engage.run(store, llm, bot, chat, [p for p in posts if p["url"] not in waiting], now)
     except Exception as exc:  # noqa: BLE001 - no words of anyone's in a public log
-        log.info("no posts to comment on: %s", type(exc).__name__)
-        return 0
+        return f"0 to comment on ({type(exc).__name__})"
 
 
 def main() -> int:

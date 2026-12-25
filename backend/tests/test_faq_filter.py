@@ -1,6 +1,6 @@
 """25 Dec 2026, "Fix halal filter": 11 of the 201 halal answers read from the FAQ bank came through one_per_story, because every
-one names MyHalal, SPHM and Sijil and the name-weighted rule (made for the news) read them as one story. A question is judged by its
-title and its address, and it lends its names to nobody else's comparison."""
+one names MyHalal, SPHM and Sijil and the name-weighted rule (made for the news) read them as one story. A question is judged by
+its title and its address, and it lends its names to nobody else's comparison."""
 from __future__ import annotations
 
 from semasa import autofill

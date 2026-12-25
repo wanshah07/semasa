@@ -7,6 +7,8 @@ name: Leads
 on:
   schedule:
     - cron: "20 0,4,8,12 * * *"
+  repository_dispatch:
+    types: [leads_due]           # Supabase's clock (supabase/110_leads_clock.sql): GitHub's schedule above runs late or not at all
   workflow_dispatch:
     inputs:
       dry:

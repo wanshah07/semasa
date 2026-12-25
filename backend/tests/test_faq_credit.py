@@ -70,7 +70,8 @@ def test_a_rewrite_of_an_own_faq_post_gets_the_credit():
 def test_a_new_post_from_an_own_faq_never_credits_the_regulator(monkeypatch):
     from semasa import ideas
     from tests.test_ideas import FakeLLM, _store
-    store, cap = _store(), "Token kini sah setahun.\n\nMenurut NPRA dalam soalan lazimnya, tempoh lama dah tak ada."
+    store = _store()
+    cap = "Token kini sah setahun.\n\nMenurut NPRA dalam soalan lazimnya, tempoh lama dah tak ada."
     llm = FakeLLM({"fit": True, "hook": "Token dah berubah", "hook_shape": 21, "domain": "kosmetik",
                    "citation": "NPRA, Soalan lazim (FAQ)", "text": {"bm": {"instagram": cap, "facebook": cap, "threads": cap}},
                    "visual_prompt": "token di meja", "alt": "token"})

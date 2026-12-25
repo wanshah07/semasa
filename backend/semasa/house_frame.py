@@ -37,6 +37,25 @@ SITE = "kkmhalalconsultant.com"
 WHITE = (255, 255, 255)
 PAPER = (242, 242, 244)              # #F2F2F4
 
+# INSTAGRAM'S PROFILE GRID (Wan, 25 Dec 2026: "make sure cover page fit for each platform and not cutoff/overflow") shows a post
+# by its FIRST picture cut to 3:4: x 135 to 945 of a 1080 square, x 34 to 1046 of a 1080 x 1350 picture. The feed shows the whole
+# picture. So a square front page keeps its words 150 from each side, and a 4:5 picture's footer comes in a little.
+FRONT_M = 150
+FRONT_IN, TALL_IN = (110, 120), 20                       # how far the footer's (left, right) ends come in
+GRID = 3 / 4
+
+
+def grid_box(size: tuple[int, int]) -> tuple[int, int]:
+    """(left, right) of what the profile grid shows of a picture of this size."""
+    w, h = size
+    seen = min(w, h * GRID)
+    return round((w - seen) / 2), round((w + seen) / 2)
+
+
+def front_margin(size: tuple[int, int]) -> int:
+    """The side margin of a front page, on a 1080 wide picture: more on a square one, whose sides the grid cuts."""
+    return FRONT_M if size[1] < size[0] * 1.2 else M
+
 
 @lru_cache(maxsize=32)
 def font(path: str, size: int) -> ImageFont.FreeTypeFont:
@@ -70,24 +89,52 @@ def _icons(d: ImageDraw.ImageDraw, x: int, cy: int, s: int) -> int:
     return x + round(s * 3.9)
 
 
-def footer(img: Image.Image, stream: str = "regulab") -> None:
+def _band(left: int, right: int) -> Image.Image:
+    """Wan's Canva footer band with its two ends brought in: the channel marks by `left`, the web address by `right`."""
+    with Image.open(BAND) as opened:
+        band = opened.convert("RGB")
+    if not (left or right):
+        return band
+    out = Image.new("RGB", band.size, band.getpixel((4, band.height // 2)))
+    out.paste(band.crop((30, 0, 420, band.height)), (30 + left, 0))
+    out.paste(band.crop((700, 0, 1060, band.height)), (700 - right, 0))
+    return out
+
+
+def _ends(size: tuple[int, int], front: bool) -> tuple[int, int]:
+    """How far the footer's ends come in on a picture of this size. An inner page of a square set is never in the grid."""
+    ratio = size[1] / size[0]
+    if 1.2 <= ratio < 1 / GRID:
+        return TALL_IN, TALL_IN
+    return FRONT_IN if front and ratio < 1.2 else (0, 0)
+
+
+def band_png(size: tuple[int, int]) -> bytes:
+    """The footer band for a single picture of this size, as a file (house_poster's page loads it)."""
+    out = io.BytesIO()
+    _band(*_ends(size, True)).save(out, "PNG")
+    return out.getvalue()
+
+
+def footer(img: Image.Image, stream: str = "regulab", front: bool = False) -> None:
     """The footer band across the foot of `img`, in place. ws.regulab gets Wan's Canva band itself (four channel marks), so a
-    page drawn here ends exactly as a Canva page does (Wan, 22 Dec 2026: "last page CTA wajib ada footer")."""
+    page drawn here ends exactly as a Canva page does (Wan, 22 Dec 2026: "last page CTA wajib ada footer"). `front`: the first
+    picture of a square set, whose footer stays inside what the profile grid shows; a 4:5 picture's always does."""
     w, h = img.size
     k = w / 1080
     fh = round(FOOT_H * k)
+    left, right = _ends((w, h), front)
     if stream != "linkedin" and BAND.exists():
-        with Image.open(BAND) as band:
-            img.paste(band.convert("RGB").resize((w, fh), Image.Resampling.LANCZOS), (0, h - fh))
+        img.paste(_band(left, right).resize((w, fh), Image.Resampling.LANCZOS), (0, h - fh))
         return
     d = ImageDraw.Draw(img)
     d.rectangle([0, h - fh, w, h], fill=FOOT_FILL)
     if stream == "linkedin":
         return
     cy = h - fh // 2
-    x = _icons(d, round(40 * k), cy, round(30 * k)) + round(14 * k)
+    x = _icons(d, round((40 + left) * k), cy, round(30 * k)) + round(14 * k)
     d.text((x, cy), HANDLE, font=sans(27 * k), fill=WHITE, anchor="lm")
-    d.text((w - round(28 * k), cy), SITE, font=sans(24 * k), fill=WHITE, anchor="rm")
+    d.text((w - round((28 + right) * k), cy), SITE, font=sans(24 * k), fill=WHITE, anchor="rm")
 
 
 def refooted(data: bytes) -> bytes:
@@ -104,17 +151,17 @@ def refooted(data: bytes) -> bytes:
     return out.getvalue()
 
 
-def pager(img: Image.Image, page: int, total: int, colour: tuple[int, int, int] = WHITE) -> None:
+def pager(img: Image.Image, page: int, total: int, colour: tuple[int, int, int] = WHITE, m: int = M) -> None:
     """The page count "01 / 09" at the top right; nothing for a single picture."""
     if total <= 1:
         return
     w = img.size[0]
     k = w / 1080
-    ImageDraw.Draw(img).text((w - round(M * k), round(70 * k)), f"{page:02d} / {total:02d}", font=sans(18 * k, bold=False),
+    ImageDraw.Draw(img).text((w - round(m * k), round(70 * k)), f"{page:02d} / {total:02d}", font=sans(18 * k, bold=False),
                              fill=colour, anchor="ra")
 
 
-def label(img: Image.Image, text: str, y: int, colour: tuple[int, int, int]) -> None:
+def label(img: Image.Image, text: str, y: int, colour: tuple[int, int, int], m: int = M) -> None:
     """The small label in capitals, flush left; shrunk to one line, never wrapped."""
     w = img.size[0]
     k = w / 1080
@@ -122,6 +169,6 @@ def label(img: Image.Image, text: str, y: int, colour: tuple[int, int, int]) -> 
     if not text:
         return
     size = 28 * k
-    while size > 14 * k and sans(size).getlength(text) > w - 2 * M * k:
+    while size > 14 * k and sans(size).getlength(text) > w - 2 * m * k:
         size -= 1
-    ImageDraw.Draw(img).text((round(M * k), y), text, font=sans(size), fill=colour)
+    ImageDraw.Draw(img).text((round(m * k), y), text, font=sans(size), fill=colour)

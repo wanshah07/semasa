@@ -288,13 +288,13 @@ def house_ground(size: tuple[int, int], ground: bytes | None = None, theme: str 
     return Image.blend(photo, flat, HOUSE_VEIL)
 
 
-def _front_words(canvas: Image.Image, text: str, size: float, y: int, room: float, most: int = 4) -> int:
+def _front_words(canvas: Image.Image, text: str, size: float, y: int, room: float, most: int = 4, m: int = 60) -> int:
     """A serif headline flush left on a front page, from `size` down until it fits `room` in at most `most` lines;
     returns the y under it. A word is never split: the size comes down instead."""
     from . import house_frame as hf
     w = canvas.size[0]
     k = w / 1080
-    col = w - 2 * hf.M * k
+    col = w - 2 * m * k
     words = slides.strip_emphasis(_clean(text))
     lines: list[Any] = []
     lh = 0
@@ -309,46 +309,48 @@ def _front_words(canvas: Image.Image, text: str, size: float, y: int, room: floa
     d = ImageDraw.Draw(canvas)
     f = hf.serif(size)
     for ln in lines:
-        d.text((round(hf.M * k), y), " ".join(r.text for r in ln.runs), font=f, fill=hf.WHITE)
+        d.text((round(m * k), y), " ".join(r.text for r in ln.runs), font=f, fill=hf.WHITE)
         y += lh
     return y
 
 
-def _front_top(canvas: Image.Image, pager: tuple[int, int] | None) -> None:
+def _front_top(canvas: Image.Image, pager: tuple[int, int] | None, m: int = 60) -> None:
     """The logo at the top left, white, and the page count at the top right."""
     from . import house_frame as hf
     w = canvas.size[0]
     k = w / 1080
     logo = _logo(round(280 * k), white=True)
-    canvas.paste(logo, (round(hf.M * k), round(52 * k)), logo)
+    canvas.paste(logo, (round(m * k), round(52 * k)), logo)
     if pager:
-        hf.pager(canvas, pager[0], pager[1])
+        hf.pager(canvas, pager[0], pager[1], m=m)
 
 
 def house_cover(title: str, eyebrow: str = "", *, ground: bytes | None = None, size: tuple[int, int] | None = None,
                 art: bytes | None = None, theme: str = TEAL_THEME, pager: tuple[int, int] | None = None) -> Image.Image:
     """The Canva cover of a house style: the label at 330 and the headline at 375 (1080 wide), white, flush left, a short rule
-    under it, the hook's illustration in a band above the footer when there is one, the footer band at the foot."""
+    under it, the hook's illustration in a band above the footer when there is one, the footer band at the foot. On a square
+    cover everything sits inside the 3:4 the profile grid shows (house_frame.FRONT_M)."""
     from . import house_frame as hf
     w, h = size or slides.SIZES["regulab"]
     k = w / 1080
     canvas = house_ground((w, h), ground, theme)
-    _front_top(canvas, pager)
-    hf.label(canvas, eyebrow, round(hf.LABEL_FRONT_Y * k), hf.PAPER)
+    m = hf.front_margin((w, h))
+    _front_top(canvas, pager, m)
+    hf.label(canvas, eyebrow, round(hf.LABEL_FRONT_Y * k), hf.PAPER, m)
     art_h = round(h * ART_BAND) if art else 0
     y = round(375 * k)
     room = h - y - art_h - round((hf.FOOT_H + 120) * k)
-    y = _front_words(canvas, title, 80 * k, y, room)
+    y = _front_words(canvas, title, (68 if m > hf.M else 80) * k, y, room, m=m)
     y += round(30 * k)
-    ImageDraw.Draw(canvas).line([round(hf.M * k), y, round((hf.M + 80) * k), y], fill=hf.PAPER, width=max(1, round(2 * k)))
+    ImageDraw.Draw(canvas).line([round(m * k), y, round((m + 80) * k), y], fill=hf.PAPER, width=max(1, round(2 * k)))
     if art_h:
         from .illustrated import rounded_card
-        margin, shadow = round(w * 0.11), round(w * 0.012)
+        margin, shadow = max(round(w * 0.11), round(m * k)), round(w * 0.012)
         card = rounded_card(art, (w - 2 * margin, art_h - round(w * 0.05)), round(w * 0.022), shadow)
         pad = shadow * 2
         pw, ph = card.size[0] - 2 * pad, card.size[1] - 2 * pad
         canvas.paste(card, ((w - pw) // 2 - pad, h - round((hf.FOOT_H + 24) * k) - ph - pad), card)
-    hf.footer(canvas)
+    hf.footer(canvas, front=True)
     return canvas
 
 

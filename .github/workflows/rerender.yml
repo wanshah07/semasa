@@ -50,6 +50,10 @@ on:
         description: "Instead: the comics (and carousel comic pages) of the posts named in `only` get their finished new drawing or the agreed frame (approvals kept, no credit)"
         type: boolean
         default: false
+      covers:
+        description: "Instead: bring the first picture of every waiting ws.regulab post inside Instagram's 3:4 profile grid (approvals kept, no credit)"
+        type: boolean
+        default: false
       terms:
         description: "Instead: put the technical terms of written posts in English (all, only, or `drafts`); approvals are kept"
         type: choice
@@ -156,6 +160,7 @@ jobs:
           PLAIN: ${{ inputs.plain }}
           POSTERS: ${{ inputs.posters }}
           COMICS: ${{ inputs.comics }}
+          COVERS: ${{ inputs.covers }}
           TERMS: ${{ inputs.terms }}
           SEND_NOW: ${{ inputs.send_now }}
           CHANNEL: ${{ inputs.channel }}
@@ -174,6 +179,7 @@ jobs:
           if [ "$PLAIN" = "true" ]; then args="$args --plain"; fi
           if [ "$POSTERS" = "true" ]; then args="$args --posters"; fi
           if [ "$COMICS" = "true" ]; then args="$args --comics"; fi
+          if [ "$COVERS" = "true" ]; then args="$args --covers"; fi
           if [ "$TERMS" = "drafts" ]; then args="$args --terms --drafts"; fi
           if [ "$TERMS" = "all" ]; then args="$args --terms"; fi
           if [ -n "$SEND_NOW" ]; then

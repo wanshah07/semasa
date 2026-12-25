@@ -34,7 +34,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-from . import autofill, caption_fit, compliance, db, film_ratio, ideas, motion, motion_captions, video
+from . import autofill, caption_fit, compliance, db, film_ratio, ideas, motion, motion_captions, slotplan, video
 from .log import get_logger
 
 log = get_logger("semasa.video_import")
@@ -388,7 +388,7 @@ def slot_for(store: Any, stream: str, params: dict[str, Any], settings: dict[str
     taken = ideas.taken_positions(store, stream, now) | autofill.film_positions(store, stream)
     date, slot = str(params.get("date") or ""), str(params.get("slot") or "")
     if date and slot:
-        slots = sorted((brand.get(stream) or {}).get("slots") or [])
+        slots = slotplan.slots_on(brand, stream, date) if (brand.get(stream) or {}).get("slots") else []
         if slots and slot not in slots:
             raise Reject(f"{slot} is not one of the {stream} slots ({', '.join(slots)})")
         try:

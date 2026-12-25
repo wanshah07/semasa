@@ -49,6 +49,7 @@ from . import (
     readability,
     rotation,
     slides,
+    slotplan,
     storyline,
     writing_styles,
 )
@@ -1097,7 +1098,6 @@ def next_free_position(stream: str, domain: str | None, brand: dict[str, Any], t
     """The first date+slot, from tomorrow (Malaysia time), that this stream posts on and nobody holds.
     ws.regulab also needs the rota to carry the domain that day."""
     cfg = brand.get(stream) or {}
-    slots = sorted(cfg.get("slots") or (["08:00", "13:00", "21:00"] if stream == "regulab" else ["06:00"]))
     today = ((now or datetime.now(UTC)) + MYT).date()
     for i in range(1, horizon_days + 1):
         d = today + timedelta(days=i)
@@ -1112,7 +1112,7 @@ def next_free_position(stream: str, domain: str | None, brand: dict[str, Any], t
             days = cfg.get("days")
             if days and dow not in days:
                 continue
-        for slot in slots:
+        for slot in slotplan.slots_on(brand, stream, d.isoformat()):
             if (d.isoformat(), slot) in taken:
                 continue
             if stream == "regulab" and (cfg.get("slot_formats") or {}).get(slot) == "video":

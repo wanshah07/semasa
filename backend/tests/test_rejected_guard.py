@@ -61,3 +61,40 @@ def test_an_automatic_idea_for_a_rejected_source_is_not_written_and_is_settled_a
     with pytest.raises(Exception) as manual:
         ideas.process_idea(st, Llm(), {**_idea("https://other.example/y", REJ[1]), "brief": {}}, {})
     assert idea_failures.TWIN_MARK not in str(manual.value), "an idea Wan typed himself is not blocked"
+
+
+# ---- 25 Dec 2026: 82 ideas were refused in a week, 61 of them chapters of JAKIM's halal manual, as "the same story" as
+#      a rejected post they had nothing to do with. The pairs below are the live ones.
+FAQ_OEM = ("faq://1", "Bagi produk private label (OEM), siapa yang perlu memohon sijil halal?",
+           "JAKIM: pemilik jenama atau pengilang memohon Sijil Pengesahan Halal Malaysia bagi produk di bawah skim OEM.")
+CHAPTER = "guide://mpphm-2020-pindaan-2026#"
+MANUAL = "Manual Prosedur Pensijilan Halal Malaysia (Domestik) 2020: "
+
+
+@pytest.mark.parametrize("rejected, url, title, summary", [
+    (FAQ_OEM, CHAPTER + "logo", MANUAL + "Logo Halal Malaysia",
+     "JAKIM: pemegang Sijil Pengesahan Halal Malaysia mencetak logo pada produk dan bagi skim OEM pemilik jenama memohon."),
+    # another chapter of the same manual shares its whole name, and is still another chapter
+    ((CHAPTER + "sertu", MANUAL + "Sertu", "JAKIM: sertu"), CHAPTER + "logo", MANUAL + "Logo", "JAKIM: logo halal"),
+    (("https://pubmed.ncbi.nlm.nih.gov/1/", "Artificial Intelligence-Personalized Skincare Regimen for Melasma",
+      "A Randomized Trial of Skincare in Korea by Kim measured Melanin and Hydration with Corneometer"),
+     "https://pubmed.ncbi.nlm.nih.gov/2/", "Topical Niacinamide Serum for Facial Hyperpigmentation",
+     "A Randomized Trial in Korea by Kim measured Melanin and Hydration with Corneometer"),
+])
+def test_a_faq_a_paper_or_a_guideline_chapter_is_not_the_same_story_for_sharing_names(rejected, url, title, summary):
+    assert autofill.rejected_source_match(_store([rejected]), _idea(url, title, summary)) == ""
+
+
+def test_the_guard_still_holds_for_the_same_chapter_the_same_question_and_the_same_news():
+    st = _store([(CHAPTER + "logo", MANUAL + "Logo", ""), FAQ_OEM, REJ])
+    assert "rejected it" in autofill.rejected_source_match(st, _idea(CHAPTER + "logo", MANUAL + "Logo"))
+    assert "same story" in autofill.rejected_source_match(st, _idea("", FAQ_OEM[1], faq_id="9"))
+    assert "same story" in autofill.rejected_source_match(
+        st, _idea("https://news.example/z", "Kilang krim ditutup, bahan terlarang ditemui", "Syarikat Maju Sdn Bhd"))
+
+
+def test_what_is_told_as_news():
+    news = autofill.told_as_news
+    assert news("https://www.thestar.com.my/a") and not news("https://pubmed.ncbi.nlm.nih.gov/2/")
+    assert not news("guide://mpphm#logo") and not news("") and not news(None) and not news("faq://1")
+    assert not news("https://www.halal.gov.my/x", {"source_priority": "official"}) and not news("https://a.b/x", {"faq_id": "1"})

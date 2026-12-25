@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import db
+from . import db, slotplan
 from .log import get_logger
 
 log = get_logger("semasa.rollforward")
@@ -90,10 +90,8 @@ def next_position(post: dict[str, Any], brand: dict[str, Any], taken: set[tuple[
     from . import ideas
     stream = post.get("stream") or "regulab"
     domain = post.get("domain") if stream == "regulab" else None
-    cfg = brand.get(stream) or {}
-    slots = cfg.get("slots") or (["08:00", "13:00", "21:00"] if stream == "regulab" else ["06:00"])
     today = (now + MYT).date().isoformat()
-    soon = {(today, s) for s in slots if (due_utc(today, s) or now) <= now + lead}
+    soon = {(today, s) for s in slotplan.slots_on(brand, stream, today) if (due_utc(today, s) or now) <= now + lead}
     date, slot = ideas.next_free_position(stream, domain, brand, set(taken) | soon, now - timedelta(days=1),
                                           horizon_days=HORIZON_DAYS)
     return (date, slot) if date and slot else None

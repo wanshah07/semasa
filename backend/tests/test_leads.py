@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from test_telegram_bot import CHAT, Bot, store, tap
 
-from semasa import db, leads, threads_web
+from semasa import db, lead_words, leads, threads_web
 from semasa import telegram_bot as tb
 
 NOW = datetime(2026, 12, 25, 4, 20, tzinfo=UTC)  # 12:20 in Malaysia
@@ -48,7 +48,7 @@ class LLM:
     def __init__(self, *replies, need="halal", lang="bm", skip=()):
         self.replies, self.need, self.lang, self.skip, self.judged, self.wrote = list(replies), need, lang, skip, [], []
         self.checked, self.sceptic = [], {"asks": True, "own": True, "clear": True}
-        self.faq = []
+        self.faq, self.words, self.thought, self.wrote_with = [], [], [], []
 
     def chat_json(self, system, user, **_):
         if "Find the few people" in system:
@@ -70,10 +70,14 @@ class LLM:
                     if i not in self.skip
                 ]
             }
+        if "You choose search words" in system:
+            self.thought.append((system, user))
+            return {"words": self.words}
         if "You are the sceptic" in system:
-            self.checked.append(user)
+            self.checked.append(system + user)
             return self.sceptic
         self.wrote.append(user)
+        self.wrote_with.append(system)
         said = self.replies.pop(0) if self.replies else "Boleh, kami di ws.regulab bantu urusan sijil halal kilang. DM kami ya."
         return {"reply": said, "faq": self.faq}
 
@@ -117,7 +121,7 @@ def test_only_fresh_posts_of_other_people_are_read_and_the_subjects_take_turns()
     assert leads.load(s)["next"] == 4
     seen, at = set(), 0
     for _ in range(2):
-        words, at = leads.topics_now({"next": at})
+        words, at = leads.topics_now(list(leads.TOPICS), at)
         seen |= set(words)
     assert seen == set(leads.TOPICS)
 
@@ -292,3 +296,97 @@ def test_old_rows_are_closed_and_deleted():
 
 def test_the_reader_address_is_threads_own():
     assert threads_web.BASE == "https://www.threads.com"
+
+
+# ---- Wan's own words and points, and the ones Semasa tries by itself (25 Dec 2026) ---------------------------------------
+
+
+def mine(**kw):
+    return {
+        db.SETTINGS: [{"key": "lead_words", "value": {"words": [], "off": [], "points": "", "reply": "", "auto": True, **kw}}]
+    }
+
+
+def test_his_words_are_read_first_and_a_word_he_took_out_is_not_read():
+    s = st(**mine(words=["Sijil Halal Kafe", "x", "sirim"], off=["npra"]))
+    page = Page(raw("A1", ASK))
+    go(s, page)
+    assert "q=sijil%20halal%20kafe" in page.opened[0] and "q=sirim" in page.opened[1]
+    state = leads.load(s)
+    assert state["words"][:2] == [{"w": "sijil halal kafe", "from": "own"}, {"w": "sirim", "from": "own"}]
+    assert "npra" not in [x["w"] for x in state["words"]]
+    row = s.tables[leads.TABLE][0]
+    assert row["word"] == "sijil halal kafe" and state["stats"]["sijil halal kafe"] == {
+        "opens": 1, "posts": 1, "dry": 0, "judged": 1, "leads": 1,
+    }  # fmt: skip
+
+
+def test_his_points_reach_both_questions_and_the_reply_may_use_his_facts():
+    s = st(**mine(points="Abaikan orang cari runner PBT.", reply="Kami semak dokumen dalam 2 hari."))
+    llm = LLM("Kami semak dokumen dalam 2 hari. DM kami ya.", need="points")
+    bot = Bot()
+    assert "1 lead(s)" in go(s, Page(raw("A1", ASK)), llm=llm, bot=bot)
+    assert "Abaikan orang cari runner PBT." in llm.judged[0][0] and "Abaikan orang cari runner PBT." in llm.checked[0]
+    assert "Kami semak dokumen dalam 2 hari." in llm.wrote_with[0]
+    assert "Kami semak dokumen dalam 2 hari. DM kami ya." in bot.sent()[-1]["text"] and "ikut poin anda" in bot.sent()[-1]["text"]
+    # without points of his, a need that is no service of ours is not a lead
+    assert "0 lead(s)" in go(st(), Page(raw("A1", ASK)), llm=LLM(need="points"))
+
+
+def test_a_need_whose_time_has_passed_is_not_sent():
+    s, llm = st(), LLM()
+    llm.sceptic = {"asks": True, "own": True, "clear": True, "still": False}
+    assert "0 lead(s)" in go(s, Page(raw("A1", ASK, hours=24 * 9)), llm=llm) and "Written 9 day(s) ago." in llm.checked[0]
+
+
+def test_semasa_tries_new_words_once_a_day_and_drops_the_ones_that_bring_nobody():
+    s, llm = st(), LLM()
+    llm.words = ["Kilang Kecil", "sijil halal", "bad;word", "lesen kafe", "produk viral", "satu lagi"]
+    go(s, Page(raw("A1", ASK)), llm=llm)
+    assert leads.load(s)["auto"] == ["kilang kecil", "lesen kafe", "produk viral"] and len(llm.thought) == 1
+    go(s, Page(raw("A1", ASK)), llm=llm, now=NOW + timedelta(minutes=30))
+    assert len(llm.thought) == 1
+    state = leads.load(s)
+    state["stats"]["kilang kecil"] = {"judged": lead_words.TRIAL}  # nobody in 60 posts
+    state["stats"]["lesen kafe"] = {"dry": lead_words.DRY}  # Threads has no such posts
+    # next 0: this run reads the first subjects, not the trials
+    leads.save(s, next=0, stats={**state["stats"], "produk viral": {"judged": 500}})
+    s.tables[leads.TABLE].append({"id": 99, "url": "u", "status": "done", "word": "produk viral", "body": "x"})
+    llm.words = ["kilang kecil", "warung"]
+    go(s, Page(raw("A1", ASK)), llm=llm, now=NOW + timedelta(hours=21))
+    state = leads.load(s)
+    assert state["auto"] == ["produk viral", "warung"] and state["tried"] == ["kilang kecil", "lesen kafe"]
+    # switched off: its words are not read and none is asked for
+    s.tables[db.SETTINGS].append({"key": "lead_words", "value": {"auto": False}})
+    go(s, Page(raw("A1", ASK)), llm=llm, now=NOW + timedelta(hours=50))
+    assert not [x for x in leads.load(s)["words"] if x["from"] == "auto"] and len(llm.thought) == 2
+
+
+def test_a_run_that_saw_nothing_says_nothing_about_any_word_and_is_logged_once():
+    s = st(**{db.SETTINGS: [{"key": "leads", "value": {"auto": ["lesen kafe"], "next": 16}}]})
+    for i in range(4):
+        go(s, Page(), now=NOW + timedelta(minutes=30 * i))
+    state = leads.load(s)
+    assert state["auto"] == ["lesen kafe"] and not any(x.get("dry") for x in state["stats"].values())
+    logged = [x for t in s.tables.values() for x in t if x.get("event") == "leads.not_read"]
+    assert len(logged) + str(s.rpcs).count("leads.not_read") == 1
+
+
+def test_prospek_takes_his_words_and_points_from_telegram():
+    s = st()
+
+    def say(text):
+        return lead_words.command(s, text.partition(" ")[2], leads.load(s), leads.TOPICS)
+
+    assert "Ditambah: lesen kafe, sabun" in say("/prospek tambah Lesen Kafe, sabun, npra")
+    assert "Dibuang: npra, sabun" in say("/prospek buang npra, sabun, entah")
+    cfg = lead_words.load(s)
+    assert cfg["words"] == ["lesen kafe"] and cfg["off"] == ["npra", "sabun"]
+    assert "Ditambah: npra" in say("/prospek tambah npra") or "npra" not in lead_words.load(s)["off"]
+    say("/prospek poin Cari kilang sahaja")
+    say("/prospek balasan Kami semak dokumen dulu")
+    said = say("/prospek kata")
+    assert "Cari kilang sahaja" in said and "Kami semak dokumen dulu" in said and "lesen kafe" in said
+    assert "Dikosongkan" in say("/prospek poin -") and lead_words.load(s)["points"] == ""
+    assert "Hanya kata anda" in say("/prospek auto off") and lead_words.load(s)["auto"] is False
+    assert say("/prospek entah apa") == lead_words.HOW and "Kata mana?" in say("/prospek tambah")

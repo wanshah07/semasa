@@ -3,12 +3,14 @@ name: Leads
 # People who ask in public for something ws.regulab does (Wan, 25 Dec 2026: "scrape any post that ask/search service related to ws
 # regulab services and send notify to telegram to reply that post"). backend/semasa/leads.py reads public Threads posts without a
 # login, keeps the buyers and sends each to Wan on Telegram with a reply to copy. It never posts anything anywhere.
-# Four times a day: 08:20, 12:20, 16:20 and 20:20 MYT. One schedule, in the repo that owns the job. Counts only in this public log.
+# Every 30 minutes, woken by Supabase's clock (supabase/111_lead_words.sql); cards go out 08:00 to 22:59 MYT only. The schedule below
+# is the spare, four times a day. What is searched is Wan's to change: the CRM page's Prospek view, or /prospek in Telegram.
+# One schedule, in the repo that owns the job. Counts only in this public log.
 on:
   schedule:
     - cron: "20 0,4,8,12 * * *"
   repository_dispatch:
-    types: [leads_due]           # Supabase's clock (supabase/110_leads_clock.sql): GitHub's schedule above runs late or not at all
+    types: [leads_due]           # Supabase's clock (supabase/110 and 111): GitHub's schedule above runs late or not at all
   workflow_dispatch:
     inputs:
       dry:

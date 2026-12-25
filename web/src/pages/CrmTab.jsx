@@ -11,6 +11,7 @@ import { ACTIVITY_KINDS, STAGES, STAGE_WORDS, audienceOf, blankCampaign, blankCo
   mailable, merge, parseTags, validateCampaign, validateContact, waLink } from "../lib/crm";
 import Button from "../components/ui/Button";
 import { DEFAULT_BUSINESS, businessList, ofBusiness } from "../lib/businesses";
+import LeadFinder from "../components/LeadFinder";
 import { useView } from "../components/ViewToggle";
 import Card from "../components/ui/Card";
 import { Input, Label, Modal, Segmented, Select, TextArea } from "../components/ui/Field";
@@ -226,17 +227,17 @@ export default function CrmTab({ user, settings, save, onToast }) {
             "Contacts, stages, what happened, and e-mail campaigns that go out by themselves from your Gmail to the people who agreed. Every marketing e-mail carries an unsubscribe link (PDPA 2010).")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Segmented value={view} onChange={setView} options={[["contacts", t("Kenalan", "Contacts")], ["campaigns", t("Kempen", "Campaigns")]]} />
+          <Segmented value={view} onChange={setView} options={[["contacts", t("Kenalan", "Contacts")], ["campaigns", t("Kempen", "Campaigns")], ["leads", t("Prospek", "Leads")]]} />
           {view === "contacts"
             ? <Button onClick={() => setEditing(withBiz(blankContact()))}><UserPlus size={14} /> {t("Kenalan", "Contact")}</Button>
-            : <Button onClick={() => setComposing(withBiz(blankCampaign()))}><Plus size={14} /> {t("Kempen", "Campaign")}</Button>}
+            : view === "campaigns" && <Button onClick={() => setComposing(withBiz(blankCampaign()))}><Plus size={14} /> {t("Kempen", "Campaign")}</Button>}
         </div>
       </motion.div>
 
       {missing && <p className="mb-4 rounded-tile bg-warn/10 p-3 text-sm text-warn">{t("Jadual belum ada: jalankan supabase/031_crm.sql sekali.", "The tables are not there yet: run supabase/031_crm.sql once.")}</p>}
       {contactsT.error && !missing && <p className="mb-4 rounded-tile bg-danger/10 p-3 text-sm text-danger">{contactsT.error}</p>}
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {view !== "leads" && <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {tiles.map((s) => (
           <Card key={s.label} className={`p-4 ${s.tone === "danger" ? "border-danger/40" : s.tone === "warn" ? "border-warn/40" : ""}`}>
             <div className="flex items-center justify-between"><span className="text-xs font-medium text-muted">{s.label}</span><s.icon size={16} className="text-muted" /></div>
@@ -244,9 +245,9 @@ export default function CrmTab({ user, settings, save, onToast }) {
             <p className="mt-0.5 text-xs text-muted">{s.hint}</p>
           </Card>
         ))}
-      </div>
+      </div>}
 
-      {view === "contacts" ? (
+      {view === "leads" ? <LeadFinder settings={settings} save={save} onToast={onToast} /> : view === "contacts" ? (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Input className="max-w-xs" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Cari nama, syarikat, e-mel, tag…", "Search name, company, e-mail, tag…")} aria-label={t("Cari kenalan", "Search contacts")} />

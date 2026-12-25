@@ -1341,7 +1341,11 @@ def handle_message(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, An
         from . import comment_replies
         return f"comments: {comment_replies.tell(store, bot, chat, now, again=True)}"
     if cmd in ("prospek", "leads"):
-        from . import leads
+        from . import lead_words, leads
+        rest = re.sub(r"^/\w+(@\w+)?", "", text).strip()
+        if rest:                                                        # /prospek tambah ..., poin ..., kata
+            bot.send(chat, lead_words.command(store, rest, leads.load(store), leads.TOPICS), reply_to=mid)
+            return "lead words"
         return f"leads: {leads.tell(store, bot, chat, now, again=True)}"
     if cmd in ("jadual", "schedule"):
         bot.send(chat, schedule_text(store, now))

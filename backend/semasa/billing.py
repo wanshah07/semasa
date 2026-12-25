@@ -88,9 +88,38 @@ def _ints(xs: Any) -> list[int]:
     return [int(x) for x in (xs or []) if str(x).lstrip("-").isdigit()]
 
 
+# ---- part payments: the rules of web/src/lib/billing.js (Wan, 25 Dec 2026: "already paid half, another half after complete job")
+
+def parts_of(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    parts = (doc.get("payment") or {}).get("parts") if doc.get("kind") == "invoice" else None
+    return [p for p in parts if isinstance(p, dict) and float(p.get("amount") or 0) > 0] if isinstance(parts, list) else []
+
+
+def balance_of(doc: dict[str, Any]) -> float:
+    """What is still owed on the document."""
+    if doc.get("status") == "paid":
+        return 0.0
+    return max(0.0, round(float(doc.get("total") or 0) - sum(float(p["amount"]) for p in parts_of(doc)), 2))
+
+
+def on_completion(doc: dict[str, Any]) -> bool:
+    """The balance falls due when the job is done: never late, never chased."""
+    return doc.get("kind") == "invoice" and doc.get("status") in OPEN and (doc.get("payment") or {}).get("on_completion") is True
+
+
+def payments_of(doc: dict[str, Any]) -> list[tuple[float, str]]:
+    """Every payment of an invoice with its own day, the last being the balance on the day it was marked paid."""
+    parts = parts_of(doc)
+    out = [(float(p["amount"]), str(p.get("date") or "")) for p in parts]
+    rest = round(float(doc.get("total") or 0) - sum(v for v, _ in out), 2) if doc.get("status") == "paid" else 0
+    return [*out, (rest, str(doc.get("paid_at") or ""))] if rest > 0 else out
+
+
 def next_reminder(doc: dict[str, Any], offsets: list[int], today: date) -> int | None:
     """Mirror of billing.js nextReminder: the latest offset that is due and not yet sent, for an invoice that was e-mailed."""
     if doc.get("kind") != "invoice" or not doc.get("due_date") or doc.get("status") not in ("sent", "viewed"):
+        return None
+    if on_completion(doc):  # the balance waits for the job
         return None
     sent = set(_ints((doc.get("reminders") or {}).get("sent")))
     due = [o for o in sorted(set(_ints(offsets))) if o not in sent and today.isoformat() >= add_days(doc["due_date"], o)]
@@ -444,7 +473,8 @@ def email_words(doc: dict[str, Any], action: str, settings: dict[str, Any], link
     co, bank = settings.get("company") or {}, settings.get("bank") or {}
     c = doc.get("client") or {}
     who = c.get("attention") or c.get("name") or ""
-    total = f"{doc.get('currency') or 'MYR'} {float(doc.get('total') or 0):,.2f}"
+    asked = balance_of(doc) if action == "reminder" else float(doc.get("total") or 0)  # never a part already paid
+    total = f"{doc.get('currency') or 'MYR'} {asked:,.2f}"
     due = fmt_date(doc.get("due_date"))
     company = co.get("name") or "WS Regulab Solutions"
     bank_line = ""

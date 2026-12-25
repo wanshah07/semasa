@@ -69,6 +69,9 @@ export type DocRow = {
   initials: string;
   reference: string;
   total: number;
+  /** what is still owed on an invoice paid in part, else the total */
+  due?: number;
+  dueLabel?: string;
   currency: string;
   issue_date: string | null;
   due_date: string | null;
@@ -261,7 +264,7 @@ export default function DocumentsTable({ rows, words, onAction, onBulk, pageSize
         </div>
       ),
       cell: ({ row }) => (
-        <span className="block text-right text-sm font-semibold text-foreground tabular-nums">{fmt(row.original.total, row.original.currency)}</span>
+        <span className="block text-right text-sm font-semibold text-foreground tabular-nums">{fmt(row.original.total, row.original.currency)}{row.original.dueLabel && <span className="block text-xs font-normal text-muted-foreground">{row.original.dueLabel}</span>}</span>
       ),
     },
     {
@@ -318,7 +321,7 @@ export default function DocumentsTable({ rows, words, onAction, onBulk, pageSize
   const totalCount = table.getFilteredRowModel().rows.length;
   const pageCount = table.getPageCount();
   const outstanding = rows.filter((r) => r.kind === "invoice" && ["issued", "sent", "viewed", "overdue"].includes(r.effective))
-    .reduce((s, r) => s + (r.total || 0), 0);
+    .reduce((s, r) => s + (r.due ?? r.total ?? 0), 0);
   const cur = rows[0]?.currency || "MYR";
   const canPay = selectedRows.filter((r) => r.kind === "invoice" && ["issued", "sent", "viewed", "overdue"].includes(r.effective));
   const canRemind = selectedRows.filter((r) => r.kind === "invoice" && ["sent", "viewed", "overdue"].includes(r.effective));

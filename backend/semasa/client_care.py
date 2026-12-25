@@ -107,6 +107,8 @@ def stage(d: dict[str, Any], docs: list[dict[str, Any]], done: dict[str, str], t
     """What this document asks of Wan today, "" for nothing. Days, not moments, so a late run changes nothing."""
     kind, status = d.get("kind"), d.get("status")
     sent, due, issued, paid = (day_of(d.get(k)) for k in ("sent_at", "due_date", "issue_date", "paid_at"))
+    if kind == "invoice" and billing.parts_of(d) and status != "paid":
+        return ""  # money has come in on it: the client has the paper
     if kind in ("quotation", "invoice") and status == "issued" and not sent:
         return "unsent" if issued and (today - issued).days >= 3 else ""
     if kind == "quotation" and status in ("sent", "viewed") and sent:
@@ -194,12 +196,14 @@ def week_text(store: Any, docs: list[dict[str, Any]], today: date) -> str:
     """Monday's money, ringgit only, on the same rules as the page's Ringkasan wang (web/src/lib/money.js)."""
     soon, back = today + timedelta(days=30), today - timedelta(days=7)
     mine = [d for d in docs if is_myr(d)]
-    settled = [(day_of(d.get("paid_at")), d) for d in mine if d["kind"] == "invoice" and d["status"] == "paid"]
-    paid = [d for at, d in settled if at and back <= at < today]
+    came = [(day_of(at), v) for d in mine if d["kind"] == "invoice" for v, at in billing.payments_of(d)]
+    paid = [v for at, v in came if at and back <= at < today]
     owed = [d for d in mine if d["kind"] == "invoice" and d["status"] in billing.OPEN]
-    late = [d for d in owed if (day_of(d.get("due_date")) or today) < today]
+    job = [d for d in owed if billing.on_completion(d)]
+    late = [d for d in owed if d not in job and (day_of(d.get("due_date")) or today) < today]
     # an invoice the client never received is not money on its way
-    coming = [d for d in owed if d["status"] != "issued" and today <= (day_of(d.get("due_date")) or today) <= soon]
+    sent = [d for d in owed if d not in job and d["status"] != "issued"]
+    coming = [d for d in sent if today <= (day_of(d.get("due_date")) or today) <= soon]
     quotes = [d for d in mine if d["kind"] == "quotation" and d["status"] in billing.OPEN]
     q = store.table(db.SUBSCRIPTIONS).select("amount,amount_myr,currency,next_payment").eq("status", "active")
     subs = q.execute().data or []
@@ -211,13 +215,14 @@ def week_text(store: Any, docs: list[dict[str, Any]], today: date) -> str:
     leads = [r for r in leads if (day_of(r.get("created_at")) or back) >= back]
 
     def line(rows: list[dict[str, Any]]) -> str:
-        return f"{rm(sum(total(d) for d in rows))} ({len(rows)})"
+        return f"{rm(sum(billing.balance_of(d) for d in rows))} ({len(rows)})"
 
     out = [
         f"🗓 Ringkasan minggu {today:%d/%m/%Y} (semua syarikat)",
         "",
-        f"💰 Masuk 7 hari lepas: {line(paid)}",
+        f"💰 Masuk 7 hari lepas: {rm(sum(paid))} ({len(paid)})",
         f"🧾 Invois belum dibayar: {line(owed)}" + (f", lewat {line(late)}" if late else ""),
+        *([f"🛠 Baki selepas kerja siap: {line(job)}. Kerja mana yang sudah boleh ditutup?"] if job else []),
         f"📈 Dijangka masuk 30 hari: {line(coming)}",
         f"📉 Langganan 30 hari: {rm(sum(ahead))} ({len(ahead)})",
         f"📄 Sebut harga menunggu jawapan: {line(quotes)}",

@@ -329,7 +329,7 @@ def test_redraw_button_asks_the_worker_once_and_the_command_counts_what_needs_it
 
 def test_status_and_billing_read_without_error():
     docs = [{"kind": "invoice", "number": "INV-2026-020", "status": "sent", "total": 840, "currency": "MYR",
-             "due_date": "2026-11-20", "client": {"name": "Marosia"}}]
+             "due_date": "2026-11-20", "client": {"name": "Contoh Ayu"}}]
     st = store(**{db.BILLING_DOCS: docs, tb.INBOX: [msg(1, "/status"), msg(2, "/bil"), msg(3, "/jadual"), msg(4, "/kesihatan")]})
     bot = Bot()
     tb.run(st, bot=bot, now=NOW, webhook=False, push=False)

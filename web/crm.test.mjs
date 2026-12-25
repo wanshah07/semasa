@@ -6,7 +6,7 @@ let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error("FAIL:", name); throw e; } };
 
 const K = [
-  { id: 1, name: "Aisyah Rahman", company: "Marosia", email: "a@m.my", phone: "012-345 6789", stage: "client", tags: ["kosmetik"], lang: "bm", consent: true },
+  { id: 1, name: "Aisyah Rahman", company: "Contoh Ayu", email: "a@m.my", phone: "012-345 6789", stage: "client", tags: ["kosmetik"], lang: "bm", consent: true },
   { id: 2, name: "Ben", company: "Benco", email: "b@b.my", phone: "", stage: "lead", tags: ["halal"], lang: "en", consent: true },
   { id: 3, name: "Cik C", company: "", email: "c@c.my", stage: "lead", tags: [], lang: "bm", consent: false },
   { id: 4, name: "Dee", company: "", email: "d@d.my", stage: "prospect", tags: ["kosmetik"], lang: "bm", consent: true, unsubscribed_at: "2026-10-01T00:00:00Z" },
@@ -46,7 +46,7 @@ t("whatsapp: phone digits, the wa.me link, and an audience that needs a phone in
 });
 
 t("merge fills name and company, nothing else", () => {
-  assert.equal(merge("Hai {{name}} dari {{company}}, {{other}}", K[0]), "Hai Aisyah Rahman dari Marosia, {{other}}");
+  assert.equal(merge("Hai {{name}} dari {{company}}, {{other}}", K[0]), "Hai Aisyah Rahman dari Contoh Ayu, {{other}}");
   assert.equal(merge("{{company}}", { name: "x" }), "");
 });
 

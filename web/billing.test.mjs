@@ -12,9 +12,9 @@ let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error("FAIL:", name); throw e; } };
 
 const ITEMS = [{ description: "Trustgate token", qty: 1, rate: 480 }, { description: "Notification", qty: 3, rate: 280 }, { description: "Testing", qty: 1, rate: 680 }];
-const CLIENT = { name: "Marosia Maison Enterprise", attention: "Puan Aisyah", email: "hello@marosia.my", address: "20, Jalan Setia Villa 2", postcode: "63000", city: "Cyberjaya", state: "Selangor" };
+const CLIENT = { name: "Contoh Ayu Enterprise", attention: "Puan Contoh", email: "hello@example.com", address: "1, Jalan Contoh 2", postcode: "63000", city: "Cyberjaya", state: "Selangor" };
 const SETTINGS = billingSettings({ company: { name: "WS Regulab Solutions", reg_no: "202603005218 (MA0341349-M)", email: "info@kkmhalalconsultant.com", signatory: "Wan" },
-  bank: { name: "Public Bank Berhad", account_name: "WS Regulab Solutions", account_no: "3246551604" } });
+  bank: { name: "Public Bank Berhad", account_name: "WS Regulab Solutions", account_no: "1234567890" } });
 
 t("totals: cents are exact, discount comes off before tax, tax on the discounted figure", () => {
   const a = calcTotals(ITEMS);
@@ -112,24 +112,24 @@ t("e-mail: the right words for each kind and action, the link, the bank line, no
   const doc = { kind: "invoice", number: "INV-2026-015", total: 1320, currency: "MYR", due_date: "2026-11-06", client: CLIENT, lang: "en" };
   const e = emailFor({ doc, settings: SETTINGS, link: "https://x/#bil/abc" });
   assert.equal(e.subject, "Invoice INV-2026-015 from WS Regulab Solutions");
-  assert.ok(e.html.includes("3246551604") && e.html.includes('href="https://x/#bil/abc"') && e.html.includes("Dear Puan Aisyah"));
+  assert.ok(e.html.includes("1234567890") && e.html.includes('href="https://x/#bil/abc"') && e.html.includes("Dear Puan Contoh"));
   assert.ok(!/<[^>]+>/.test(e.text) && e.text.includes("MYR 1,320.00"));
   const bm = emailFor({ doc: { ...doc, lang: "bm", kind: "quotation", number: "QT-2026-010" }, settings: SETTINGS });
   assert.ok(bm.subject.startsWith("Sebut harga QT-2026-010 daripada") && bm.html.includes("sah sehingga"));
   const r = emailFor({ doc: { ...doc, due_date: "2026-09-30" }, action: "reminder", settings: SETTINGS });
   assert.ok(/overdue/.test(r.subject) && r.html.includes("remains unpaid"));
   assert.equal(publicLink("abc", "https://site.my/"), "https://site.my/#bil/abc");
-  assert.equal(fileName({ number: "INV-2026-015", client: { name: "Marosia Maison Enterprise" } }), "INV-2026-015-Marosia-Maison-Enterprise.pdf");
+  assert.equal(fileName({ number: "INV-2026-015", client: { name: "Contoh Ayu Enterprise" } }), "INV-2026-015-Contoh-Ayu-Enterprise.pdf");
 });
 
 t("the paper: labels per kind, TAX INVOICE only with an SST number, the receipt names its invoice and payment, stamps", () => {
   const base = { number: "INV-2026-015", status: "sent", client: CLIENT, items: ITEMS, ...calcTotals(ITEMS), currency: "MYR", issue_date: "2026-10-07", due_date: "2026-11-06", lang: "en" };
   const inv = documentHtml({ ...base, kind: "invoice" }, SETTINGS);
-  assert.ok(inv.includes(">INVOICE<") && !inv.includes("TAX INVOICE") && inv.includes("DUE DATE") && inv.includes("AMOUNT DUE") && inv.includes("3246551604") && inv.includes("BILL TO"));
+  assert.ok(inv.includes(">INVOICE<") && !inv.includes("TAX INVOICE") && inv.includes("DUE DATE") && inv.includes("AMOUNT DUE") && inv.includes("1234567890") && inv.includes("BILL TO"));
   const taxed = documentHtml({ ...base, kind: "invoice" }, billingSettings({ ...SETTINGS, company: { ...SETTINGS.company, sst_no: "W10-1808-32000123" } }));
   assert.ok(taxed.includes("TAX INVOICE") && taxed.includes("SST No."));
   const q = documentHtml({ ...base, kind: "quotation", number: "QT-2026-010" }, SETTINGS);
-  assert.ok(q.includes("VALID UNTIL") && q.includes("QUOTATION TOTAL") && q.includes("ACCEPTED AND AGREED") && !q.includes("DUE DATE") && !q.includes("3246551604"));
+  assert.ok(q.includes("VALID UNTIL") && q.includes("QUOTATION TOTAL") && q.includes("ACCEPTED AND AGREED") && !q.includes("DUE DATE") && !q.includes("1234567890"));
   const r = documentHtml({ ...base, kind: "receipt", number: "RPT-2026-017", parent_number: "INV-2026-015", payment: { method: "DuitNow", date: "2026-10-20", reference: "88213" }, lang: "bm" }, SETTINGS);
   assert.ok(r.includes("RESIT") && r.includes("BAYARAN DITERIMA") && r.includes("INV-2026-015") && r.includes("DuitNow") && r.includes("JUMLAH DIBAYAR") && r.includes("DITERIMA DARIPADA"));
   assert.ok(documentHtml({ ...base, kind: "invoice", status: "paid" }, SETTINGS).includes('class="stamp paid"'));

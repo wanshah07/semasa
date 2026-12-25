@@ -435,7 +435,7 @@ function CampaignList({ campaigns, contacts, outbox, t, w, onEdit, onStatus, onD
 function CampaignComposer({ form, setForm, contacts, allTags, busy, testTo, t, w, onSave, onTest, onQueue, businesses }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e?.target ? e.target.value : e });
   const aud = audienceOf(form, contacts);
-  const sample = aud.send[0] || contacts[0] || { name: "Aisyah", company: "Marosia Maison" };
+  const sample = aud.send[0] || contacts[0] || { name: "Aisyah", company: "Contoh Ayu" };
   const toggle = (key, v) => { const cur = form.audience?.[key] || []; setForm({ ...form, audience: { ...form.audience, [key]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] } }); };
   const locked = form.status === "sent" || form.status === "deleting";
   const wa = form.channel === "whatsapp";

@@ -16,14 +16,9 @@ account reference, link, notes, and the Gmail thread id the fact came from.
 - A foreign bill with no `amount_myr` is **not** in the monthly total and the tile says how many were left out; the page never
   invents an exchange rate.
 
-## What the mailbox showed on 9 Oct 2026 (seeded)
-16 rows. Pending or worth a look right now: CelcomDigi RM 61.48 due 12 Oct · Unifi Mobile RM 62.55 due 28 Oct (the September bill
-had a "missed your bill payment?" on 28 Sep and no receipt in the mailbox) · TIME fibre RM 104.95 due 4 Nov · IKM retention fee
-RM 100 (invoice 6 Oct, no due date stated) · Apple iCloud+ RM 11.90 renews 10 Oct · Render USD 7 and Unshape EUR 6 have no
-October / late-September receipt, so check whether they are still live · BJAK Myvi quote RM 1,187.50 (roadtax expires 1 Dec) ·
-MBOT RM 170 due 12 Jan 2027. Google Workspace's amount is in its PDF only and is seeded as 0: fill it in from the invoice.
-Not bills but dated: the Anthropic API key "s" expires 16 Oct; BudgetPixel may delete files over 500 MB from 16 Oct; Dropbox
-deletes files if still over quota on 17 Nov.
+## The first rows
+Entered on 9 Oct 2026 from a review of the mailbox, straight into the database. This repo is public: a bill, an account number, a
+card or a plate is never written here.
 
 ## Not done, said plainly
 - Nothing reads the mailbox automatically: the seed was a one-off review. A new bill is added by hand (or by a later sweep).

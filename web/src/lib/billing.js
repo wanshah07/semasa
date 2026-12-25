@@ -289,7 +289,7 @@ export function emailFor({ doc, action = "send", settings = {}, link = "", lang 
 /** The "view online" address for a token, on the site the page is served from (or the one the worker is told). */
 export const publicLink = (token, site = "") => `${String(site || "").replace(/\/+$/, "")}/#bil/${token}`;
 
-/** The file name a PDF is saved as: QT-2026-010-Marosia-Maison.pdf. */
+/** The file name a PDF is saved as: QT-2026-010-Contoh-Ayu.pdf. */
 export function fileName(doc) {
   const who = String(doc?.client?.name || "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 40);
   return `${doc?.number || "draft"}${who ? "-" + who : ""}.pdf`;

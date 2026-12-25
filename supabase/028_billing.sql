@@ -180,7 +180,7 @@ insert into public.semasa_settings (key, value) values ('billing', jsonb_build_o
     'footer', 'Malaysia Regulatory Specialist • Professional Consultancy & Compliance Services',
     'website', 'www.kkmhalalconsultant.com', 'email', 'info@kkmhalalconsultant.com', 'phone', '', 'address', '',
     'sst_no', '', 'tin', '', 'signatory', 'Ts. ChM Muhammad Ridzuan'),
-  'bank', jsonb_build_object('name', 'Public Bank Berhad', 'account_name', 'WS Regulab Solutions', 'account_no', '3246551604'),
+  'bank', jsonb_build_object('name', 'Public Bank Berhad', 'account_name', 'WS Regulab Solutions', 'account_no', ''),
   'prefix', jsonb_build_object('quotation', 'QT', 'invoice', 'INV', 'receipt', 'RPT'),
   'days', jsonb_build_object('quotation_valid', 30, 'invoice_due', 30),
   'tax_rate', 0,

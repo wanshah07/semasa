@@ -30,7 +30,7 @@ create table if not exists public.semasa_subscriptions (
   last_paid      date,
   status         text        not null default 'active',
   auto_pay       boolean     not null default false,
-  payment_method text        not null default '',               -- "Visa ...5742", "TNG", "bank transfer"
+  payment_method text        not null default '',               -- "Visa ...1234", "TNG", "bank transfer"
   category       text        not null default 'other',          -- software | telco | utilities | membership | insurance | finance | other
   account_ref    text        not null default '',               -- the vendor's account or invoice number
   url            text        not null default '',               -- where to pay or manage it
@@ -76,28 +76,7 @@ begin
   end if;
 end $$;
 
--- seed: what the mailbox (info@kkmhalalconsultant.com) showed on 9 Oct 2026. Every figure is as written in the mail;
--- a figure the mail did not state is left 0 with a note. Re-running inserts nothing (unique vendor+name).
-insert into public.semasa_subscriptions
-  (vendor, name, amount, currency, amount_myr, cycle, next_payment, last_paid, status, auto_pay, payment_method, category, account_ref, url, notes, source)
-values
-  ('CelcomDigi', 'Mobile postpaid', 61.48, 'MYR', null, 'monthly', '2026-10-12', null, 'active', false, '', 'telco', '1100050042345', '', 'Statement 12 Sep 2026; no payment receipt seen in mail', '1a0a37ac3a77b678'),
-  ('TIME dotCom', 'Home fibre', 104.95, 'MYR', null, 'monthly', '2026-11-04', null, 'active', false, '', 'telco', '435632070624', '', 'From 29 Oct 2026 the due date is 24 days after the bill date', '1a1099565a5de6d4'),
-  ('Institut Kimia Malaysia', 'Membership retention fee', 100.00, 'MYR', null, 'yearly', '2026-10-31', null, 'active', false, '', 'membership', 'IKM-2027-0d3a4a5', '', 'Invoice 6 Oct 2026, no due date stated in the mail; 31 Oct is a placeholder', '1a10ed9da8fa2e39'),
-  ('Unifi', 'Mobile postpaid', 62.55, 'MYR', null, 'monthly', '2026-10-28', null, 'active', false, '', 'telco', '7016957156', '', 'Sep bill got a "missed your bill payment?" on 28 Sep; no receipt found for it', '1a11570bda749a0f'),
-  ('Unifi', 'Home 100Mbps Pro', 148.00, 'MYR', null, 'monthly', '2026-11-01', '2026-10-01', 'paused', false, '', 'telco', '1081504530', '', 'Termination requested 15 Sep 2026 (report 108549113); a final bill is still to come', '1a0a40e0b3419b97'),
-  ('Anthropic', 'Claude Max 5x', 108.00, 'USD', 457.69, 'monthly', '2026-11-03', '2026-10-03', 'active', true, 'card ...3809', 'software', '2752-7772-5538', 'https://claude.ai/settings/billing', 'USD 100 + 8% SST', '1a10108db1350fe5'),
-  ('Google', 'Workspace (kkmhalalconsultant.com)', 0, 'MYR', null, 'monthly', '2026-11-02', '2026-10-02', 'active', true, 'payments profile 3184-5755-8525', 'software', '5696705428', 'https://admin.google.com/ac/billing', 'Amount is in the PDF only: fill it in from the invoice', '1a0fb3369ce569c2'),
-  ('Render', 'Servers, 1 instance', 7.00, 'USD', null, 'monthly', '2026-10-01', '2026-09-01', 'active', true, 'card ...8289', 'software', 'C1PWB8UR-0008', 'https://dashboard.render.com/billing', 'No October receipt in the mailbox: check whether it is still active', '1a05dfdd9b0a5470'),
-  ('Unshape', 'Threads by Unshape', 6.00, 'EUR', 29.10, 'monthly', '2026-09-29', '2026-08-29', 'active', true, 'card ...5742', 'software', '2371-7379', '', 'No 29 Sep receipt in the mailbox: check whether it is still active', '1a04e3f14b3fea35'),
-  ('Apple', 'iCloud+ 200 GB', 11.90, 'MYR', null, 'monthly', '2026-10-10', '2026-09-09', 'active', true, 'Visa ...5742', 'software', 'MSHQ46JGZ4', '', 'Billed to Valorith Resources', '1a08933e8266c8fb'),
-  ('Microsoft', '365 Family Classic', 409.00, 'MYR', null, 'yearly', '2027-07-16', '2026-07-15', 'active', true, '', 'software', '', 'https://account.microsoft.com/services', 'Storage terms change after the first renewal after 2 May 2027', '19f6938d9de704f9'),
-  ('MBOT', 'Professional Technologist membership', 170.00, 'MYR', null, 'yearly', '2027-01-12', null, 'active', false, '', 'membership', '', 'https://cpd.mbot.org.my', 'RM200 standard less RM30 event credit', '19fb9168394e707b'),
-  ('GX Bank', 'FlexiCredit instalment', 1527.88, 'MYR', null, 'monthly', '2026-11-01', '2026-10-01', 'active', true, '', 'finance', '', '', '', '1a0f71fabe442433'),
-  ('TNB', 'Electricity', 59.65, 'MYR', null, 'monthly', '2026-11-01', '2026-10-01', 'active', false, 'TNG', 'utilities', '210276320910', '', 'Amount varies by the month; the last bill is shown', '1a0f724904e7091f'),
-  ('BJAK / RHB', 'Myvi RW7530 insurance + roadtax', 1187.50, 'MYR', null, 'yearly', '2026-12-01', null, 'active', false, '', 'insurance', 'RW7530', '', 'Quote only (3 Oct 2026): insurance RM 1,097.50 + roadtax RM 90.00; roadtax expires 1 Dec 2026', '1a1016dceec4e1ed'),
-  ('BudgetPixel', 'Starter plan', 5.00, 'USD', 21.00, 'monthly', null, '2026-09-02', 'ended', true, 'card ...5742', 'software', '2560-9186', '', 'Ended 2 Oct 2026; files over 500 MB may be deleted from 16 Oct', '1a0ed89a9e3af2ed')
-on conflict (vendor, name) do nothing;
+-- the bills themselves live only in the database: this repo is public, so no bill, account number, card or plate is written here
 
 -- the log takes a subscription area (web and page both write "subscription")
 alter table public.semasa_log drop constraint if exists semasa_log_area_check;
@@ -106,5 +85,4 @@ alter table public.semasa_log add constraint semasa_log_area_check
 
 -- proof: one row, all 1
 select (select count(*) from pg_tables where schemaname = 'public' and tablename = 'semasa_subscriptions') as table_ok,
-       (select count(*) from pg_policies where tablename = 'semasa_subscriptions') / 4 as policies_ok,
-       (select count(*) >= 16 from public.semasa_subscriptions)::int as seeded;
+       (select count(*) from pg_policies where tablename = 'semasa_subscriptions') / 4 as policies_ok;

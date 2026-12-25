@@ -53,6 +53,8 @@ const BillingTab = lazy(() => import("./pages/BillingTab"));
 const BillingPublic = lazy(() => import("./pages/BillingPublic"));
 const HomeTab = lazy(() => import("./pages/HomeTab"));
 const SubscriptionsTab = lazy(() => import("./pages/SubscriptionsTab"));
+const TransactionsTab = lazy(() => import("./pages/TransactionsTab"));
+const TaxTab = lazy(() => import("./pages/TaxTab"));
 const CrmTab = lazy(() => import("./pages/CrmTab"));
 const CrmUnsubscribe = lazy(() => import("./pages/CrmUnsubscribe"));
 const ResitTab = lazy(() => import("./pages/ResitTab"));
@@ -344,7 +346,7 @@ function MediaTab({ user, gens, prompts, onToast, go }) {
   );
 }
 
-const TAB_IDS = ["papan", "isu", "idea", "post", "li-idea", "li-post", "li-sumber", "hooks", "gaya", "prestasi", "media", "media-lib", "design", "design-lib", "wangian", "bil-valorith", "video", "video-lib", "motion-skills", "chat", "memori", "otak", "wang", "bil", "langganan", "crm", "syarikat", "resit", "faq", "log", "dokumen", "pakar", "tech", "office", "repo", "api", "stack", "kredit", "tetapan"];
+const TAB_IDS = ["papan", "isu", "idea", "post", "li-idea", "li-post", "li-sumber", "hooks", "gaya", "prestasi", "media", "media-lib", "design", "design-lib", "wangian", "bil-valorith", "video", "video-lib", "motion-skills", "chat", "memori", "otak", "wang", "bil", "cukai", "transaksi", "langganan", "crm", "syarikat", "resit", "faq", "log", "dokumen", "pakar", "tech", "office", "repo", "api", "stack", "kredit", "tetapan"];
 // #bil/<token>: a client opening the "view online" link of a quotation, invoice or receipt (no sign-in; supabase/028 semasa_billing_public)
 const PUBLIC_DOC = /^bil\/([a-f0-9]{32})$/;
 // #crm/unsub/<token>: the unsubscribe link under every marketing e-mail (no sign-in; supabase/031 semasa_crm_unsubscribe)
@@ -527,6 +529,8 @@ export default function App() {
   else if (tab === "hooks") body = allowed ? <HooksTab settings={settings} save={save} onToast={push} /> : gate(null);
   else if (tab === "gaya") body = allowed ? <WritingStylesTab settings={settings} save={save} onToast={push} /> : gate(null);
   else if (tab === "stack") body = allowed ? <StackTab onToast={push} go={go} /> : gate(null);
+  else if (tab === "transaksi") body = allowed ? <TransactionsTab user={user} onToast={push} /> : gate(null);
+  else if (tab === "cukai") body = allowed ? <TaxTab onToast={push} /> : gate(null);
   else if (tab === "langganan") body = allowed ? <SubscriptionsTab user={user} onToast={push} /> : gate(null);
   else if (tab === "resit") body = allowed ? <ResitTab user={user} onToast={push} /> : gate(null);
   else if (tab === "crm") body = allowed ? <CrmTab user={user} settings={settings} save={save} onToast={push} /> : gate(null);

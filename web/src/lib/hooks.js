@@ -5,6 +5,7 @@ import { dropRow, loadMedia, newMediaState, sortedRows } from "./mediaDelta";
 import { dropRow as dropListRow, loadDelta, newDeltaState, sortedRows as sortedList } from "./tableDelta";
 import { dropRow as dropAppendRow, loadAppend, mergeRows, newAppendState, sortedRows as sortedAppend } from "./appendDelta";
 import { loadDaily, newDailyState } from "./usageDaily";
+import { readRows } from "./readRows";
 import { tr } from "./i18n";
 
 /** Auth session, kept live. */
@@ -206,10 +207,13 @@ export function useTable(table, { enabled = true, select = "*", order = "created
       setLoading(false);
       return;
     }
-    let q = supabase.from(table).select(select);
-    if (eqCol) q = q.eq(eqCol, eqVal);
-    if (neqCol) q = q.neq(neqCol, neqVal);
-    const { data, error: e } = await q.order(order, { ascending }).limit(limit);
+    const build = () => {
+      let q = supabase.from(table).select(select);
+      if (eqCol) q = q.eq(eqCol, eqVal);
+      if (neqCol) q = q.neq(neqCol, neqVal);
+      return q;
+    };
+    const { data, error: e } = await readRows(build, { order, ascending, limit });
     if (e) setError(errText(e));
     else {
       // an unchanged answer keeps the same array, so a poll does not re-render (and reset) every open form

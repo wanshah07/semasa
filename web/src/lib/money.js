@@ -4,11 +4,14 @@
      counted twice; lib/billing.js projectSummary follows the same rule). An invoice still open is shown as pending, never summed;
    - money OUT is a purchase receipt that has been read (semasa_receipts), on its own date, plus a subscription's last payment
      when no receipt was filed for it that month (so a bill is never counted twice). The next 30 days of subscriptions are pending;
+   - every other payment comes from Transaksi (supabase/113): one an invoice, a receipt or a transfer between Wan's own accounts
+     already accounts for is left out, and one still marked "to check" is pending, never summed;
    - only ringgit is summed: a foreign figure with no ringgit amount is left out rather than converted at a guessed rate.
    The page (pages/MoneyTab.jsx) hands in only the rows of the business it shows (supabase/066 business_id). */
 import { balanceOf, isOpenInvoice, onCompletion, paymentsOf } from "./billing.js";
 import { amountMYR as receiptMYR } from "./receipts.js";
 import { amountMYR as subMYR } from "./subscriptions.js";
+import { hasReceipt, txMYR } from "./transactions.js";
 
 const MYT_MS = 8 * 3600_000;
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -25,7 +28,7 @@ export const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864
 const addMonths = (ym, n) => { const [y, m] = ym.split("-").map(Number); const t = y * 12 + (m - 1) + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
 
 /** Every movement of money, newest first: {id, name, kind: "in"|"out", category, date, amount (signed), status, source}. */
-export function moneyMovements({ docs = [], receipts = [], subs = [] } = {}, today) {
+export function moneyMovements({ docs = [], receipts = [], subs = [], txs = [] } = {}, today) {
   const out = [];
   for (const d of docs || []) {
     if (d.kind !== "invoice" || !isMYR(d.currency)) continue;
@@ -50,6 +53,14 @@ export function moneyMovements({ docs = [], receipts = [], subs = [] } = {}, tod
     if (amt == null || !date) continue;
     if (r.subscription_id) filed.add(`${r.subscription_id}:${date.slice(0, 7)}`);
     out.push({ id: `rct-${r.id}`, name: r.vendor || "Resit", kind: "out", category: r.category || "lain", date, amount: -r2(amt), status: "Completed", source: "receipt" });
+  }
+  for (const x of txs || []) {
+    const amt = txMYR(x);
+    if (amt == null || !x.tx_date || x.direction === "transfer" || x.billing_doc_id || hasReceipt(x, receipts)) continue;
+    if (x.subscription_id && !x.needs_check) filed.add(`${x.subscription_id}:${String(x.tx_date).slice(0, 7)}`);
+    const isIn = x.direction === "in";
+    out.push({ id: `tx-${x.id}`, name: x.merchant || "Transaksi", kind: isIn ? "in" : "out", category: isIn ? "income" : x.category || "lain", date: x.tx_date,
+      amount: isIn ? r2(amt) : -r2(amt), status: x.needs_check ? "Pending" : "Completed", source: "transaction" });
   }
   for (const s of subs || []) {
     const amt = subMYR(s);

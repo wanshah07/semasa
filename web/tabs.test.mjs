@@ -44,9 +44,9 @@ t("Wan's layout of 11 Oct 2026: which pages sit together", () => {
   assert.deepEqual(["video", "video-lib", "motion-skills"].map(where), ["video", "video", "video"]);
   assert.deepEqual(["design", "design-lib"].map(where), ["poster", "poster"]);
   assert.deepEqual(["wangian", "bil-valorith"].map(where), ["valorith", "valorith"]);
-  assert.deepEqual(["wang", "bil", "crm", "syarikat"].map(where), ["business", "business", "business", "business"]);
+  assert.deepEqual(["wang", "bil", "cukai", "crm", "syarikat"].map(where), ["business", "business", "business", "business", "business"]);
   assert.deepEqual(["tech", "office", "repo", "api", "stack"].map(where), ["technology", "technology", "technology", "technology", "technology"]);
-  assert.deepEqual(["resit", "langganan"].map(where), ["personal", "personal"]);
+  assert.deepEqual(["transaksi", "resit", "langganan"].map(where), ["personal", "personal", "personal"]);
   assert.equal(where("tetapan"), undefined);
 });
 t("LinkedIn is its own segment, right after Content, with its own idea and post pages (Wan, 16 Nov 2026)", () => {

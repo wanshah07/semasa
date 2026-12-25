@@ -34,6 +34,7 @@ from . import (
     copywriting,
     db,
     definitions,
+    faq_credit,
     glossary,
     guidelines,
     hook_bank,
@@ -881,9 +882,11 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
                            "matters to a small business.")}.get(str(flags.get("evergreen")), ("", ""))
         # No [SAHKAN] here (5 Dec 2026): the 1 Dec wording asked for "[SAHKAN: instrumen yang menetapkannya]" in the citation,
         # against Wan's 26 Sep rule that Semasa has no such marker, and six posts were scheduled with it as their source line.
-        missing = (" The FAQ names NO instrument: do not cite one, do not guess one, and never write a placeholder or a note in "
-                   "brackets. The \"citation\" names only the regulator or body the ANSWER itself names (for example \"JAKIM\" "
-                   "or \"NPRA\"), or \"Soalan lazim (FAQ)\" when it names none."
+        missing = (" The FAQ names NO instrument: do not cite one, do not guess one, and never write a placeholder or a note "
+                   "in brackets. This FAQ is ws.regulab's OWN, written by practitioners: no regulator published it. The "
+                   "\"citation\" is \"Soalan lazim (FAQ) ws.regulab\". Never write \"menurut NPRA\", \"FAQ NPRA\" or "
+                   "\"soalan lazim JAKIM\", or any words that say a regulator wrote or confirmed the answer; naming the "
+                   "regulator the reader deals with is fine."
                    if flags.get("instrument_missing") else "")
         lines.append(f"EVERGREEN POST (Wan, 1 Dec 2026): {kind[0]}. This is not news: no date, no \"baru-baru ini\". "
                      f"Use ONLY what the FAQ answer says: {kind[1]} Never add a fee, a duration, a form number, a clause or an "
@@ -1547,6 +1550,13 @@ def process_idea(store: Any, llm: LLM, idea: dict[str, Any], settings: dict[str,
         poster = terms_en.slides(poster)
         if post.get("slides"):
             post["slides"] = terms_en.slides(post["slides"])
+    if faq_credit.is_own(idea):
+        # ws.regulab's own FAQ is never credited to a regulator, whatever the writer returned (25 Dec 2026)
+        post["citation"] = faq_credit.citation(post["citation"], stream)
+        post["hook"] = faq_credit.words(post["hook"], lang, stream)
+        post["text"], poster = faq_credit.captions(post["text"], stream), faq_credit.everywhere(poster, lang, stream)
+        if post.get("slides"):
+            post["slides"] = faq_credit.everywhere(post["slides"], lang, stream)
     drawn_words = [x for x in (post.get("slides"), poster) if x]
     text = with_definitions(post["text"], drawn_words, stream, lang)
     post["text"] = fit_captions(with_source(text, post.get("citation"), stream, post.get("slides")), stream)
@@ -1761,11 +1771,14 @@ def revise_one(store: Any, llm: LLM, post: dict[str, Any], settings: dict[str, A
         text = terms_en.captions(text, lang)
         out["hook"] = terms_en.english(out.get("hook") or post.get("hook") or "")
     citation = str(out.get("citation") or post.get("citation") or "")
+    if own_faq_post(store, post):
+        citation, text = faq_credit.citation(citation, stream), faq_credit.captions(text, stream)
+        out["hook"] = faq_credit.words(out.get("hook") or post.get("hook") or "", lang, stream)
     text = caption_fit.fit_text(with_source(text, citation, stream, post.get("slides")), stream)
     before = {k: post.get(k) for k in ("hook", "text", "citation")}
     update: dict[str, Any] = {
         "text": text, "hook": str(out.get("hook") or post.get("hook") or "")[:300],
-        "citation": str(out.get("citation") or post.get("citation") or "")[:1000],
+        "citation": citation[:1000],
         "versions": [*(post.get("versions") or []), {**before, "at": stamp(), "why": post.get("revise_note") or ""}][-20:],
         "decisions": [*(post.get("decisions") or []), {"at": stamp(), "by": "bot", "action": "revised",
                                                        "note": str(post.get("revise_note") or "")[:400]}][-50:],
@@ -1783,6 +1796,16 @@ def revise_one(store: Any, llm: LLM, post: dict[str, Any], settings: dict[str, A
     antislop.finish(store, "post", post["id"])
     db.log_event(store, "info", "post", "post.revised", f"Ditulis semula dengan nota: {update['hook'][:80]}",
                  ref_table="semasa_posts", ref_id=post["id"])
+
+
+def own_faq_post(store: Any, post: dict[str, Any]) -> bool:
+    """True when the post was made from ws.regulab's own FAQ answer that names no instrument."""
+    if not post.get("idea_id"):
+        return False
+    rows = store.table(db.IDEAS).select("source_name,source_url,source_summary,brief").eq("id", post["idea_id"]).limit(1) \
+        .execute().data or []
+    return bool(rows) and faq_credit.is_own(rows[0])
+
 
 POSTER_FROM_CAPTION = (
     "You turn a finished social-media caption into the words of ONE 4:5 poster. "

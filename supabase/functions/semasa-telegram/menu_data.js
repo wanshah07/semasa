@@ -628,6 +628,16 @@ export default {
           ]
         },
         {
+          "tab": "cukai",
+          "icon": "🏛",
+          "bm": "Cukai",
+          "en": "Tax",
+          "about": {
+            "bm": "anggaran cukai, tarikh LHDN dan TCC",
+            "en": "tax estimate, LHDN dates and the TCC"
+          }
+        },
+        {
           "tab": "crm",
           "icon": "👥",
           "bm": "CRM",
@@ -755,6 +765,16 @@ export default {
       "bm": "Peribadi",
       "en": "Personal",
       "pages": [
+        {
+          "tab": "transaksi",
+          "icon": "💸",
+          "bm": "Transaksi",
+          "en": "Transactions",
+          "about": {
+            "bm": "semua wang masuk dan keluar",
+            "en": "all money in and out"
+          }
+        },
         {
           "tab": "resit",
           "icon": "🧾",

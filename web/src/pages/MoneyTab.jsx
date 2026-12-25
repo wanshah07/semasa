@@ -3,13 +3,14 @@ import { TABLES } from "../lib/SupabaseClient";
 import { useLang } from "../lib/i18n";
 import { useTable } from "../lib/hooks";
 import { CATEGORY_WORDS } from "../lib/receipts";
+import { TX_CATEGORY_WORDS } from "../lib/transactions";
 import { cashFlowPeriods, moneyMovements, monthNet, mytDate } from "../lib/money";
 import { PERSONAL, businessList, ofBusiness } from "../lib/businesses";
 import { useView } from "../components/ViewToggle";
 import GlassWorkspace from "@/components/ui/adjustable-glass-dashboard";
 
 /* Ringkasan wang (Wan, 7 Nov 2026: the pasted glass dashboard, placed in Business as "Ringkasan wang (Disyorkan)"). The page
-   reads three tables Semasa already keeps and hands the arithmetic to lib/money.js: money in = invoices marked paid, money out
+   reads four tables Semasa already keeps and hands the arithmetic to lib/money.js: money in = invoices marked paid, money out
    = purchase receipts plus subscription payments no receipt covers. Nothing here writes to the database; the glass setting
    Wan adjusts is kept in this browser only. A picker above it (supabase/066) shows every business together, one business, or
    personal (receipts and bills that belong to no business). */
@@ -44,6 +45,7 @@ export default function MoneyTab({ user }) {
   const docsT = useTable(TABLES.billingDocs, { enabled: true, limit: 3000, realtime: false });
   const rcptT = useTable(TABLES.receipts, { enabled: true, order: "doc_date", limit: 3000, realtime: false });
   const subsT = useTable(TABLES.subscriptions, { enabled: true, limit: 500, realtime: false });
+  const txT = useTable(TABLES.transactions, { enabled: true, order: "tx_date", limit: 3000, realtime: false });
   const bizT = useTable(TABLES.businesses, { enabled: true, order: "sort", ascending: true, limit: 50, realtime: false });
   const businesses = useMemo(() => businessList(bizT.rows), [bizT.rows]);
   const hasBusinesses = !bizT.error && bizT.rows.length > 0;
@@ -55,16 +57,17 @@ export default function MoneyTab({ user }) {
     docs: pick === PERSONAL ? [] : ofBusiness(docsT.rows, pick),
     receipts: pick === "all" ? rcptT.rows : rcptT.rows.filter((r) => (r.business_id || PERSONAL) === pick),
     subs: pick === "all" ? subsT.rows : subsT.rows.filter((r) => (r.business_id || PERSONAL) === pick),
-  }, today), [docsT.rows, rcptT.rows, subsT.rows, today, pick]);
+    txs: pick === "all" ? txT.rows : txT.rows.filter((r) => (r.business_id || PERSONAL) === pick),
+  }, today), [docsT.rows, rcptT.rows, subsT.rows, txT.rows, today, pick]);
   const pickName = pick === "all" ? t("Semua perniagaan", "All businesses") : pick === PERSONAL ? t("Peribadi", "Personal") : businesses.find((b) => b.id === pick)?.name || pick;
   const day = (d) => `${d.slice(8, 10)} ${MONTHS[L][Number(d.slice(5, 7)) - 1]}`;
   const periods = useMemo(() => cashFlowPeriods(moves, today, {
     week: t("Minggu", "Week"), month: t("30 hari", "30 days"), year: t("Tahun", "Year"), months: MONTHS[L], day,
   }), [moves, today, L]); // eslint-disable-line react-hooks/exhaustive-deps
-  periods.forEach((p) => { p.description = t("Wang masuk = invois dibayar · wang keluar = resit belian dan langganan tanpa resit · ringgit sahaja, waktu Malaysia.",
-    "Money in = invoices paid · money out = purchase receipts and subscriptions with no receipt · ringgit only, Malaysia time."); });
+  periods.forEach((p) => { p.description = t("Wang masuk = invois dibayar dan transaksi yang disahkan · wang keluar = resit belian, transaksi dan langganan tanpa resit · ringgit sahaja, waktu Malaysia.",
+    "Money in = invoices paid and confirmed transactions · money out = purchase receipts, transactions and subscriptions with no receipt · ringgit only, Malaysia time."); });
   const net = useMemo(() => monthNet(moves, today), [moves, today]);
-  const catWord = (c) => (c === "income" ? t("Pendapatan", "Income") : (CATEGORY_WORDS[c] || [c, c])[L === "en" ? 1 : 0]);
+  const catWord = (c) => (c === "income" ? t("Pendapatan", "Income") : (CATEGORY_WORDS[c] || TX_CATEGORY_WORDS[c] || [c, c])[L === "en" ? 1 : 0]);
   const transactions = moves.map((m) => ({ id: m.id, name: m.name, category: catWord(m.category), date: day(m.date), amount: m.amount, status: m.status, kind: KIND[m.category] || "other" }));
   const missing = [docsT, rcptT, subsT].map((x) => x.error).filter(Boolean);
   const name = (user?.user_metadata?.full_name || user?.email || "Wan").split(/[\s@]/)[0];
@@ -91,8 +94,8 @@ export default function MoneyTab({ user }) {
         periodLabel={`${MONTHS[L][Number(today.slice(5, 7)) - 1]} ${today.slice(0, 4)}`}
         cashFlowPeriods={periods}
         initialPeriodId="month"
-        footerNote={t("Angka sebenar daripada Bil, Pembelian dan Langganan. Perkara menunggu tidak dikira dalam jumlah.",
-          "Real figures from Billing, Purchases and Subscriptions. Pending items are not in the totals.")}
+        footerNote={t("Angka sebenar daripada Bil, Transaksi, Pembelian dan Langganan. Perkara menunggu tidak dikira dalam jumlah.",
+          "Real figures from Billing, Transactions, Purchases and Subscriptions. Pending items are not in the totals.")}
         transactions={transactions}
         goals={[]}
         currency="MYR"

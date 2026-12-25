@@ -1,4 +1,4 @@
-import { Anchor, BarChart3, BookOpenText, Brain, Briefcase, GraduationCap, Building2, Clapperboard, Contact, Cpu, CreditCard, Droplets, FileText, Film, Gauge, GitBranch, HelpCircle, ImagePlus, Images, LayoutDashboard,
+import { Anchor, BarChart3, BookOpenText, Brain, Briefcase, GraduationCap, Building2, ArrowLeftRight, Clapperboard, Contact, Cpu, CreditCard, Droplets, FileText, Film, Gauge, GitBranch, HelpCircle, ImagePlus, Images, Landmark, LayoutDashboard,
   Layers, LayoutGrid, LayoutTemplate, Lightbulb, Library, ListChecks, MessageSquare, Newspaper, NotebookPen, Radio, PenLine, Receipt, Rss, ScanLine, Server, Settings, Sparkles, UserRound, Wallet } from "lucide-react";
 
 /* Every page, once: the header's tab row on a phone, the sidebar and the sub-tab bar all read this list, so they can never
@@ -48,6 +48,7 @@ export function tabsOf(t) {
 
     { id: "wang", label: t("Ringkasan wang", "Money overview"), icon: Wallet, segment: "business" },
     { id: "bil", label: t("Bil & Resit", "Billing"), icon: Receipt, segment: "business" },
+    { id: "cukai", label: t("Cukai", "Tax"), icon: Landmark, segment: "business" },
     { id: "crm", label: "CRM", icon: Contact, segment: "business" },
     { id: "syarikat", label: t("Syarikat", "Businesses"), icon: Building2, segment: "business" },
 
@@ -60,6 +61,8 @@ export function tabsOf(t) {
     // its own segment with one page (Wan, 23 Nov 2026: "satu segment untuk pantau ... baki credit API ... validity"); no sub-tab bar
     { id: "kredit", label: t("Baki kredit API", "API credit"), icon: Gauge, segment: "credit" },
 
+    // every payment in and out, personal and of each business (Wan, 25 Dec 2026); first, so it is what Personal opens on
+    { id: "transaksi", label: t("Transaksi", "Transactions"), icon: ArrowLeftRight, segment: "personal" },
     { id: "resit", label: t("Pembelian", "Purchases"), icon: ScanLine, segment: "personal" },
     { id: "langganan", label: t("Langganan", "Subscriptions"), icon: CreditCard, segment: "personal" },
 

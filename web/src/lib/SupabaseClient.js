@@ -25,6 +25,8 @@ export const TABLES = {
   clients: "semasa_clients", projects: "semasa_projects", billingDocs: "semasa_billing_docs", billingEvents: "semasa_billing_events",
   billingOutbox: "semasa_billing_outbox", billingCounters: "semasa_billing_counters",
   subscriptions: "semasa_subscriptions",                      // Langganan (supabase/030_subscriptions.sql)
+  transactions: "semasa_transactions",                        // Transaksi (supabase/113_tax_and_transactions.sql)
+  taxYears: "semasa_tax_years",                               // Cukai, one row a year of assessment (113)
   receipts: "semasa_receipts",                                // Resit (supabase/033_receipts.sql)
   businesses: "semasa_businesses",                            // Syarikat: WS REGULAB, VALORITH, … (supabase/066_businesses.sql)
   brainInbox: "semasa_brain_inbox", brainEntries: "semasa_brain_entries",   // Otak AI (supabase/036_brain.sql)

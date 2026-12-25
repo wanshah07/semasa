@@ -1057,6 +1057,7 @@ def main() -> int:
     ap.add_argument("--covers", action="store_true", help="waiting posts' first pictures inside Instagram's 3:4 profile grid")
     ap.add_argument("--terms", action="store_true", help="technical terms of written posts in English (terms_en.json)")
     ap.add_argument("--drafts", action="store_true", help="with --terms: drafts only")
+    ap.add_argument("--words", action="store_true", help="the --only posts' stored wording fixes (word_fix.py)")
     ap.add_argument("--plain", action="store_true", help="rewrite draft carousels' captions and pages in plain words")
     args = ap.parse_args()
     store = db.client(SupabaseSettings.load())
@@ -1110,9 +1111,16 @@ def main() -> int:
         for line in res["lines"]:
             print(" ", line)
         return 0
-    if (args.posters or args.comics) and not only:
-        print("--posters and --comics need --only: name the posts")
+    if (args.posters or args.comics or args.words) and not only:
+        print("--posters, --comics and --words need --only: name the posts")
         return 1
+    if args.words:
+        from . import word_fix
+        res = word_fix.run(store, only or set(), dry=args.dry)
+        print(f"candidates {res['candidates']}, fixed {res['done']}, not fixed {res['failed']}")
+        for line in res["lines"]:
+            print(" ", line)
+        return 1 if res["failed"] else 0
     if args.comics:
         from . import ai_config
         from .config import LLMSettings

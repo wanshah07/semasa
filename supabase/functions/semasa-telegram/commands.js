@@ -71,6 +71,8 @@ function health(data) {
 }
 
 const OPEN = ['issued', 'sent', 'viewed'];
+/** What is still owed: the total less any part payments on record (web/src/lib/billing.js balanceOf). */
+const owed = d => Number(d.total || 0) - (d.kind === 'invoice' && Array.isArray(d.payment?.parts) ? d.payment.parts : []).reduce((s, p) => s + (Number(p?.amount) || 0), 0);
 function billing(data) {
   if (!Array.isArray(data?.billingDocs) || data.billingDocs.some(d => !d || !Number.isFinite(Number(d.total ?? 0)))) return null;
   const rows = data.billingDocs.filter(d => OPEN.includes(d.status)).sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
@@ -80,10 +82,10 @@ function billing(data) {
   // Count all open invoices, even when only the first fifteen documents fit in the list.
   for (const d of rows) if (d.kind === 'invoice') {
     const cur = d.currency || 'MYR';
-    totals.set(cur, (totals.get(cur) || 0) + Number(d.total || 0));
+    totals.set(cur, (totals.get(cur) || 0) + owed(d));
   }
   const lines = ['💰 Terbuka (belum dibayar / belum diterima):'];
-  for (const d of rows.slice(0, 15)) lines.push(`• ${clip(d.number, 60)} · ${clip(d.client?.name, 40)} · ${clip(d.currency || 'MYR', 8)} ${money(d.total || 0)} · tarikh akhir ${clip(d.due_date || '-', 10)}`);
+  for (const d of rows.slice(0, 15)) lines.push(`• ${clip(d.number, 60)} · ${clip(d.client?.name, 40)} · ${clip(d.currency || 'MYR', 8)} ${money(owed(d))} · ${d.payment?.on_completion ? 'baki selepas kerja siap' : `tarikh akhir ${clip(d.due_date || '-', 10)}`}`);
   if (rows.length > 15) lines.push(`\nDipaparkan 15 daripada ${rows.length} dokumen.`);
   if (totals.size) lines.push('\nJumlah invois belum dibayar: ' + [...totals].sort(([a], [b]) => a.localeCompare(b)).map(([c, v]) => `${clip(c, 8)} ${money(v)}`).join(', '));
   return lines.join('\n');
@@ -131,7 +133,7 @@ async function load(db, command, now) {
     setting(db, 'health_state'),
   ]);
   if (command === 'kesihatan') data.health = await setting(db, 'health_state');
-  if (command === 'bil') data.billingDocs = await rows(db.from('semasa_billing_docs').select('kind,number,status,total,currency,due_date,client', { count: 'exact' }).in('status', OPEN));
+  if (command === 'bil') data.billingDocs = await rows(db.from('semasa_billing_docs').select('kind,number,status,total,currency,due_date,client,payment', { count: 'exact' }).in('status', OPEN));
   return data;
 }
 

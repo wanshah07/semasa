@@ -43,6 +43,17 @@ def default_ground(stream: str, domain: str | None, angle: str | None) -> str | 
     return f"lib:{k}" if k and ground_bytes(f"lib:{k}") else None
 
 
+def house_ground(meta: dict[str, Any]) -> str | None:
+    """The photograph a teal, green or black ws.regulab carousel takes when nobody chose one: its topic's, or the neutral one
+    for a post with no domain (a date in history, a daily reminder). Wan, 25 Dec 2026: "Match cover photos": without it the
+    Canva template shows its own sample photograph, so a food or halal post stood on a cosmetic dropper bottle."""
+    from . import canva_render
+    if str(meta.get("stream") or "regulab") != "regulab" or meta.get("look") not in canva_render.LOOKS or meta.get("design") \
+            or meta.get("design_pack"):
+        return None
+    return default_ground("regulab", meta.get("domain"), None) or f"lib:{catalogue()['ground_default_regulab']}"
+
+
 def mascots(store: Any = None) -> list[dict[str, str]]:
     """The poses on offer to the Studio renderer, as addresses on its routed origin. With a store, the Wanshah pictures Wan
     approved (settings row `wanshah`, supabase/040) stand in for their poses, as https addresses the browser fetches itself."""

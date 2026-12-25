@@ -151,5 +151,6 @@
                       "fatwa": "g_dokumen01", "kajian_kes": "g_dokumen02", "sains_kosmetik": "g_makmal03"},
  "ground_by_angle": {"A": "g_dokumen01", "B": "g_kilang01", "C": "g_dokumen02", "D": "g_makmal03", "E": "g_gudang01",
                      "F": "g_makmal02", "G": "g_rak01"},
- "ground_default_linkedin": "g_makmal01"
+ "ground_default_linkedin": "g_makmal01",
+ "ground_default_regulab": "g_dokumen01"
 }

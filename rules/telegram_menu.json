@@ -231,6 +231,10 @@
           ]
         },
         {
+          "tab": "cukai", "icon": "🏛", "bm": "Cukai", "en": "Tax",
+          "about": { "bm": "anggaran cukai, tarikh LHDN dan TCC", "en": "tax estimate, LHDN dates and the TCC" }
+        },
+        {
           "tab": "crm", "icon": "👥", "bm": "CRM", "en": "CRM",
           "about": { "bm": "kenalan dan kempen e-mel", "en": "contacts and e-mail campaigns" }
         },
@@ -286,6 +290,10 @@
     {
       "id": "personal", "icon": "👤", "bm": "Peribadi", "en": "Personal",
       "pages": [
+        {
+          "tab": "transaksi", "icon": "💸", "bm": "Transaksi", "en": "Transactions",
+          "about": { "bm": "semua wang masuk dan keluar", "en": "all money in and out" }
+        },
         {
           "tab": "resit", "icon": "🧾", "bm": "Pembelian", "en": "Purchases",
           "about": { "bm": "resit pembelian yang dibaca", "en": "purchase receipts, read" }

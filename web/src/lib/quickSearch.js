@@ -15,7 +15,7 @@ export const PAGE_WORDS = {
   video: "film filem motion reel", "video-lib": "film filem reel", "motion-skills": "gaya filem film", design: "kad card carousel karusel komik comic reka bentuk", "design-lib": "kad card carousel karusel komik comic",
   wangian: "perfume minyak wangi valorith", "bil-valorith": "invois invoice", wang: "money untung rugi profit income", bil: "invois invoice sebut harga quotation resit receipt bayaran payment",
   crm: "klien client pelanggan customer emel email", syarikat: "company", tech: "kesihatan health status", office: "github", repo: "github", api: "kunci key token", stack: "teknologi",
-  kredit: "baki balance openai kie", resit: "receipt belanja expense beli", langganan: "subscription bayar bulanan renewal", faq: "soalan jawapan question", log: "aktiviti activity sejarah history",
+  kredit: "baki balance openai kie", resit: "receipt belanja expense beli", transaksi: "transaction duit masuk keluar bank belanja peribadi", cukai: "tax lhdn borang b be pcb cp500 pelepasan tcc spc tax clearance", langganan: "subscription bayar bulanan renewal", faq: "soalan jawapan question", log: "aktiviti activity sejarah history",
   dokumen: "panduan guide manual", tetapan: "setting slot rota jadual telegram jenama brand",
 };
 

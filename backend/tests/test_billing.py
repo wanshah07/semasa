@@ -10,7 +10,7 @@ NOW = datetime(2026, 10, 7, 2, 0, tzinfo=UTC)            # 10:00 MYT
 SETTINGS = {"company": {"name": "WS Regulab Solutions", "email": "info@kkmhalalconsultant.com", "signatory": "Wan"},
             "bank": {"name": "Public Bank Berhad", "account_name": "WS Regulab Solutions", "account_no": "1234567890"},
             "email": {"auto_reminders": True, "reminder_days": [-3, 1, 7, 14], "cc_self": True}}
-CLIENT = {"name": "Contoh Ayu Enterprise", "attention": "Puan Contoh", "email": "hello@example.com"}
+CLIENT = {"name": "Contoh Ayu Enterprise", "attention": "Puan Contoh", "email": "ayu@example.com"}
 
 
 def _doc(**kw):
@@ -49,7 +49,7 @@ def _store(**tables):
 
 
 def test_a_send_goes_once_marks_the_document_sent_and_copies_the_company():
-    row = {"id": "o1", "doc_id": "d1", "action": "send", "to_email": "hello@example.com", "cc": [], "subject": "", "body": "",
+    row = {"id": "o1", "doc_id": "d1", "action": "send", "to_email": "ayu@example.com", "cc": [], "subject": "", "body": "",
            "status": "pending", "attempts": 0, "meta": {}}
     store = _store(**{db.BILLING_DOCS: [_doc()], db.BILLING_OUTBOX: [row]})
     sender = FakeSender()
@@ -57,7 +57,7 @@ def test_a_send_goes_once_marks_the_document_sent_and_copies_the_company():
     assert counts == {"sent": 1, "error": 0}
     assert len(sender.sent) == 1
     mail = sender.sent[0]
-    assert mail["to"] == "hello@example.com" and mail["cc"] == ["info@kkmhalalconsultant.com"]
+    assert mail["to"] == "ayu@example.com" and mail["cc"] == ["info@kkmhalalconsultant.com"]
     assert mail["attachment"]["s3key"].endswith(".pdf")
     assert mail["subject"].startswith("Invois INV-2026-015 daripada")
     assert "1234567890" in mail["html"] and "#bil/" + "a" * 32 in mail["html"]
@@ -72,7 +72,7 @@ def test_a_send_goes_once_marks_the_document_sent_and_copies_the_company():
 
 
 def test_wans_own_subject_and_body_win_and_a_reminder_marks_its_offset():
-    row = {"id": "o1", "doc_id": "d1", "action": "reminder", "to_email": "hello@example.com", "cc": ["boss@example.com"],
+    row = {"id": "o1", "doc_id": "d1", "action": "reminder", "to_email": "ayu@example.com", "cc": ["boss@example.com"],
            "subject": "Peringatan mesra", "body": "Salam,\nmohon jelaskan.", "status": "pending", "attempts": 0,
            "meta": {"offset": 7}}
     store = _store(**{db.BILLING_DOCS: [_doc(status="sent")], db.BILLING_OUTBOX: [row]})
@@ -86,7 +86,7 @@ def test_wans_own_subject_and_body_win_and_a_reminder_marks_its_offset():
 
 
 def test_a_refusal_is_an_error_row_with_the_reason_and_a_transient_one_tries_again_later():
-    rows = [{"id": "o1", "doc_id": "d1", "action": "send", "to_email": "hello@example.com", "cc": [], "status": "pending",
+    rows = [{"id": "o1", "doc_id": "d1", "action": "send", "to_email": "ayu@example.com", "cc": [], "status": "pending",
              "attempts": 0, "meta": {}}]
     store = _store(**{db.BILLING_DOCS: [_doc()], db.BILLING_OUTBOX: rows})
     refused = FakeSender(fail=SendError("refused", "GMAIL_SEND_EMAIL: bad address"))
@@ -307,7 +307,7 @@ def test_the_outbox_sends_each_business_through_its_own_sender_with_its_own_from
 # --- the invoice as it is NOW decides a reminder (Wan, 23 Dec 2026: "invoice reminder check") ---
 
 def _reminder(**meta):
-    return {"id": "o9", "doc_id": "d1", "action": "reminder", "to_email": "hello@example.com", "cc": [], "subject": "", "body": "",
+    return {"id": "o9", "doc_id": "d1", "action": "reminder", "to_email": "ayu@example.com", "cc": [], "subject": "", "body": "",
             "status": "pending", "attempts": 0, "meta": {"offset": 1, "auto": True, **meta}}
 
 

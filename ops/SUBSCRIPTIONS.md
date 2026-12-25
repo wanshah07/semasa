@@ -16,6 +16,10 @@ account reference, link, notes, and the Gmail thread id the fact came from.
 - A foreign bill with no `amount_myr` is **not** in the monthly total and the tile says how many were left out; the page never
   invents an exchange rate.
 
+## The first rows
+Entered on 9 Oct 2026 from a review of the mailbox, straight into the database. This repo is public: a bill, an account number, a
+card or a plate is never written here.
+
 ## Not done, said plainly
 - Nothing reads the mailbox automatically: the seed was a one-off review. A new bill is added by hand (or by a later sweep).
 - No exchange rate: a USD/EUR bill shows its MYR only when the bank's figure is typed in.

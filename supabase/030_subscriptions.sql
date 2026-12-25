@@ -76,7 +76,7 @@ begin
   end if;
 end $$;
 
--- the bills themselves live only in the database
+-- the bills themselves live only in the database: this repo is public, so no bill, account number, card or plate is written here
 
 -- the log takes a subscription area (web and page both write "subscription")
 alter table public.semasa_log drop constraint if exists semasa_log_area_check;
@@ -85,5 +85,4 @@ alter table public.semasa_log add constraint semasa_log_area_check
 
 -- proof: one row, all 1
 select (select count(*) from pg_tables where schemaname = 'public' and tablename = 'semasa_subscriptions') as table_ok,
-       (select count(*) from pg_policies where tablename = 'semasa_subscriptions') / 4 as policies_ok,
-       (select count(*) >= 16 from public.semasa_subscriptions)::int as seeded;
+       (select count(*) from pg_policies where tablename = 'semasa_subscriptions') / 4 as policies_ok;

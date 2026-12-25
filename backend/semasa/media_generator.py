@@ -408,9 +408,12 @@ def _store(store: Any, row_id: str, gen: Generated, suffix: str = "") -> tuple[s
 def slide_ground(store: Any, row: dict[str, Any]) -> tuple[bytes | None, str | None]:
     """The background picture a slide job asked for: (bytes, the media id used) or (None, None).
     meta.bg is "none", "post_image" (the post's first finished picture), "reference" (the job's own uploaded
-    picture) or a media id (a picture made for it, such as the Design tab's AI background)."""
+    picture) or a media id (a picture made for it, such as the Design tab's AI background). A ws.regulab house carousel with
+    "none" stands on its topic's photograph (cards_library.house_ground), never on the Canva template's sample one."""
+    from . import cards_library
     meta = row.get("meta") or {}
-    return ground_for(store, row, str(meta.get("bg") or "none"))
+    bg = str(meta.get("bg") or "none")
+    return ground_for(store, row, (cards_library.house_ground(meta) or bg) if bg == "none" else bg)
 
 
 def ground_for(store: Any, row: dict[str, Any], bg: str) -> tuple[bytes | None, str | None]:

@@ -471,6 +471,34 @@ def tell(store: Any, bot: Any, chat: int, now: datetime, again: bool = False) ->
     return min(len(rows), CARDS_PER_RUN)
 
 
+def keep_contact(store: Any, r: dict[str, Any], now: datetime) -> bool:
+    """The prospect Wan answered, in the CRM with a day to look again (client_care.py says so). No consent is written: nobody
+    agreed to marketing, so no campaign reaches them. Once a person: a second post of theirs changes nothing."""
+    where = NAMES.get(r["platform"], r["platform"])
+    name = f"@{r['author']}" if r.get("author") else f"Prospek {where} {r['id']}"
+    try:
+        source = f"{where} (prospek)"
+        if store.table(db.CRM_CONTACTS).select("id").eq("name", name).eq("source", source).limit(1).execute().data:
+            return False
+        need = SERVICES[r["need"]][0] if r.get("need") in SERVICES else "ikut poin anda"
+        store.table(db.CRM_CONTACTS).insert(
+            {
+                "name": name,
+                "stage": "prospect",
+                "source": source,
+                "lang": "en" if r.get("lang") == "en" else "bm",
+                "notes": f"{r.get('wants') or need}\n{r['url']}",
+                "last_contact_at": now.isoformat(),
+                "next_action": f"Semak sama ada dia balas tentang {need}",
+                "next_action_at": ((now + MYT).date() + timedelta(days=3)).isoformat(),
+            }
+        ).execute()
+        return True
+    except Exception as exc:  # noqa: BLE001 - the answer stays marked either way
+        log.info("prospect not kept in the CRM: %s", type(exc).__name__)
+        return False
+
+
 def tap(store: Any, bot: Any, chat: int, mid: int, rest: str, now: datetime, llm: Any = None) -> str:
     """A button under a lead's card. None of them posts anything."""
     what, _, i = rest.partition(":")
@@ -485,9 +513,9 @@ def tap(store: Any, bot: Any, chat: int, mid: int, rest: str, now: datetime, llm
             "id", r["id"]
         ).execute()
         bot.drop_buttons(chat, mid)
-        bot.send(
-            chat, "✅ Ditanda sudah dibalas." if what == "ok" else "🗑 Baik. Post macam ini tidak dihantar lagi.", reply_to=mid
-        )
+        kept = what == "ok" and keep_contact(store, r, now)
+        done = f"✅ Ditanda sudah dibalas{' dan disimpan dalam CRM. Saya ingatkan anda dalam 3 hari' if kept else ''}."
+        bot.send(chat, done if what == "ok" else "🗑 Baik. Post macam ini tidak dihantar lagi.", reply_to=mid)
         return "lead answered" if what == "ok" else "lead refused"
     if what == "re":
         if llm is None:
@@ -595,11 +623,25 @@ def run(
     learn(store, llm, cfg, state, whose, now, opened, judged, next=following, error=err or None)
     bot, link = bot or tb.make_bot(), link or tb.link_of(store)
     cards = tell(store, bot, int(link["chat_id"]), now) if bot and link and (now + MYT).hour in HOURS else 0
+    offered = to_comment(store, llm, bot, int(link["chat_id"]), posts, now) if bot and link else 0
     return (
         f"Leads: {len(posts)} post(s) read on {len(words)} subjects{f' ({err})' if err else ''}, {fresh} new, "
         f"{n['judged']} judged, "
-        f"{n['leads']} lead(s), {n['later']} for the next run, {cards} card(s) sent"
+        f"{n['leads']} lead(s), {n['later']} for the next run, {cards} card(s) sent, "
+        f"{offered} post(s) offered to comment on"
     )
+
+
+def to_comment(store: Any, llm: Any, bot: Any, chat: int, posts: list[dict[str, Any]], now: datetime) -> int:
+    """engage.py, which must never stop the run it ends. A post waiting on a prospect's card is not offered a second time."""
+    from . import engage
+
+    try:
+        waiting = {r["url"] for r in store.table(TABLE).select("url").eq("status", "waiting").execute().data or []}
+        return engage.run(store, llm, bot, chat, [p for p in posts if p["url"] not in waiting], now)
+    except Exception as exc:  # noqa: BLE001 - no words of anyone's in a public log
+        log.info("no posts to comment on: %s", type(exc).__name__)
+        return 0
 
 
 def main() -> int:

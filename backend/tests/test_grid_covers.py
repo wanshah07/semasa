@@ -106,7 +106,8 @@ def test_only_the_first_picture_changes_and_the_queued_copy_is_swapped(monkeypat
     assert len(z.deleted) == 2
     plan = seen[0]
     assert plan.pages == ["cover"] and plan.text["cover_title"] == "T" and plan.text["cover_pager"] == "01 / 02"
-    assert plan.text["cover_label"] == "HALAL MALAYSIA (JAKIM/JAIN)" and set(plan.pictures) == {"cover_pic"}
+    assert plan.text["cover_label"] == "HALAL MALAYSIA (JAKIM/JAIN)" and plan.pictures["cover_bg"] == "ground"
+    assert set(plan.pictures) == {"cover_bg", "cover_pic"}, "no photograph chosen: its topic's (cards_library.house_ground)"
     assert rerender.run_covers(store, clients={}, now=NOW)["candidates"] == 0, "done once"
 
 

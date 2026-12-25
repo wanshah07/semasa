@@ -3413,13 +3413,14 @@ function skinPaint(ctx, spec, W, H, f, shift) {
   const front = skinFront(look, part, spec);
   const S = front ? { ...base, ...base.front, _im: spec._im || null } : base;
   if (base.house && part === "fact") return houseFact(ctx, spec, base, W, H, W / 1080, f);
-  const u = W / 1080, M = Math.round((S.house ? HOUSE_F.M : 64) * u), w = W - M * 2;
+  const grid = S.house && front && gridFront(spec, W, H);      // a square cover: everything inside what the profile grid shows
+  const u = W / 1080, M = Math.round((grid ? GRID_M : S.house ? HOUSE_F.M : 64) * u), w = W - M * 2;
   const rnd = picRng(skSeed(spec));                   // the same torn edges in the measuring pass and the painting pass
   const title = String(spec.title || "").trim(), lead = stripEmph(spec.lead || "").trim(), note = stripEmph(spec.note || "").trim();
   const items = (spec.items || []).map((x) => stripEmph(x).trim()).filter(Boolean);
   const warn = [];
   skGround(ctx, S, look, W, H, u, rnd);
-  if (S.house) houseHeader(ctx, spec, S, W, u, front);
+  if (S.house) houseHeader(ctx, spec, S, W, u, front, grid ? GRID_M : HOUSE_F.M);
   if (spec.eyebrow && S.house) {
     // the Canva label: capitals, bold, flush left under the rule (on a front page, lower, over the picture)
     ctx.save(); ctx.fillStyle = S.eyebrow || S.muted; ctx.textBaseline = "top"; ctx.textAlign = "left";
@@ -3463,7 +3464,7 @@ function skinPaint(ctx, spec, W, H, f, shift) {
     }
   } else {
     // the Canva headline at the Canva sizes: 80 on a front page, 64 inside, one colour (the Canva pages mark no word)
-    const tpx = S.house ? (front ? 80 : 64) : SKIN_TITLE_PX[part] || 66;
+    const tpx = S.house ? (grid ? 68 : front ? 80 : 64) : SKIN_TITLE_PX[part] || 66;
     y = skTitle(ctx, S, look, title, M, y, w, Math.round(tpx * u * f), u, S.ink, S.house ? S.ink : S.hilite || S.accent);
     if (S.house && front && title && (lead || items.length || note)) {
       // the Canva front page's short rule between the headline and the line under it
@@ -3503,6 +3504,15 @@ function skinPaint(ctx, spec, W, H, f, shift) {
 const HOUSE_F = { M: 60, rule: 150, label: 185, labelFront: 330, top: 240, topFront: 375, foot: 57, footFill: "#008080",
   handle: "ws.regulab", site: "kkmhalalconsultant.com" };
 export const HOUSE_FRAME = HOUSE_F;
+/* INSTAGRAM'S PROFILE GRID shows a post by its FIRST picture cut to 3:4: x 135 to 945 of a 1080 square, 34 to 1046 of a 1080 x 1350
+   one (Wan, 25 Dec 2026: "make sure cover page fit for each platform and not cutoff/overflow"). The same numbers as
+   house_frame.py FRONT_M / FRONT_IN / TALL_IN. An inner page is never in the grid, and LinkedIn has none. */
+const GRID_M = 150, GRID_IN = [110, 120], TALL_IN = [20, 20];
+const gridFront = (spec, W, H) => spec.stream !== "linkedin" && H < W * 1.2 && spec.template && spec.template.slice(2) === "cover" && !spec.inner;
+export function footEnds(spec, W, H) {
+  if (spec.stream === "linkedin") return [0, 0];
+  return H >= W * 1.2 && H < W * 4 / 3 ? TALL_IN : gridFront(spec, W, H) ? GRID_IN : [0, 0];
+}
 /* Facebook, Instagram and Threads, drawn (the Canva footer's own icons cannot be exported from this account): white marks, s wide. */
 function houseIcons(ctx, x, cy, s) {
   ctx.save(); ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = "#FFFFFF";
@@ -3529,20 +3539,21 @@ function houseFooter(ctx, spec, W, H, u) {
   const fh = Math.round(HOUSE_F.foot * u), y = H - fh;
   ctx.save(); ctx.fillStyle = HOUSE_F.footFill; ctx.fillRect(0, y, W, fh);
   if (spec.stream !== "linkedin") {
-    const cy = y + fh / 2, x = houseIcons(ctx, Math.round(40 * u), cy, Math.round(30 * u)) + Math.round(14 * u);
+    const [inL, inR] = footEnds(spec, W, H);
+    const cy = y + fh / 2, x = houseIcons(ctx, Math.round((40 + inL) * u), cy, Math.round(30 * u)) + Math.round(14 * u);
     ctx.fillStyle = "#FFFFFF"; ctx.textBaseline = "middle";
     ctx.font = "700 " + Math.round(27 * u) + "px " + BODY_SANS; ctx.textAlign = "left"; ctx.fillText(HOUSE_F.handle, x, cy);
-    ctx.font = "700 " + Math.round(24 * u) + "px " + BODY_SANS; ctx.textAlign = "right"; ctx.fillText(HOUSE_F.site, W - Math.round(28 * u), cy);
+    ctx.font = "700 " + Math.round(24 * u) + "px " + BODY_SANS; ctx.textAlign = "right"; ctx.fillText(HOUSE_F.site, W - Math.round((28 + inR) * u), cy);
   }
   ctx.restore();
 }
 /** The header: the page count at the top right and the hairline rule (the logo is drawn after the paint: it is an image). */
-function houseHeader(ctx, spec, S, W, u, front) {
+function houseHeader(ctx, spec, S, W, u, front, m = HOUSE_F.M) {
   ctx.save();
   if (Array.isArray(spec.pager) && spec.pager[1] > 1) {
     const pad = (k) => String(k).padStart(2, "0");
     ctx.font = "400 " + Math.round(18 * u) + "px " + BODY_SANS; ctx.textBaseline = "top"; ctx.textAlign = "right";
-    ctx.fillStyle = front ? "#FFFFFF" : S.ink; ctx.fillText(pad(spec.pager[0]) + " / " + pad(spec.pager[1]), W - Math.round(HOUSE_F.M * u), Math.round(70 * u));
+    ctx.fillStyle = front ? "#FFFFFF" : S.ink; ctx.fillText(pad(spec.pager[0]) + " / " + pad(spec.pager[1]), W - Math.round(m * u), Math.round(70 * u));
   }
   if (!front) {
     ctx.strokeStyle = "rgba(6,67,41,.4)"; ctx.lineWidth = Math.max(1, Math.round(u));
@@ -3790,7 +3801,7 @@ async function renderSkinCard(spec) {
   const out = skinPaint(ctx, spec, W, H, fill, shift);
   if (spec.stream !== "linkedin") {
     if (fact) await drawBrandMark(ctx, spec, W, u, Math.round(HOUSE_F.M * u), { top: 71, h: 40, center: true, knockout: true, textFill: "rgba(244,247,255,.8)" });
-    else if (house) await drawBrandMark(ctx, spec, W, u, Math.round(HOUSE_F.M * u), { top: 52, h: 50, right: false, knockout: front, textFill: front ? "rgba(244,247,255,.6)" : "rgba(21,23,27,.5)" });
+    else if (house) await drawBrandMark(ctx, spec, W, u, Math.round((front && gridFront(spec, W, H) ? GRID_M : HOUSE_F.M) * u), { top: 52, h: 50, right: false, knockout: front, textFill: front ? "rgba(244,247,255,.6)" : "rgba(21,23,27,.5)" });
     else await drawBrandMark(ctx, spec, W, u, Math.round(64 * u), { top: 40, h: 28, knockout: !!(SKINS[look].dark || front), textFill: SKINS[look].dark || front ? "rgba(244,247,255,.6)" : "rgba(21,23,27,.5)" });
   }
   return { url: c.toDataURL("image/jpeg", 0.9), warn: out.warn, y: out.y, fill };
@@ -4517,7 +4528,7 @@ async function renderWithArt(spec) {
   for (let i = 0; i < edge.length; i += 4) { rr += edge[i]; gg += edge[i + 1]; bb += edge[i + 2]; k++; }
   rr = Math.round(rr / k); gg = Math.round(gg / k); bb = Math.round(bb / k);
   ctx.fillStyle = "rgb(" + rr + "," + gg + "," + bb + ")"; ctx.fillRect(0, H - band, W, band);
-  const M = Math.round(72 * u), padT = Math.round(14 * u), padB = Math.round((house ? HOUSE_F.foot + 24 : 40) * u);
+  const M = Math.round((house && gridFront(spec, W, H) ? GRID_M : 72) * u), padT = Math.round(14 * u), padB = Math.round((house ? HOUSE_F.foot + 24 : 40) * u);
   drawArtCard(ctx, art, M, H - band + padT, W - M * 2, band - padT - padB, u);     // a rounded card with a soft shadow, centred in the band
   if (house) houseFooter(ctx, spec, W, H, u);
   return { ...r, url: c.toDataURL("image/jpeg", 0.92), size: [W, H - band] };

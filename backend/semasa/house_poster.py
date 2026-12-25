@@ -19,11 +19,10 @@ No AI picture and no credit: the words, drawn. A poster that cannot hold its wor
 from __future__ import annotations
 
 import base64
-from pathlib import Path
 from typing import Any
 
 from . import studio_cards
-from .house_frame import BAND
+from .house_frame import band_png
 from .slides import SlideError
 
 MODULE = studio_cards.LIB / "cards" / "housePoster.js"
@@ -55,7 +54,7 @@ def _serve(route: Any) -> None:
     if path == "/housePoster.js":
         return route.fulfill(status=200, content_type="application/javascript", body=MODULE.read_text("utf-8"))
     if path == "/house-footer.png":
-        return route.fulfill(status=200, content_type="image/png", body=Path(BAND).read_bytes())
+        return route.fulfill(status=200, content_type="image/png", body=band_png(SIZE))
     return studio_cards._serve(route)
 
 

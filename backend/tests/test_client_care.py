@@ -75,6 +75,7 @@ def test_a_quiet_quotation_gets_one_card_with_a_message_and_whatsapp_and_is_not_
     assert n == 1 and "Q-1 · Syarikat 1 · RM8,600" in m["text"] and "12 hari lalu" in m["text"]
     row = m["reply_markup"]["inline_keyboard"][0]
     assert row[0]["copy_text"]["text"] in m["text"] and row[1]["url"].startswith("https://wa.me/60123456789?text=Hai%20Syarikat%201")
+    assert "pautan online belum dibuka" in m["text"] and "Sah hingga" in m["text"]
     assert go(s, NOW + timedelta(hours=3))[0] == 0, "once a day"
     assert go(s, NOW + timedelta(days=1))[0] == 0, "and the same thing only once"
     assert "Syarikat" not in str(s.tables[db.SETTINGS]), "remembered by the document's id, never a name"

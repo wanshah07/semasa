@@ -159,11 +159,13 @@ def card(d: dict[str, Any], what: str, today: date) -> tuple[str, list[list[dict
     say = (en if d.get("lang") == "en" else bm).format(n=name[:40], no=d.get("number") or "", d=f"{due:%d/%m/%Y}" if due else "")
     facts = [f"{d.get('number') or '-'} · {client.get('name') or '-'} · {amount(d)}"]
     if sent := day_of(d.get("sent_at")):
-        opened = "sudah dibuka" if d.get("viewed_at") else "belum dibuka"
+        # only the online link is seen: a client who read the attached PDF looks the same as one who read nothing
+        opened = "pautan sudah dibuka" if d.get("viewed_at") else "pautan online belum dibuka"
         facts.append(f"Dihantar {sent:%d/%m} ({(today - sent).days} hari lalu), {opened}")
     if due and d.get("status") != "paid":
-        late = (today - due).days
-        facts.append(f"Tarikh akhir {due:%d/%m/%Y}" + (f", lewat {late} hari" if late > 0 else ""))
+        late, quote_doc = (today - due).days, d.get("kind") == "quotation"
+        past = f", tamat {late} hari lalu" if quote_doc else f", lewat {late} hari"
+        facts.append(f"{'Sah hingga' if quote_doc else 'Tarikh akhir'} {due:%d/%m/%Y}" + (past if late > 0 else ""))
     text = f"{title}\n" + "\n".join(facts)
     row: list[dict[str, Any]] = []
     if say:

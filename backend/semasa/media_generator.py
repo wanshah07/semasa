@@ -750,6 +750,7 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
             pics = [made[what][i] for what, i in order] if verses else [pics[0], *comic_pics, *pics[1:]]
             pics.append(carousel.follow_jpeg(total - 1, total))
         meta.pop("canva_fallback", None)
+        meta["grid_v"] = canva_render.GRID_V
         meta["canva"] = {"pages": plan.pages, "look": look, "at": datetime.now(UTC).isoformat(),
                          **({"verses": len(verse_pics)} if verse_pics else {}),
                          **({"shortened": {n: plan.text[n] for n in plan.shortened}} if plan.shortened else {})}
@@ -800,6 +801,18 @@ def draw_house_poster(row_id: str, meta: dict[str, Any], words: list[dict[str, A
     meta.pop("poster_fallback", None)
     meta["house_poster"] = True
     return pics
+
+
+def eyebrow_of(meta: dict[str, Any], stream: str, reg: dict[str, Any], li: dict[str, Any]) -> str:
+    """The small label over the title: the job's own, else the LinkedIn angle's or the ws.regulab domain's."""
+    if own := str(meta.get("eyebrow") or "").strip():
+        return own
+    if stream == "linkedin":
+        return str((li.get("angles") or {}).get(meta.get("angle") or "", "") or "")
+    # the artwork speaks Malay; the Settings labels are English UI words (17 Dec 2026: "COSMETICS (NPRA)")
+    dom = str(meta.get("domain") or "")
+    return str((reg.get("artwork_labels") or {}).get(dom) or ARTWORK_LABELS.get(dom)
+               or (reg.get("domains") or {}).get(dom, "") or "")
 
 
 def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM | None = None) -> bool:
@@ -887,15 +900,7 @@ def process_slides(store: Any, row: dict[str, Any], s: MediaSettings, llm: LLM |
                              if f["where"].startswith(("Design", "Source"))]
         brand = (ideas.load_settings(store).get("brand") or {})
         reg, li = brand.get("regulab") or {}, brand.get("linkedin") or {}
-        eyebrow = str(meta.get("eyebrow") or "").strip()
-        if not eyebrow:
-            if stream == "linkedin":
-                eyebrow = str((li.get("angles") or {}).get(meta.get("angle") or "", "") or "")
-            else:
-                # the artwork speaks Malay; the Settings labels are English UI words (17 Dec 2026: "COSMETICS (NPRA)")
-                dom = str(meta.get("domain") or "")
-                eyebrow = str((reg.get("artwork_labels") or {}).get(dom) or ARTWORK_LABELS.get(dom)
-                              or (reg.get("domains") or {}).get(dom, "") or "")
+        eyebrow = eyebrow_of(meta, stream, reg, li)
         website = str(reg.get("website") or "www.kkmhalalconsultant.com")
         if meta.get("bg") == "from_ref":
             ground, ground_id = reference_ground(store, row_id, meta, s, note)

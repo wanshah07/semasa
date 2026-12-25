@@ -71,6 +71,9 @@ LABELS = {"time": "GARIS MASA", "heat": "HEATMAP STATUS", "flow": "CARTA ALIR", 
 KEYS = {"bm": ("Boleh atau ya", "Tidak atau dilarang"), "en": ("Allowed, or yes", "Not allowed, or no")}
 
 
+GRID_V = 2         # the cover's layout: 2 = everything inside the 3:4 Instagram's profile grid shows (25 Dec 2026)
+
+
 class Skip(Exception):
     """The post cannot be drawn on the Canva pages as written: Semasa's own house renderer draws it instead."""
 
@@ -960,9 +963,25 @@ def to_jpeg(png: bytes) -> bytes:
     return buf.getvalue()
 
 
+def plan_cover(title: str, *, look: str, eyebrow: str, total: int, has_ground: bool, has_sticker: bool) -> Plan:
+    """The cover page alone, for a carousel whose other pages stay as they are (rerender.redraw_cover)."""
+    if look not in LOOKS:
+        raise Skip(f"{look} has no Canva template")
+    out = Plan(look=look, pages=["cover"])
+    out.text.update(cover_label=(eyebrow or "").upper(), cover_title=str(title or "").strip(), cover_lead="",
+                    cover_pager=f"01 / {total:02d}")
+    if not out.text["cover_title"]:
+        raise Skip("the cover has no title")
+    if has_ground:
+        out.pictures["cover_bg"] = "ground"
+    out.pictures["cover_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
+    return _done(out, True)
+
+
 def render(canva: Canva, p: Plan, *, ground: bytes | None, sticker: bytes | None, comic_art: bytes | None,
            title: str) -> list[bytes]:
-    """Fill Wan's template with the plan, have Canva export the pages the post uses, and return them as JPEG bytes in order."""
+    """Fill Wan's template with the plan, have Canva export the pages the post uses, and return them as JPEG bytes in order.
+    A 4:5 picture gets the footer band again, its ends inside what Instagram's profile grid shows (house_frame.TALL_IN)."""
     data: dict[str, Any] = {k: {"type": "text", "text": v} for k, v in p.text.items()}
     made: dict[str, str] = {}
 
@@ -994,6 +1013,9 @@ def render(canva: Canva, p: Plan, *, ground: bytes | None, sticker: bytes | None
     design = canva.autofill(kit["templates"][p.look], data, title)
     pngs = canva.export(design, [kit["pages"][k] for k in p.pages], size=size)
     log.info("canva: %d pages exported from design %s (%s)", len(pngs), design, p.look)
+    if p.kit == "single":
+        from .house_frame import refooted
+        return [refooted(x) for x in pngs]
     return [to_jpeg(x) for x in pngs]
 
 

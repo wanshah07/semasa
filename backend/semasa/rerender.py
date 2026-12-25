@@ -747,6 +747,119 @@ def _swap_comic(store: Any, zernio: Any, post: dict[str, Any], ids: list[str], o
     return ""
 
 
+COVERS_MINUTES = 36          # the workflow stops at 45; what is left is picked up by the next run, soonest slot first
+
+
+def _cover_todo(media: dict[str, Any]) -> str:
+    """What a finished ws.regulab picture set needs to sit inside Instagram's profile grid: "cover" (a square Canva carousel's
+    first page is drawn again), "footer" (a 4:5 comic or poster gets its footer band again) or "" (nothing, or not this kind)."""
+    from . import canva_render
+    meta = media.get("meta") or {}
+    if media.get("mode") != "slides" or str(meta.get("stream") or "regulab") != "regulab" or meta.get("carousel_page") \
+            or not meta.get("slide_urls") or int(meta.get("grid_v") or 1) >= canva_render.GRID_V:
+        return ""
+    if str(meta.get("design") or "") in ("comic", "poster", "card"):
+        return "footer" if len(meta["slide_urls"]) == 1 else ""
+    return "cover" if meta.get("canva") and meta.get("look") in canva_render.LOOKS and len(meta["slide_urls"]) > 1 else ""
+
+
+def redraw_cover(store: Any, media: dict[str, Any], brand: dict[str, Any], canva: Any) -> bytes:
+    """The first picture again and nothing else: the same words, label, photograph, circle and page count in the template as it is
+    now, or the same 4:5 picture with its footer band put on again. Raises when it cannot be made exactly so."""
+    import requests
+
+    from . import canva_render, carousel, house_frame
+    from . import media_generator as mg
+    meta = media.get("meta") or {}
+
+    def fetch(url: str) -> bytes:
+        r = requests.get(url, timeout=60)
+        r.raise_for_status()
+        return r.content
+    if _cover_todo(media) == "footer":
+        data = house_frame.refooted(old := fetch(meta["slide_urls"][0]))
+        if data == old:
+            raise ValueError("the picture could not be opened")
+        return data
+    items = [s for s in meta.get("slides") or [] if not (isinstance(s, dict) and carousel.is_follow_slide(s))]
+    items = carousel.with_front_cover(items or list(meta.get("slides") or []), "regulab")
+    title = str((meta["canva"].get("shortened") or {}).get("cover_title") or (items[0].get("title") if items else "") or "")
+    ground, _ = mg.slide_ground(store, media)
+    if str(meta.get("bg") or "none") != "none" and ground is None and not meta.get("bg_missing"):
+        raise ValueError("its background photograph could not be read")
+    sticker = fetch(meta["sticker_url"]) if meta.get("sticker_url") and meta.get("sticker") is not False else None
+    eyebrow = mg.eyebrow_of(meta, "regulab", brand.get("regulab") or {}, {})
+    plan = canva_render.plan_cover(title, look=meta["look"], eyebrow=eyebrow, total=len(meta["slide_urls"]),
+                                   has_ground=bool(ground), has_sticker=bool(sticker))
+    return canva_render.render(canva, plan, ground=ground, sticker=sticker, comic_art=None,
+                               title=f"Semasa {media['id']} ({meta['look']}) cover")[0]
+
+
+def run_covers(store: Any, only: set[str] | None = None, *, dry: bool = False, clients: dict[str, Any] | None = None,
+               now: datetime | None = None) -> dict[str, Any]:
+    """`--covers` (Wan, 25 Dec 2026: "make sure cover page fit for each platform and not cutoff/overflow"): the first picture of
+    every waiting ws.regulab post brought inside what Instagram's profile grid shows. Every other picture, the caption, the
+    approval and the slot stay; a queued copy is swapped after the new picture exists, and the old picture goes back when it
+    cannot be. No picture credit is spent."""
+    import hashlib
+    import time
+
+    from . import canva_render, ideas
+    from .media_generator import _drop_files
+    result: dict[str, Any] = {"candidates": 0, "done": 0, "failed": 0, "left": 0, "lines": []}
+    posts = db.fetch_all(lambda: store.table(db.POSTS).select("*").eq("stream", "regulab")
+                         .in_("status", ["draft", "approved", "scheduled"]).order("date").order("slot"))
+    brand = {} if dry else ideas.load_settings(store).get("brand") or {}
+    canva, zernio, start = canva_render.Canva(store), None, time.monotonic()
+    for post in posts:
+        if (only and post["id"] not in only) or _sent(post) or not _in_time(post, now or datetime.now(UTC)):
+            continue
+        ids = [i for i in (post.get("media_ids") or []) if i]
+        rows = store.table(db.MEDIA).select("*").in_("id", ids).eq("status", "done").execute().data or [] if ids else []
+        for media in rows:
+            what = _cover_todo(media)
+            if not what:
+                continue
+            result["candidates"] += 1
+            label = f"{what} {post['status']} {post.get('date')} {post.get('slot')} {post['id'][:8]}"
+            if dry or time.monotonic() - start > COVERS_MINUTES * 60:
+                result["left"] += 1
+                result["lines"].append(label + ("" if dry else ": left for the next run"))
+                continue
+            queued, meta = post.get("status") not in NO_SENDER, dict(media.get("meta") or {})
+            why, path = "", ""
+            try:
+                if queued and zernio is None:
+                    made = clients if clients is not None else publisher.make_clients(publisher.load_settings(store))
+                    zernio = made.get("zernio")
+                data = redraw_cover(store, media, brand, canva)
+                path = f"{datetime.now(UTC):%Y/%m}/{media['id']}-{datetime.now(UTC):%d%H%M%S}-cover.jpg"
+                url = db.upload_generated(store, path, data, "image/jpeg")
+                old = (meta.get("slide_paths") or [""])[0]
+                for key, value in (("slide_urls", url), ("slide_paths", path), ("sha256", hashlib.sha256(data).hexdigest())):
+                    if meta.get(key):
+                        meta[key] = [value, *meta[key][1:]]
+                meta["grid_v"] = canva_render.GRID_V
+                fresh = (store.table(db.MEDIA).select("status,meta").eq("id", media["id"]).limit(1).execute().data or [{}])[0]
+                if fresh.get("status") != "done" or (fresh.get("meta") or {}).get("slide_urls") != media["meta"]["slide_urls"]:
+                    raise ValueError("it was drawn again meanwhile")
+                store.table(db.MEDIA).update({"meta": meta, "generated_media_url": url}).eq("id", media["id"]).execute()
+                if queued and (why := _swap_queued(store, zernio, post["id"], media, now)):
+                    _restore(store, media)
+                    _drop_files(store, media["id"], [path])
+                elif old and old != path:
+                    _drop_files(store, media["id"], [old])
+            except Exception as exc:  # noqa: BLE001 - the picture it has stays
+                why = f"{type(exc).__name__}: {str(exc)[:200]}"
+            result["failed" if why else "done"] += 1
+            result["lines"].append(f"{label}: {why or 'new cover'}")
+    if result["done"] or result["failed"]:
+        db.log_event(store, "info", "post", "post.rerendered",
+                     f"{result['done']} muka depan muat dalam grid Instagram (kelulusan kekal), {result['failed']} dibiarkan",
+                     detail={"lines": result["lines"][:60]})
+    return result
+
+
 MISSED_PER_RUN, MISSED_TRIES = 2, 4
 
 
@@ -941,6 +1054,7 @@ def main() -> int:
     ap.add_argument("--enrich", action="store_true", help="add the missing heatmap, flow chart and comic page to draft carousels")
     ap.add_argument("--posters", action="store_true", help="draw the --only posts' posters in the house design")
     ap.add_argument("--comics", action="store_true", help="the --only posts' comics: new drawing or new frame")
+    ap.add_argument("--covers", action="store_true", help="waiting posts' first pictures inside Instagram's 3:4 profile grid")
     ap.add_argument("--terms", action="store_true", help="technical terms of written posts in English (terms_en.json)")
     ap.add_argument("--drafts", action="store_true", help="with --terms: drafts only")
     ap.add_argument("--plain", action="store_true", help="rewrite draft carousels' captions and pages in plain words")
@@ -966,6 +1080,12 @@ def main() -> int:
         for line in res["lines"]:
             print(" ", line)
         return 0
+    if args.covers:
+        res = run_covers(store, {x.strip() for x in args.only.split(",") if x.strip()} or None, dry=args.dry)
+        print(f"candidates {res['candidates']}, new covers {res['done']}, kept {res['failed']}, left {res['left']}")
+        for line in res["lines"]:
+            print(" ", line)
+        return 1 if res["failed"] else 0
     if args.requests:
         res = run_requests(store)
         print(f"redraw requests: {res}")

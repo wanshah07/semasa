@@ -884,9 +884,9 @@ def build_request(idea: dict[str, Any], source: dict[str, Any], brand: dict[str,
         # against Wan's 26 Sep rule that Semasa has no such marker, and six posts were scheduled with it as their source line.
         missing = (" The FAQ names NO instrument: do not cite one, do not guess one, and never write a placeholder or a note "
                    "in brackets. This FAQ is ws.regulab's OWN, written by practitioners: no regulator published it. The "
-                   "\"citation\" is \"Soalan lazim (FAQ) ws.regulab\". Never write \"menurut NPRA\", \"FAQ NPRA\", \"soalan lazim "
-                   "JAKIM\" or any words that say a regulator wrote or confirmed the answer; naming the regulator the reader "
-                   "deals with is fine."
+                   "\"citation\" is \"Soalan lazim (FAQ) ws.regulab\". Never write \"menurut NPRA\", \"FAQ NPRA\" or "
+                   "\"soalan lazim JAKIM\", or any words that say a regulator wrote or confirmed the answer; naming the "
+                   "regulator the reader deals with is fine."
                    if flags.get("instrument_missing") else "")
         lines.append(f"EVERGREEN POST (Wan, 1 Dec 2026): {kind[0]}. This is not news: no date, no \"baru-baru ini\". "
                      f"Use ONLY what the FAQ answer says: {kind[1]} Never add a fee, a duration, a form number, a clause or an "

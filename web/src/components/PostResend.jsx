@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarClock, Send } from "lucide-react";
 import { TABLES, errText, supabase } from "../lib/SupabaseClient";
 import { useLang } from "../lib/i18n";
 import { resendView } from "../lib/resend";
-import { moveCheck, myt, nextFreeSlot, nextRunMs, slotsOf } from "../lib/slots";
+import { moveCheck, myt, nextFreeSlot, nextRunMs, slotsOn } from "../lib/slots";
 import { withDecision } from "../lib/workflow";
 import Button from "./ui/Button";
 import { Input, Label, Select } from "./ui/Field";
@@ -25,7 +25,7 @@ export default function PostResend({ post, posts = [], brand, onToast, onChanged
   if (!v.show) return null;
 
   const stream = post.stream || "regulab";
-  const slots = slotsOf(brand, stream);
+  const slots = slotsOn(brand, stream, date);
   const run = myt(nextRunMs()).time;
   const refusal = (chk) => ({
     status: t("Post ini tidak boleh dipindah sekarang.", "This post cannot be moved now."),

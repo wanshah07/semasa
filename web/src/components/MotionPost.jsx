@@ -7,7 +7,7 @@ import { LANGUAGES, RESOLUTIONS, fmtBytes, remakeFields, streamOf } from "../lib
 import { releaseSlots } from "../lib/releaseSlots";
 import { sizeFor } from "../lib/platformFormat";
 import { CHANNEL_LABEL, canQueue, channelsFor, filmFormat, pickPosition, postLang, queueArgs, startingCaptions, tiktokOffered } from "../lib/motionQueue";
-import { clearPlan, isCustomSlot, myt, overrideCheck, slotsOf, takenSet, validClock } from "../lib/slots";
+import { clearPlan, isCustomSlot, myt, overrideCheck, slotsOn, takenSet, validClock } from "../lib/slots";
 import Button from "./ui/Button";
 import { Input, Label, Segmented, Select, TextArea } from "./ui/Field";
 
@@ -87,7 +87,7 @@ export default function MotionPost({ film, brand, indo, onQueued, onToast }) {
     setCaptions((cur) => ({ ...startingCaptions({ film, post, channels: all }), ...cur }));
   };
   const taken = useMemo(() => takenSet(posts, stream), [posts, stream]);
-  const slots = slotsOf(brand, stream);
+  const slots = slotsOn(brand, stream, date);
   const here = useMemo(() => (date && slot ? overrideCheck({ posts, stream, date, slot }) : { free: true, release: [], locked: [], ok: true }), [posts, stream, date, slot]);
   const useOverride = override && !here.free && here.ok;
   const custom = isCustomSlot(slots, slot);

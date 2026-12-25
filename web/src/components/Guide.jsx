@@ -1,4 +1,4 @@
-import { slotsOf, PURGE_HOURS, LATE_GRACE_MIN } from "../lib/slots";
+import { slotsOn, myt, PURGE_HOURS, LATE_GRACE_MIN } from "../lib/slots";
 import { Modal } from "./ui/Field";
 import { publishingOn } from "../lib/publishing";
 import { useLang } from "../lib/i18n";
@@ -27,8 +27,8 @@ function Pair({ bm, en }) {
 export default function Guide({ open, onClose, settings = {}, brand }) {
   const { t, lang } = useLang();
   const DAYS = lang === "en" ? DAYS_EN : DAYS_BM;
-  const reg = slotsOf(brand, "regulab").join(" · ");
-  const li = slotsOf(brand, "linkedin").join(" · ");
+  const reg = slotsOn(brand, "regulab", myt().date).join(" · ");
+  const li = slotsOn(brand, "linkedin", myt().date).join(" · ");
   const liDays = Array.isArray(brand?.linkedin?.days) && brand.linkedin.days.length ? brand.linkedin.days : null;
   const rota = [1, 2, 3, 4, 5, 6, 0].map((d) => {
     const v = (brand?.regulab?.schedule || {})[String(d)];

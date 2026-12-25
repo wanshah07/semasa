@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarX, Ellipsis, MoveRight } from "lucide-react";
 import { TABLES, errText, supabase } from "../lib/SupabaseClient";
 import { releaseSlots } from "../lib/releaseSlots";
 import { useLang } from "../lib/i18n";
-import { clashes, clearPlan, failedChannels, isPastDue, moveCheck, myt, nextFreeSlot, offRota, refOf, takenSet } from "../lib/slots";
+import { clashes, clearPlan, failedChannels, isPastDue, moveCheck, myt, nextFreeSlot, offRota, refOf, takenSet, trialOf } from "../lib/slots";
 import { domainName } from "../lib/domainWords";
 import { fmtDate } from "../lib/billing";
 import { withDecision } from "../lib/workflow";
@@ -149,6 +149,12 @@ export default function ScheduleView({ posts, brand, onOpen, onNewIdea, onToast,
         <p className="rounded-tile border border-warn/40 bg-warn/10 p-3 text-[13px]">{t("Dua post pada satu slot: ", "Two posts on one slot: ")}
           {clash.map((c) => `${fmtDate(c.date).slice(0, 5)} ${c.slot} (${c.posts.map(name).join(" + ")})`).join(" · ")}</p>
       )}
+
+      {streams.map((s) => [s, trialOf(brand, s)]).filter(([, x]) => x && x.to >= myt().date).map(([s, x]) => (
+        <p key={s} className="rounded-tile border border-line bg-surface-2 p-3 text-[13px]" data-trial={s}>
+          {t("Percubaan {l}: {n} post sehari ({s}), {a} hingga {b}. Slot lain sengaja dikosongkan.", "{l} trial: {n} posts a day ({s}), {a} to {b}. The other slots are empty on purpose.",
+            { l: s === "linkedin" ? "LinkedIn" : "ws.regulab", n: x.slots.length, s: x.slots.join(" · "), a: fmtDate(x.from), b: fmtDate(x.to) })}</p>
+      ))}
 
       <ScheduleMap posts={posts} brand={brand} onOpen={onOpen} onNewIdea={onNewIdea} onMove={movePost} only={lockStream} menu={menu} />
 

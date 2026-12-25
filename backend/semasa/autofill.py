@@ -26,7 +26,7 @@ from itertools import groupby
 from typing import Any
 from urllib.parse import urlparse
 
-from . import buffer_queue, db, evergreen, guidelines, history, house_cycle, idea_failures, irsyad, reject_memory
+from . import buffer_queue, db, evergreen, guidelines, history, house_cycle, idea_failures, irsyad, reject_memory, slotplan
 from .ideas import ANY_DAY_DOMAINS, FAQ_SOURCE, MYT
 from .log import get_logger
 
@@ -210,7 +210,6 @@ def gaps(stream: str, brand: dict[str, Any], taken: set[tuple[str, str]], days: 
     """(date, slot, the rota's domains that day) for every free position from tomorrow, Malaysia time. Today is left
     alone: a draft written now still needs Wan to read and approve it before its slot."""
     cfg = brand.get(stream) or {}
-    slots = sorted(cfg.get("slots") or (["08:00", "13:00", "21:00"] if stream == "regulab" else ["06:00"]))
     today = ((now or datetime.now(UTC)) + MYT).date()
     out = []
     for i in range(1, days + 1):
@@ -227,7 +226,8 @@ def gaps(stream: str, brand: dict[str, Any], taken: set[tuple[str, str]], days: 
             ds = cfg.get("days")
             if ds and dow not in ds:
                 continue
-        out += [(d.isoformat(), s, allow) for s in slots if (d.isoformat(), s) not in taken]
+        day = d.isoformat()
+        out += [(day, s, allow) for s in slotplan.slots_on(brand, stream, day) if (day, s) not in taken]
     return out
 
 
@@ -599,18 +599,29 @@ def blocked_by(item: dict[str, Any], terms: tuple[str, ...] | list[str]) -> str 
     return None
 
 
-def rejected_stories(store: Any) -> list[tuple[str, str]]:
-    """(title, summary) of the source of EVERY rejected post, all time (Wan, 30 Nov 2026: "related dengan post yang dah
+def told_as_news(url: Any, brief: Any = None) -> bool:
+    """True when this source arrives as NEWS, one event under several headlines: only then may a shared name and a few words make
+    two of them one story. A page of a document, a question of the FAQ bank or OneDrive, a regulator's notice and a paper are
+    each identified by their own address and title (BY_ADDRESS)."""
+    brief = brief if isinstance(brief, dict) else {}
+    if brief.get("source_priority") == "official" or brief.get("faq_id") or brief.get("paper_layman"):
+        return False
+    return str(url or "").startswith(("http://", "https://")) and not re.search(r"pubmed\.ncbi|doi\.org/|/doi/", str(url))
+
+
+def rejected_stories(store: Any) -> list[tuple[str, str, str]]:
+    """(title, summary, address) of the source of EVERY rejected post, all time (Wan, 30 Nov 2026: "related dengan post yang dah
     direject"). used_stories looks back 14 days; a story Wan rejected is never written again under another headline, however
     old. Never raises: a failed read is no memory, and the 14-day check still holds."""
     try:
         ids = [r["idea_id"] for r in (store.table(db.POSTS).select("idea_id").eq("status", "rejected").limit(3000).execute().data
                                       or []) if r.get("idea_id")]
-        out: list[tuple[str, str]] = []
+        out: list[tuple[str, str, str]] = []
         for chunk in db._in_filter_chunks(sorted(set(ids))):
-            out += [(str(r.get("source_title") or ""), str(r.get("source_summary") or "")) for r in
-                    (store.table(db.IDEAS).select("source_title,source_summary").in_("id", chunk).execute().data or [])]
-        out += [(str(m.get("title") or ""), str(m.get("summary") or "")) for m in reject_memory.remembered(store)]
+            rows = store.table(db.IDEAS).select("source_title,source_summary,source_url").in_("id", chunk).execute().data or []
+            out += [tuple(str(r.get(k) or "") for k in ("source_title", "source_summary", "source_url")) for r in rows]
+        out += [(str(m.get("title") or ""), str(m.get("summary") or ""), str(m.get("source_url") or ""))
+                for m in reject_memory.remembered(store)]
         return [x for x in out if x[0]]
     except Exception as exc:  # noqa: BLE001
         log.info("rejected stories not read: %s", str(exc)[:100])
@@ -670,7 +681,9 @@ def rejected_source_match(store: Any, idea: dict[str, Any]) -> str:
     every draft is written, so it also stops an idea that was queued BEFORE the rejection, one made by a Telegram button, and
     one whose source reaches the feed under a new link. Three ways to be the same, in order: the same source address as the
     idea behind a rejected post; a page of a document with REJECT_BLOCK rejected pages (rejected_docs); the same story by
-    headline words (story_key, same_story_profile) as any rejected post's source. Never raises: a failed read is no memory."""
+    headline words as any rejected post's source: names and words for two news stories (same_story_profile), the title alone when
+    either is a FAQ, a paper or an official page (same_event), and the exact title for a chapter of a guideline. Never raises: a
+    failed read is no memory."""
     try:
         url = str(idea.get("source_url") or "")
         rows = (store.table(db.POSTS).select("idea_id").eq("status", "rejected").limit(3000).execute().data or [])
@@ -686,9 +699,19 @@ def rejected_source_match(store: Any, idea: dict[str, Any]) -> str:
                 return f"Wan rejected pages of this document ({doc})"
         mine = story_key(idea.get("source_title"))
         profile = story_profile(idea.get("source_title"), idea.get("source_summary"))
-        for title, summary in rejected_stories(store):
-            key = story_key(title)
-            if (mine and key and mine == key) or (profile[0] and same_story_profile(profile, story_profile(title, summary))):
+        news = told_as_news(url, idea.get("brief"))
+        for title, summary, address in rejected_stories(store):
+            key, other = story_key(title), story_profile(title, summary)
+            # by names and a few words only when BOTH are news (25 Dec 2026): 61 chapters of JAKIM's halal manual were refused in
+            # two nights as "the same story" as a rejected FAQ question, because both said JAKIM, sijil, halal and produk. A
+            # guideline chapter shares its document's name with every other chapter, so only its address and its exact title count
+            if guidelines.by_scheme(url):
+                same = False
+            elif news and told_as_news(address):
+                same = same_story_profile(profile, other)
+            else:
+                same = same_event(profile[0], other[0])
+            if (mine and key and mine == key) or (profile[0] and same):
                 return f"Wan rejected the same story ({title[:80]})"
     except Exception as exc:  # noqa: BLE001
         log.info("rejected source check skipped: %s", str(exc)[:100])
@@ -894,8 +917,9 @@ def candidates(store: Any, now: datetime | None = None, news: bool = False, faq:
                                                 .execute().data or [])}
     gone = rejected_stories(store)         # a story behind a rejected post is spent for good, not for 14 days
     return one_per_story([r for r in rows if r["url"] not in spent],
-                         used_stories(store, now=now) | {k for k in (story_key(t) for t, _ in gone) if k},
-                         used_profiles(store, now=now) + [p for p in (story_profile(t, sm) for t, sm in gone) if p[0]],
+                         used_stories(store, now=now) | {k for k in (story_key(t) for t, _, _ in gone) if k},
+                         used_profiles(store, now=now)
+                         + [p for p in (story_profile(t, sm) for t, sm, at in gone if told_as_news(at)) if p[0]],
                          spent)
 
 

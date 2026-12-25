@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarClock, Check, Eraser, ImagePlus, Info, RotateCcw
 import { TABLES, errText, supabase } from "../lib/SupabaseClient";
 import { LIMITS, charLen, normaliseSlides, platformsOf, scan, scanMedia, stripPromo, threadParts } from "../lib/compliance";
 import { approvalPatch, liveSlots, reviewPost, restorePosition } from "../lib/postReview";
-import { approvePosition, duplicatesOf, handedOver, nextFreeSlot, refOf, slotsOf } from "../lib/slots";
+import { approvePosition, duplicatesOf, handedOver, nextFreeSlot, refOf, slotsOn } from "../lib/slots";
 import { withDecision } from "../lib/workflow";
 import { fixNote } from "../lib/fixFull";
 import { fitText } from "../lib/captionFit";
@@ -382,7 +382,7 @@ export default function PostEditor({ post, posts = [], mediaById, mediaRows, log
     }
   }
 
-  const slots = slotsOf(brand, post.stream || "regulab");
+  const slots = slotsOn(brand, post.stream || "regulab", date);
   const myLog = log.filter((l) => l.post_id === post.id).slice(0, 12);
 
   return (

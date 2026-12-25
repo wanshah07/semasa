@@ -32,6 +32,21 @@ export function slotsOf(brand, stream) {
   return [...(Array.isArray(s) && s.length ? s : DEFAULT_SLOTS[stream] || DEFAULT_SLOTS.regulab)].sort();
 }
 
+/** The stream's trial (Wan, 25 Dec 2026: "start trial"): `brand.<stream>.trial` {from, to, slots} replaces the everyday slots between
+    two dates, both included, or null. backend/semasa/slotplan.py is the same rule for the worker. */
+export function trialOf(brand, stream) {
+  const x = (brand?.[stream] || {}).trial;
+  const day = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+  if (!x || typeof x !== "object" || !day(x.from) || !day(x.to) || x.from > x.to || !Array.isArray(x.slots)) return null;
+  const slots = [...new Set(x.slots.map(String).filter(validClock))].sort();
+  return slots.length ? { from: x.from, to: x.to, slots } : null;
+}
+/** The slots of a stream on one date: the trial's while it runs, else the everyday ones. */
+export function slotsOn(brand, stream, iso) {
+  const x = trialOf(brand, stream);
+  return x && iso && iso >= x.from && iso <= x.to ? x.slots : slotsOf(brand, stream);
+}
+
 /** Is this a time outside the stream's fixed slots (Wan, 12 Nov 2026: "tambah satu lagi option untuk waktu selain yang
     ditetapkan")? An empty slot is not custom. */
 export function isCustomSlot(slots, slot) {
@@ -82,13 +97,12 @@ export function takenSet(posts, stream, skipId = null) {
 export function nextFreeSlot({ posts, brand, stream, domain = null, skipId = null, fromDate = null, now = Date.now(),
   leadMin = 30, horizon = 60, taken = null }) {
   const t = taken || takenSet(posts, stream, skipId);
-  const slots = slotsOf(brand, stream);
   const start = fromDate && fromDate > myt(now).date ? fromDate : myt(now).date;
   for (let i = 0; i < horizon; i++) {
     const date = addDays(start, i);
     if (!postsOn(brand, stream, date)) continue;
     if (stream === "regulab" && !onRota(brand, date, domain)) continue;
-    for (const slot of slots) {
+    for (const slot of slotsOn(brand, stream, date)) {
       if (dueMs(date, slot) <= +now + leadMin * 60_000) continue;
       if (!t.has(keyOf(date, slot))) return { date, slot };
     }
@@ -100,13 +114,13 @@ export function nextFreeSlot({ posts, brand, stream, domain = null, skipId = nul
     and what is wrong. */
 export function coverage({ posts, brand, stream, days = 21, from = 0, now = Date.now() }) {
   const mine = posts.filter((p) => holds(p) && (p.stream || "regulab") === stream);
-  const slots = slotsOf(brand, stream);
   const today = myt(now).date;
   const out = [];
   for (let i = 0; i < days; i++) {
     const date = addDays(today, from + i);
     const posting = postsOn(brand, stream, date);
     const at = mine.filter((p) => p.date === date);
+    const slots = slotsOn(brand, stream, date);
     const cells = slots.map((slot) => {
       const here = at.filter((p) => p.slot === slot);
       const past = dueMs(date, slot) < +now;
@@ -249,7 +263,7 @@ export function moveCheck({ post, date, slot, posts, brand, now = Date.now(), le
   if (!["draft", "approved"].includes(post.status) && !resend) return { ok: false, why: "status" };
   if (handedOver(post) && !resend) return { ok: false, why: "published" };
   if (post.date === date && post.slot === slot) return { ok: false, why: "same" };
-  if (!slotsOf(brand, stream).includes(slot)) return { ok: false, why: "slot" };
+  if (!slotsOn(brand, stream, date).includes(slot)) return { ok: false, why: "slot" };
   if (!postsOn(brand, stream, date)) return { ok: false, why: "day" };
   if (dueMs(date, slot) <= +now + leadMin * 60_000) return { ok: false, why: "past" };
   // a scheduled post is not approved again after the move, so nothing later catches a slot the publisher cannot reach

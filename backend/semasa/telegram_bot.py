@@ -1570,6 +1570,7 @@ def run(store: Any, bot: Bot | None = None, now: datetime | None = None, llm_fac
     out["came_back"] = follow_up(store, bot, link, now)
     if push:
         out["report"] = digest(store, bot, link, now)
+        out["clients"] = clients(store, bot, link, now)
         out["pushed"] = push_new_drafts(store, bot, link, now)
         out["videos"] = push_videos(store, bot, link, now)
         out["storyboards"] = push_storyboards(store, bot, link)
@@ -1591,6 +1592,16 @@ def digest(store: Any, bot: Bot, link: dict[str, Any], now: datetime) -> bool:
     except Exception as exc:  # noqa: BLE001
         log.warning("report not sent: %s", scrub(exc, getattr(bot, "token", ""))[:160])
         return False
+
+
+def clients(store: Any, bot: Bot, link: dict[str, Any], now: datetime) -> int:
+    """client_care.py: who to write to today, and Monday's money. It must never stop the run."""
+    from . import client_care
+    try:
+        return client_care.run(store, bot, int(link["chat_id"]), now)
+    except Exception as exc:  # noqa: BLE001 - the type only: a client's name never reaches the public log
+        log.warning("client follow-ups not sent: %s", type(exc).__name__)
+        return 0
 
 
 def push_storyboards(store: Any, bot: Bot, link: dict[str, Any]) -> int:

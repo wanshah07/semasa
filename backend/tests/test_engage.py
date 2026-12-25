@@ -19,6 +19,7 @@ FAQ = {
     "question_bm": "Siapa perlu lantik Eksekutif Halal untuk kilang makanan?",
     "answer_bm": "Kilang makanan sederhana dan besar perlu melantik Eksekutif Halal untuk menguruskan audit halal.",
 }
+ASKS = "Adakah kilang makanan perlu melantik Eksekutif Halal?"
 SAID = "Kilang makanan sederhana dan besar memang perlu ada Eksekutif Halal untuk urus audit."
 
 
@@ -37,7 +38,7 @@ class LLM:
     def chat_json(self, system, user, **_):
         if "You choose public posts" in system:
             self.asked.append(user)
-            return {"picks": self.picks}
+            return {"picks": [{"i": i, "question": ASKS, "words": "Eksekutif Halal, kilang"} for i in self.picks]}
         self.wrote.append(user)
         return {"enough": self.enough, "comment": self.comments.pop(0) if self.comments else SAID, "faq": self.faq}
 
@@ -49,7 +50,7 @@ def st(slot="11:45", **kw):
 
 def go(s, posts, llm=None, bot=None, now=NOW):
     bot = bot or Bot()
-    return engage.run(s, llm or LLM(), bot, CHAT, posts, now), bot
+    return int(engage.run(s, llm or LLM(), bot, CHAT, posts, now).split()[0]), bot
 
 
 def test_three_posts_come_in_one_message_with_a_comment_to_copy_each():
@@ -95,10 +96,9 @@ def test_no_card_without_a_post_of_ours_due_on_threads(mine):
     assert go(st(post=mine), [post(1)], llm)[0] == 0 and not llm.asked
 
 
-def test_old_short_and_unanswerable_posts_never_reach_the_model():
+def test_old_and_short_posts_never_reach_the_model():
     llm = LLM()
-    cake = "Resepi kek batik sedap sangat untuk minum petang hari ini"
-    rows = [post(1, hours=40), post(2, body="audit halal"), post(3, body=cake)]
+    rows = [post(1, hours=40), post(2, body="audit halal")]
     assert go(st(), rows, llm)[0] == 0 and not llm.asked
     llm = LLM()
     go(st(), [post(1, who="sama"), post(2, who="sama", hours=3)], llm)
@@ -123,6 +123,24 @@ def test_a_comment_that_sells_promises_or_invents_a_figure_is_dropped_never_repl
     assert n == 1 and bad not in bot.sent()[0]["text"]
 
 
+def test_the_question_under_a_chatty_post_finds_the_entry_not_its_common_words():
+    def entry(title, body):
+        return {"title": title, "body": body, "instrument": ""}
+
+    bank = [
+        entry("Adakah penimbang di kilang perlu dicop metrologi?", "Ya, semua penimbang boleh dicop dan ada tarikh, dia sah."),
+        entry("Bolehkah restoran memakai langsir merah?", "Boleh, ini tiada halangan, yang penting bersih dan ada jadual."),
+        entry("Adakah permohonan SPHM bersifat wajib?", "Tidak, permohonan Sijil Pengesahan Halal Malaysia adalah sukarela."),
+    ]
+    chatty = "Tak ada halal jakim jadi dia tak sah lah, yang ini boleh ke tak, ada orang kena tegur"
+    assert "SPHM" not in engage.lookup(bank, chatty)[0]["title"]
+    got = engage.lookup(bank, "Adakah pensijilan halal wajib di Malaysia? SPHM permohonan sukarela")
+    assert "SPHM" in got[0]["title"] and engage.lookup(bank, "zakat fitrah") == []
+    llm = LLM()
+    go(st(), [post(1, body=chatty)], llm)
+    assert "Eksekutif Halal" in llm.wrote[0], "looked up by the question, not the post"
+
+
 def test_no_comment_without_a_faq_entry_behind_it():
     assert go(st(), [post(1)], LLM(enough=False))[0] == 0
     assert go(st(), [post(1)], LLM(faq=()))[0] == 0
@@ -132,7 +150,7 @@ def test_no_comment_without_a_faq_entry_behind_it():
 def test_night_the_off_switch_and_no_model_send_nothing():
     assert go(st(), [post(1)], now=NOW + timedelta(hours=13))[0] == 0
     assert go(st(**{db.SETTINGS: [{"key": "engage", "value": {"enabled": False}}]}), [post(1)])[0] == 0
-    assert engage.run(st(), None, Bot(), CHAT, [post(1)], NOW) == 0
+    assert engage.run(st(), None, Bot(), CHAT, [post(1)], NOW).startswith("0 ")
 
 
 def test_the_module_cannot_write_to_a_platform():
@@ -143,6 +161,6 @@ def test_the_module_cannot_write_to_a_platform():
 def test_a_prospect_waiting_on_a_card_is_not_offered_again_and_a_failure_never_stops_the_leads_run(monkeypatch):
     p = post(1)
     s = st(**{leads.TABLE: [{"id": 1, "url": p["url"], "status": "waiting"}]})
-    assert leads.to_comment(s, LLM(), Bot(), CHAT, [p], NOW) == 0
+    assert leads.to_comment(s, LLM(), Bot(), CHAT, [p], NOW) == "0 to comment on (no posts or no model)"
     monkeypatch.setattr(engage, "run", lambda *_: 1 / 0)
-    assert leads.to_comment(st(), LLM(), Bot(), CHAT, [p], NOW) == 0
+    assert leads.to_comment(st(), LLM(), Bot(), CHAT, [p], NOW) == "0 to comment on (ZeroDivisionError)"

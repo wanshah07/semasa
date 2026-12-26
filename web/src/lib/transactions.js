@@ -54,6 +54,18 @@ export function txSummary(rows) {
   return s;
 }
 
+/** The line under the title: when the nightly reader last read Wan's payment e-mails, and whether something is wrong. null before
+    its first run. `now` is injectable for the test. */
+export function feedLine(state, lang = "bm", now = Date.now()) {
+  if (!state?.at) return null;
+  const en = lang === "en", at = Date.parse(state.at);
+  const here = new Date(at + 8 * 3600_000).toISOString();
+  const when = `${here.slice(8, 10)}/${here.slice(5, 7)} ${here.slice(11, 16)}`;
+  if (Object.values(state.boxes || {}).some((b) => b?.error)) return { bad: true, text: en ? `Read from your e-mail ${when}, but one mailbox could not be opened.` : `Dibaca daripada e-mel ${when}, tetapi satu peti tidak dapat dibuka.` };
+  if (now - at > 36 * 3600_000) return { bad: true, text: en ? `Your e-mail was last read ${when}: the nightly reading has not run since.` : `E-mel terakhir dibaca ${when}: bacaan malam belum berjalan selepas itu.` };
+  return { bad: false, text: en ? `Read from your e-mail every night. Last: ${when}, ${state.new || 0} new.` : `Dibaca daripada e-mel setiap malam. Terakhir: ${when}, ${state.new || 0} baharu.` };
+}
+
 const dayGap = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400_000;
 /** True when a purchase receipt already filed is the same payment: same ringgit, same books, within a day. */
 export function hasReceipt(x, receipts) {

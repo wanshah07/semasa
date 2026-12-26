@@ -91,6 +91,10 @@ t("the form: what is missing is named, a moved plan keeps its length, a tick can
   assert.equal(validatePlan(blankPlan("2027-01-05", { title: "x", end_date: "2027-01-01" })).length, 1);
   assert.deepEqual(movedPlan({ start_date: "2027-01-05", end_date: "2027-01-08" }, "2027-01-30"), { start_date: "2027-01-30", end_date: "2027-02-02" });
   assert.equal(planRow(blankPlan("2027-01-05", { title: " x ", end_date: "2027-01-05" })).end_date, null);
+  assert.equal(validatePlan(blankPlan("2027-01-05", { kind: "task", title: "x", remind: true })).length, 1, "a reminder needs an hour");
+  const r = planRow(blankPlan("2027-01-05", { kind: "task", title: "x", remind: true, at_time: "09:00" }));
+  assert.deepEqual([r.remind, r.reminded_on], [true, null]);
+  assert.equal(planRow({ ...r, kind: "plan" }).remind, false); assert.equal("remind" in planRow({ kind: "task", title: "x" }), false);
   const p = { start_date: "2027-01-05", done_on: [] }; assert.deepEqual(ticked(p, "2027-01-05", today), ["2027-01-05"]); assert.deepEqual(ticked({ ...p, done_on: ["2027-01-05"] }, "2027-01-05", today), []);
   assert.deepEqual(ticked({ start_date: null, done_on: [] }, "", today), [today]); assert.equal(undated([{ kind: "task", done_on: [] }, { kind: "task", done_on: [today] }]).length, 1);
 });

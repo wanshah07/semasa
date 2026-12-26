@@ -1,6 +1,6 @@
 // Transaksi (web/src/lib/transactions.js) and what Money overview makes of it. Made-up people and figures only: this repo is public.
 import assert from "node:assert/strict";
-import { filterTx, hasReceipt, taxBooks, txMYR, txRow, txSummary, validateTx } from "./src/lib/transactions.js";
+import { feedLine, filterTx, hasReceipt, taxBooks, txMYR, txRow, txSummary, validateTx } from "./src/lib/transactions.js";
 import { moneyMovements } from "./src/lib/money.js";
 let n = 0;
 const t = (name, fn) => { fn(); n += 1; console.log("ok -", name); };
@@ -57,5 +57,13 @@ t("the form: what is missing, and what is kept", () => {
   assert.deepEqual(validateTx({ tx_date: "", merchant: " ", amount: 0, account_last4: "12a" }), ["tarikh", "nama", "jumlah", "4 angka akhir akaun"]);
   const r = txRow({ tx_date: "2026-01-02", direction: "x", merchant: " A ", amount: "3.456", currency: "usd", amount_myr: "", business_id: "" });
   assert.deepEqual([r.direction, r.merchant, r.amount, r.currency, r.amount_myr, r.business_id, r.needs_check], ["out", "A", 3.46, "USD", null, null, false]);
+});
+t("the line under the title says when the e-mails were last read, and when something is wrong", () => {
+  const now = Date.parse("2027-01-10T01:00:00Z"), at = "2027-01-09T22:52:00Z";
+  assert.equal(feedLine(null), null);
+  const ok = feedLine({ at, new: 3, boxes: { 4: { ok: at, error: "" } } }, "bm", now);
+  assert.equal(ok.bad, false); assert.match(ok.text, /10\/01 06:52, 3 baharu/);
+  assert.equal(feedLine({ at, boxes: { 4: { error: "x" } } }, "en", now).bad, true);
+  assert.equal(feedLine({ at }, "bm", now + 2 * 86400_000).bad, true, "a reader that stopped is said, not hidden");
 });
 console.log(`${n} transactions checks passed`);

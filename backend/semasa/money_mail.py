@@ -1,13 +1,14 @@
 """What one payment e-mail says (Wan, 26 Dec 2026: "Build the first three": transactions read every night).
 
-Pure and without a model: each sender Semasa knows has a fixed rule, so the same mail always gives the same row and nothing of Wan's
-bank goes to an AI. `parse(mail, own)` answers a list of dicts:
+Pure and without a model: each sender Semasa knows has a fixed rule, so the same mail always gives the same row and nothing of
+Wan's bank goes to an AI. `parse(mail, own)` answers a list of dicts:
 
-  * {"kind": "tx", ...}    money that moved: the columns of semasa_transactions, plus `_via`, `_vendor` and `_account` for bills.py
+  * {"kind": "tx", ...}    money that moved: the columns of semasa_transactions, plus `_via`, `_vendor`, `_account` for bills.py
   * {"kind": "bill", ...}  a bill that arrived: vendor, account, statement date, due date, amount, arrears
 
-A mail no rule knows gives []. A rule that finds no amount (it is only in the PDF) gives a row of 0.00 marked needs_check, never a guess.
-Money whose owner or purpose the mail does not say is needs_check: it is in no total until Wan confirms it (web/src/lib/transactions.js).
+A mail no rule knows gives []. A rule that finds no amount (it is only in the PDF) gives a row of 0.00 marked needs_check, never
+a guess. Money whose owner or purpose the mail does not say is needs_check: it is in no total until Wan confirms it
+(web/src/lib/transactions.js).
 
 No account number, address or name of Wan's is in this file: the repo is public. `own` comes from settings.transactions."""
 
@@ -19,7 +20,7 @@ from typing import Any
 
 MYT = timedelta(hours=8)
 MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
-MONTHS.update({"mac": 3, "mei": 5, "ogo": 8, "okt": 10, "dis": 12})
+MONTHS.update({"mac": 3, "mei": 5, "ogo": 8, "okt": 10, "dis": 12, "des": 12})
 AMT = r"([\d,]+(?: ?\. ?\d{2}))"
 
 # who may be read: the Gmail search is made from this list, so no other mail is ever fetched
@@ -89,7 +90,7 @@ def money(text: Any) -> float | None:
 
 
 def day_of(text: Any) -> str:
-    """The calendar day in 01-12-2026, 17-Nov-2026, 07 Dec 2026, December 3, 2026, 2026-11-02, 25DEC2026, 01Dec26. "" when none."""
+    """The calendar day in 01-12-2026, 17-Nov-2026, 07 Dec 2026, December 3, 2026, 2026-11-02, 25DEC2026, 01Dec26, or ""."""
     t = str(text or "")
     try:
         if m := re.search(r"(20\d\d)-(\d\d)-(\d\d)", t):
@@ -215,7 +216,8 @@ def parse(mail: dict[str, Any], own: dict[str, Any] | None = None) -> list[dict[
             account_last4=_find(r"Card Number ?: ?[*•. ]*(\d{4})", text),
         )
     if sender.endswith("service.atome.my"):
-        m = re.search(rf"payment of RM ?{AMT} for (.+?) using your Atome Card ending in \*?(\d{{4}})", text, re.I)
+        how = r"using (?:your Atome Card ending in \*?(\d{4})|DuitNow QR)"
+        m = re.search(rf"payment of RM ?{AMT} for (.+?) {how}", text, re.I)
         if not m or "declined" in subject.lower():
             return []
         name = title(m[2])
@@ -226,7 +228,7 @@ def parse(mail: dict[str, Any], own: dict[str, Any] | None = None) -> list[dict[
             money(m[1]),
             description="Bayaran Atome Card",
             method="Atome Card",
-            account_last4=m[3],
+            account_last4=m[3] or "",
             _via="card",
             _vendor=_first_word(name),
             **known,
@@ -272,7 +274,8 @@ def parse(mail: dict[str, Any], own: dict[str, Any] | None = None) -> list[dict[
         return []
     if sender.startswith("hsbc.malaysia.notifications@") and "funds received" in subject.lower():
         m = re.search(
-            rf"Transaction Date: ?(\S+) Amount: ?MYR ?{AMT} Account Type: ?(.+?) Account Number: ?[* ]*(\d{{4}}) From: ?(.+?)(?: Thanks|$)",
+            rf"Transaction Date: ?(\S+) Amount: ?MYR ?{AMT} Account Type: ?(.+?) "
+            r"Account Number: ?[* ]*(\d{4}) From: ?(.+?)(?: Thanks|$)",
             text,
             re.I,
         )
@@ -523,7 +526,7 @@ def parse(mail: dict[str, Any], own: dict[str, Any] | None = None) -> list[dict[
         )
     if sender == "notifications@link.com" and subject.lower().endswith("receipt"):
         name = re.sub(r",? (Inc|Ltd|LLC)\b\.?$", "", _find(r"^Your (.+?) receipt$", subject)) or "Link"
-        cur, amount = _foreign(text, re.escape(name))
+        cur, amount = _foreign(text, re.escape(name) + r"(?:,? (?:Inc|Ltd|LLC))?")
         if not amount:
             return []  # a $0.00 receipt is a trial or a cancelled plan
         return tx(

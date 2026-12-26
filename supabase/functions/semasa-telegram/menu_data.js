@@ -56,6 +56,10 @@ export default {
     "laporan",
     "hentikan",
     "stop",
+    "(?:dah|sudah|telah) bayar",
+    "paid",
+    "remind",
+    "semak transaksi",
     "set(?:kan)?",
     "model"
   ],
@@ -791,7 +795,15 @@ export default {
           "about": {
             "bm": "semua wang masuk dan keluar",
             "en": "all money in and out"
-          }
+          },
+          "items": [
+            {
+              "act": "semak",
+              "icon": "🧾",
+              "bm": "Semak transaksi",
+              "en": "Check payments"
+            }
+          ]
         },
         {
           "tab": "resit",

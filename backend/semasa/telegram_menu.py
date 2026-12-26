@@ -50,7 +50,8 @@ Reply = tuple[str, list[list[Button]]]
 #   model   the model-by-task menu (the API page's own pins)
 ACTIONS: dict[str, tuple[str, ...]] = {
     "draf": ("cmd", "draf"), "status": ("cmd", "status"), "jadual": ("cmd", "jadual"), "ralat": ("cmd", "ralat"),
-    "kesihatan": ("cmd", "kesihatan"), "bil": ("cmd", "bil"), "memori": ("cmd", "memori"), "help": ("cmd", "help"),
+    "kesihatan": ("cmd", "kesihatan"), "bil": ("cmd", "bil"), "semak": ("cmd", "semak"),
+    "memori": ("cmd", "memori"), "help": ("cmd", "help"),
     "komik_harian": ("cmd", "komik_harian"),
     "draf_r": ("drafts", "regulab"), "draf_l": ("drafts", "linkedin"),
     "ideas_r": ("ideas", "regulab"), "ideas_l": ("ideas", "linkedin"),

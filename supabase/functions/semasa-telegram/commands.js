@@ -6,7 +6,7 @@ import { homeRow, langOf, renderMenu, safeSite } from './menu.js';
 export const DEFAULT_SITE = 'https://socialmedia.kkmhalalconsultant.com';
 const HELP = 'Semasa di Telegram 🤖\n\n' + [
   '/draf · Draf untuk lulus', '/jadual · Jadual 7 hari', '/status · Ringkasan Semasa', '/ralat · Ralat dan cuba lagi',
-  '/kesihatan · Masalah watchdog', '/bil · Invois dan sebut harga terbuka', '/idea · Idea daripada topik atau link',
+  '/kesihatan · Masalah watchdog', '/bil · Invois dan sebut harga terbuka', '/semak · Semak transaksi', '/idea · Idea daripada topik atau link',
   '/robot · Pilih robot AI', '/poster · Cipta poster', '/karusel · Cipta karusel', '/motion · Cipta Motion',
   '/video · Cipta video', '/laporan · Cipta laporan', '/ingat · Simpan nota', '/memori · Senarai nota',
   '/menu · Menu butang', '/help · Senarai arahan',

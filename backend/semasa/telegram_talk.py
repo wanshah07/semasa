@@ -56,7 +56,11 @@ ACTIONS = (
     "model",
     "advice",
     "report_times",
+    "reminder",
+    "paid",
+    "check_payments",
 )
+REPEATS = ("weekly", "monthly", "yearly")
 ON_POST = {"show", "approve", "reject", "revise", "fix", "redraw", "move"}
 CONFIRM_OVER = 3  # more posts than this are changed only after a tap
 MAX_POSTS = 12
@@ -71,7 +75,8 @@ _ACT = re.compile(r"(?<![\w])(?:" + "|".join(ACT_WORDS) + r")(?![\w])", re.I)
 
 SYSTEM = """You route ONE Telegram message from Wan, the owner of Semasa (a system that writes drafts, waits for his approval and
 posts them), to ONE action. Answer with ONE JSON object and nothing else:
-{"do": "...", "posts": ["id", ...], "note": "", "date": "", "slot": "", "topic": "", "times": [], "sure": true}
+{"do": "...", "posts": ["id", ...], "note": "", "date": "", "slot": "", "topic": "", "times": [],
+"repeat": "", "sure": true}
 
 "do" is one of:
 none = he asks a question, chats, or wants something not in this list
@@ -85,7 +90,11 @@ move = put a draft on another date or slot; "date" YYYY-MM-DD, "slot" HH:MM, onl
 poster / carousel / motion / idea = make a NEW one; "topic" = the subject or link, in his own words
 schedule = the coming posts. status = how Semasa is doing. errors = failed ideas and errors. health = open problems. bills =
 unpaid invoices
-remember = keep a standing instruction for later; "note" = it
+remember = keep a standing instruction about HOW Semasa should work or write; "note" = it
+reminder = remind him to DO something; "topic" = the thing to do, short, without "ingatkan" and without the date; "date"
+YYYY-MM-DD and "slot" HH:MM in 24 hour time worked out from NOW, "" when he gave none; "repeat" weekly, monthly, yearly or ""
+paid = he says he has PAID a bill (dah bayar, sudah bayar, paid); "topic" = the company or bill he names, else ""
+check_payments = go through the transactions that wait to be checked (semak transaksi)
 model = see or change which AI model answers
 advice = what to improve in Semasa or the marketing, or what the AI experts are posting about
 report_times = a status report sent by itself at set hours; "times" = ["08:00", "20:00"] in 24 hour time, [] to stop it
@@ -179,6 +188,7 @@ def choose(
         "slot": _clock(slot),
         "topic": str(got.get("topic") or "").strip()[:600],
         "times": sorted(set(times))[:4],
+        "repeat": str(got.get("repeat") or "") if got.get("repeat") in REPEATS else "",
     }
 
 
@@ -288,6 +298,14 @@ def do(
         text_, buttons = expert_advice.telegram_card(store, bm)
         bot.send(chat, text_, buttons or None, reply_to=mid)
         return "advice"
+    if kind in ("reminder", "paid", "check_payments"):
+        from . import telegram_money
+
+        if kind == "reminder":
+            return telegram_money.typed_reminder(store, bot, link, chat, mid, act, now, bm)
+        if kind == "paid":
+            return telegram_money.typed_paid(store, bot, chat, mid, act["topic"], now, bm)
+        return telegram_money.start_check(store, bot, chat, mid)
     if kind == "report_times":
         return set_digest(store, bot, chat, mid, act["times"], bm)
     if kind == "errors":
@@ -806,6 +824,18 @@ def planner_lines(store: Any, post: Any = None) -> list[str]:
         return []
 
 
+def money_part(store: Any, now: datetime) -> tuple[list[str], list[list[dict[str, str]]]]:
+    """(what last night's reading of the payment mail found, the buttons for what is due). ([], []) on any trouble."""
+    from . import telegram_money
+
+    try:
+        bm = cat.lang(store) == "bm"
+        return telegram_money.report_lines(store, bm), telegram_money.report_buttons(store, now, bm)
+    except Exception as exc:  # noqa: BLE001 - the report goes out without it
+        log.info("no money lines (%s)", type(exc).__name__)
+        return [], []
+
+
 def send_digest(store: Any, bot: Any, link: dict[str, Any], now: datetime) -> bool:
     """The status report when one of its hours has come: once per hour per day, never one that is hours late."""
     from . import telegram_bot as tb
@@ -840,7 +870,10 @@ def send_digest(store: Any, bot: Any, link: dict[str, Any], now: datetime) -> bo
     ]
     if here.hour < 15 and (plan := planner_lines(store)):
         lines += ["", "— Perancang —" if cat.lang(store) == "bm" else "— Planner —", *plan]
+    money, buttons = money_part(store, now) if here.hour < 15 else ([], [])
+    if money:
+        lines += ["", "— Wang —" if cat.lang(store) == "bm" else "— Money —", *money]
     if waiting:
         lines += ["", f"Perlu klik anda ({len(waiting)}):", *[f"• {_where(p)} · {_name(p)}" for p in waiting[:6]]]
-    bot.send(int(link["chat_id"]), "\n".join(lines)[:3800], [[{"text": "📝 Tunjuk draf", "callback_data": "a:draf"}]])
+    bot.send(int(link["chat_id"]), "\n".join(lines)[:3800], [*buttons, [{"text": "📝 Tunjuk draf", "callback_data": "a:draf"}]])
     return True

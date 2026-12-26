@@ -1,0 +1,49 @@
+name: Money
+
+# Wan's payment e-mails into Transaksi once a day at 06:50 MYT, before the 08:00 Telegram report, and the bills they paid ticked off
+# (Wan, 26 Dec 2026: "Build the first three"; backend/semasa/money_feed.py). Read only: nothing is sent, labelled or deleted, and only
+# the mailboxes in settings.transactions are opened. The database clock wakes it (supabase/115, event money_due); GitHub's schedule an
+# hour later is the spare, and the same mail is never loaded twice. The log is public: it prints counts only.
+on:
+  repository_dispatch:
+    types: [money_due]
+  schedule:
+    - cron: "50 23 * * *"         # 07:50 MYT
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "Read and count, write nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: money
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  money:
+    if: github.repository != 'wanshah07/argus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Read the payment e-mails
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          COMPOSIO_CONSUMER_KEY: ${{ secrets.COMPOSIO_CONSUMER_KEY }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry && '--dry' || '' }}
+        run: python -m semasa.money_feed $DRY

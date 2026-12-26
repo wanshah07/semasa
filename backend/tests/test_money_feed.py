@@ -264,6 +264,7 @@ def test_an_automatic_charge_that_never_came_is_asked_about():
 def test_the_page_and_the_worker_step_a_bill_the_same_way():
     assert bills.paid_patch({"cycle": "monthly", "next_payment": "2026-12-31"}, "2027-01-02")["next_payment"] == "2027-01-31"
     assert bills.paid_patch({"cycle": "yearly", "next_payment": "2026-12-01"}, "2026-11-02")["next_payment"] == "2027-12-01"
+    assert bills.paid_patch({"cycle": "quarterly", "next_payment": "2026-11-30"}, "2026-12-02")["next_payment"] == "2027-02-28"
     assert bills.paid_patch({"cycle": "one_time", "next_payment": "2026-12-01"}, "2026-11-02")["status"] == "ended"
 
 

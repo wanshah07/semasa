@@ -2,12 +2,12 @@
    web/subscriptions.test.mjs runs them under Node as they are. Dates are "YYYY-MM-DD" calendar strings, never Date
    objects, so no time zone can move a renewal by a day. */
 
-export const CYCLES = ["daily", "weekly", "monthly", "yearly", "one_time"];
+export const CYCLES = ["daily", "weekly", "monthly", "quarterly", "yearly", "one_time"];
 export const STATUSES = ["active", "paused", "ended"];
 export const CATEGORIES = ["software", "telco", "utilities", "membership", "insurance", "finance", "other"];
 
 /** Months a cycle spans, for the monthly equivalent (a yearly bill is a twelfth a month; a one-off is nothing a month). */
-const PER_MONTH = { daily: 365 / 12, weekly: 52 / 12, monthly: 1, yearly: 1 / 12, one_time: 0 };
+const PER_MONTH = { daily: 365 / 12, weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12, one_time: 0 };
 
 export function addDays(iso, n) {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -31,6 +31,7 @@ export function nextDate(from, cycle) {
     case "daily": return addDays(from, 1);
     case "weekly": return addDays(from, 7);
     case "monthly": return addMonths(from, 1);
+    case "quarterly": return addMonths(from, 3);
     case "yearly": return addMonths(from, 12);
     default: return null;
   }

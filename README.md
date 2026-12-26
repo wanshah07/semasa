@@ -363,6 +363,23 @@ number, and the writer anonymises the text again on rewrite. Telegram keeps unre
 hours**, and the scrape reads them every 8. The group's name shows as the source; the link opens the
 message when the group is public.
 
+**Name the groups it may read.** In
+@BotFather, `/setjoingroups` → **Disable** once the bot is in your groups. Then list those groups in Semasa: run this in the
+Supabase SQL editor to see the ids,
+
+```sql
+select chat_id, max(payload->'message'->'chat'->>'title') as title, count(*) from semasa_telegram_inbox where kind = 'group' group by 1;
+```
+
+and save the ones that are yours (your ids, not these):
+
+```sql
+insert into semasa_settings (key, value) values ('telegram', '{"groups": [-1001111111111, -1002222222222]}')
+on conflict (key) do update set value = semasa_settings.value || excluded.value;
+```
+
+With no list, every group the bot is in is read.
+
 ## The log
 
 The **Log** tab reads `semasa_log`, which the **database** writes (`008_log.sql`). Studio's activity log

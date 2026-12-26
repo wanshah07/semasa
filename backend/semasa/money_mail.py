@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, date, datetime, timedelta
+from email.utils import parseaddr
 from typing import Any
 
 MYT = timedelta(hours=8)
@@ -59,6 +60,8 @@ SENDERS = (
     "ezbizadmin@ssm.com.my",
 )
 SUBJECTS = ('"Your receipt from"', '"Pay@KL Payment Receipt"')
+# the domains whose word Semasa takes: the senders above, and the council behind the one receipt found by its subject
+DOMAINS = frozenset({s.rpartition("@")[2] for s in SENDERS} | {"dbkl.gov.my"})
 
 CATEGORY_WORDS: tuple[tuple[str, str], ...] = (
     (
@@ -142,6 +145,75 @@ def is_own(name: str, own: dict[str, Any]) -> bool:
 def _mask(mail: str) -> str:
     user, _, host = mail.partition("@")
     return f"{user[:3]}***@{host}" if host else "***"
+
+
+# ---- who really sent it (26 Dec 2026) -----------------------------------------------------------------------
+def address(raw: Any) -> str:
+    """The address in a From header. The name in front of it is the sender's own words, so a mail "from" `"<alerts@bank>" <x@y>`
+    is from x@y; the first thing in angle brackets used to be believed. A name with an unquoted comma defeats the parser:
+    the address then is what closes the line."""
+    text = str(raw or "").strip()
+    end = re.search(r"<([^<>\s]+@[^<>\s]+)>$", text)
+    found = (parseaddr(text)[1] or (end[1] if end else "")).strip().lower()
+    return found if re.fullmatch(r"[^\s<>@\"]+@[a-z0-9.-]+\.[a-z]{2,}", found) else ""
+
+
+def _clauses(header: str) -> list[str]:
+    """An Authentication-Results header cut at its semicolons, without comments and quoted text: a sender chooses some of the
+    words in those, and could write a verdict there. [] when a bracket or a quote never closes."""
+    out, depth, quoted, skip = [""], 0, False, False
+    for c in header:
+        if skip:
+            skip = False
+        elif c == "\\" and (quoted or depth):
+            skip = True
+        elif quoted:
+            quoted = c != '"'
+        elif c == '"':
+            quoted = True
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth < 0:
+                return []
+        elif depth:
+            continue
+        elif c == ";":
+            out.append("")
+        else:
+            out[-1] += c
+    return [] if quoted or depth or skip else [" ".join(x.split()).lower() for x in out]
+
+
+def _same_owner(a: str, b: str) -> bool:
+    short, long = sorted((a.strip("."), b.strip(".")), key=len)
+    public = re.fullmatch(r"(com|co|gov|org|net|edu|or|go|ac)\.[a-z]{2}", short)  # com.my is nobody's own domain
+    if public or not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", short):
+        return False
+    return long == short or long.endswith("." + short)
+
+
+def verified(mail: dict[str, Any]) -> bool:
+    """Did Gmail itself confirm that this mail comes from the bank or biller it names? `mail["auth"]` is the topmost
+    Authentication-Results header, the one Gmail writes on arrival. DMARC decides; for a company that publishes none, a DKIM or
+    SPF pass for its own domain does. Nothing to read, or anything odd in it, is no."""
+    domain = str(mail.get("sender") or "").lower().rpartition("@")[2]
+    if not any(domain == d or domain.endswith("." + d) for d in DOMAINS):
+        return False
+    server, *results = _clauses(str(mail.get("auth") or "")) or [""]
+    if server.split(" ")[0] != "mx.google.com":
+        return False
+    found = [m for x in results if (m := re.match(r"([a-z]+)=([a-z]+)(.*)", x))]
+    read = [(m[1], m[2], dict(re.findall(r"([a-z.-]+)=(\S+)", m[3]))) for m in found]
+    dmarc = [(how, seen) for name, how, seen in read if name == "dmarc"]
+    if dmarc:
+        return len(dmarc) == 1 and dmarc[0][0] == "pass" and _same_owner(dmarc[0][1].get("header.from", ""), domain)
+    for name, how, seen in read:
+        who = {"dkim": seen.get("header.i") or seen.get("header.d"), "spf": seen.get("smtp.mailfrom")}.get(name)
+        if how == "pass" and who and _same_owner(who.rpartition("@")[2], domain):
+            return True
+    return False
 
 
 def parse(mail: dict[str, Any], own: dict[str, Any] | None = None) -> list[dict[str, Any]]:

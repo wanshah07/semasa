@@ -59,12 +59,23 @@ export function instantReply(kind, update, { linked, owner }) {
   };
 }
 
-/** The inbox row for an update; `owner` decides whether the worker is woken (status new) or not (skipped). */
-export function inboxRow(update, kind, owner) {
-  const status = kind === "group" ? "new" : kind === "other" ? "skipped" : owner ? "new" : "skipped";
+/** Is this group one the FAQ reader may read? `setting` is the settings row `telegram`; its `groups` lists the chat ids. Anyone can
+ *  add a bot to a group of their own, so with a list only those groups count. With no list every group does, as before 26 Dec 2026.
+ *  backend/semasa/faq_sources.py group_allowed is the same rule. */
+export function groupAllowed(setting, chatId) {
+  const ids = Array.isArray(setting?.groups) ? setting.groups.map((x) => String(x).trim()).filter(Boolean) : [];
+  return !ids.length || ids.includes(String(chatId));
+}
+
+/** The inbox row for an update; `owner` decides whether the worker is woken (status new) or not (skipped). A message from a group
+ *  that is not on the list is kept as a skipped row without its words. */
+export function inboxRow(update, kind, owner, allowed = true) {
+  const shut = kind === "group" && !allowed;
+  const status = kind === "group" && !shut ? "new" : kind === "group" || kind === "other" ? "skipped" : owner ? "new" : "skipped";
   return {
-    update_id: update.update_id, kind, chat_id: chatOf(update), from_id: fromOf(update), payload: update, status,
-    note: status === "skipped" && (kind === "private" || kind === "callback") ? "not the linked account" : null,
+    update_id: update.update_id, kind, chat_id: chatOf(update), from_id: fromOf(update),
+    payload: shut ? { update_id: update.update_id } : update, status,
+    note: shut ? "group not on the list" : status === "skipped" && (kind === "private" || kind === "callback") ? "not the linked account" : null,
   };
 }
 

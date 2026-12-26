@@ -12,7 +12,7 @@
 //
 // Deployed with --no-verify-jwt (Telegram sends no Supabase login); the secret header is the gate.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { BUSY_WINDOW_MS, fastEligible, fastGatesFor, fastMessages, fastReply, inboxRow, instantReply, kindOf, linkCode, newestNotes, sameSecret, turnsOf } from "./logic.js";
+import { BUSY_WINDOW_MS, fastEligible, fastGatesFor, fastMessages, fastReply, groupAllowed, inboxRow, instantReply, kindOf, linkCode, newestNotes, sameSecret, turnsOf } from "./logic.js";
 import { MEMORY, answerText, assembleTeam, chatRequest, errorText, pickWorkers, readTeamInput, switchable } from "../semasa-chat/logic.js";
 
 import { FAST_TOTAL_MS, tryFastGates } from "./fast.js";
@@ -205,7 +205,9 @@ Deno.serve(async (req) => {
     }
   }
 
-  const row = inboxRow(update, kind, owner);
+  // a list that cannot be read leaves the row to the worker, which applies the same rule
+  const tg = kind === "group" ? (await db.from("semasa_settings").select("value").eq("key", "telegram").maybeSingle()).data?.value : null;
+  const row = inboxRow(update, kind, owner, kind !== "group" || groupAllowed(tg, update.message.chat.id));
   const { error } = await db.from("semasa_telegram_inbox").upsert(row, { onConflict: "update_id", ignoreDuplicates: true });
   if (error) {
     console.error("inbox write failed", error.message);

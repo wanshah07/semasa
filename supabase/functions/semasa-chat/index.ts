@@ -70,6 +70,7 @@ import {
   refreshedTokens, resolveChoice, responsesBody, tokenExpiry,
   MEMORY, SYSTEM, planFaq, rankModels, shapeFaq, resolveModel, TEST_IMAGE, UNTRUSTED, buildMessages, buildSystem, checkFetchUrl, checkReport, cleanModelId, imageCheckReport, imageRequest, imageResult, cleanNote, cors,
   OWN_HOSTS, RATE, allow, foldDelta, gatewayConfig, htmlToText, isPrivateIp, lastQuestion, parseArgs, planFold, planQuery, rateKind, readerMessage, readerCandidates, raceCandidates, summariseFailures, READER_BUDGET_MS,
+  mayFollow, mayOpen, newReach, addressKey,
   shapeRows, sseEvents, summaryMessages, userAskedToRemember, whoIs, memorySettings, planChatSearch, shapeChatHits, toolsFor,
 } from "./logic.js";
 
@@ -409,8 +410,13 @@ Deno.serve(async (req) => {
     return null;
   }
 
+  // where this turn may go (logic.js newReach): filled from Wan's own messages before the first tool runs
+  let reach = newReach();
+
   async function fetchUrl(raw: string): Promise<string> {
     let current = String(raw || "");
+    const asked = mayOpen(reach, current);
+    if (!asked.ok) return `fetch_url refused: ${asked.why}`;
     for (let hop = 0; hop < 4; hop++) {
       const ok = checkFetchUrl(current);
       if (!ok.ok) return `fetch_url refused: ${ok.why}`;
@@ -421,7 +427,10 @@ Deno.serve(async (req) => {
         headers: { "user-agent": "SemasaChat/1.0", accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.1" },
       });
       if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-        current = new URL(res.headers.get("location")!, ok.url).toString();
+        const next = new URL(res.headers.get("location")!, ok.url).toString();
+        const go = mayFollow(reach, ok.url, next);
+        if (!go.ok) return `fetch_url refused: ${go.why}`;
+        current = next;
         continue;
       }
       const type = (res.headers.get("content-type") || "").toLowerCase();
@@ -447,6 +456,7 @@ Deno.serve(async (req) => {
   }
 
   async function searchWeb(q: string): Promise<string> {
+    if (reach.priv) return "search_web refused: Semasa's own data was read in this turn, and a query leaves Semasa. Answer from what you have, or ask Wan to send the web question as its own message.";
     const k = Deno.env.get("BRAVE_API_KEY");
     if (!k) return "search_web belum dipasang: tiada BRAVE_API_KEY pada fungsi. Guna fetch_url dengan URL yang diketahui.";
     const query = String(q || "").trim().slice(0, 200);
@@ -457,12 +467,14 @@ Deno.serve(async (req) => {
     if (!res.ok) return `search_web: HTTP ${res.status}`;
     const j: any = await res.json().catch(() => null);
     const items = (j?.web?.results || []).slice(0, 5).map((r: any) => ({ title: String(r.title || "").slice(0, 160), url: r.url, snippet: String(r.description || "").replace(/<[^>]+>/g, "").slice(0, 300) }));
+    for (const it of items) { const k = addressKey(it.url); if (k) reach.found.add(k); }
     return UNTRUSTED + JSON.stringify(items);
   }
 
   async function querySemasa(args: unknown): Promise<string> {
     const plan = planQuery(args);
     if (!plan.ok) return `query_semasa refused: ${plan.why}`;
+    reach.priv = true;
     let q: any = db.from(plan.table).select(plan.columns.length ? plan.columns.join(",") : "*");
     for (const [col, op, val] of plan.filters) q = q[op === "neq" ? "neq" : op](col, val);
     if (plan.order) q = q.order(plan.order.column, { ascending: plan.order.ascending });
@@ -487,6 +499,7 @@ Deno.serve(async (req) => {
   async function searchChats(args: unknown, current: string): Promise<string> {
     const plan = planChatSearch(args);
     if (!plan.ok) return `search_chats refused: ${plan.why}`;
+    reach.priv = true;
     const { data, error } = await db.from("semasa_chat_messages").select("thread_id,role,content,created_at")
       .neq("thread_id", current).or(plan.or).order("id", { ascending: false }).limit(plan.limit);
     if (error) return `search_chats: ${String(error.message || error).slice(0, 160)}`;
@@ -834,6 +847,12 @@ Deno.serve(async (req) => {
 
     // the whole exchange, with `emit` telling the page what is happening (a no-op when not streaming)
     async function runChat(emit: (o: any) => void) {
+      if (wantTools) {
+        // every message Wan wrote in this conversation, the folded ones too: a link he sent weeks ago is still his
+        const { data: his } = await db.from("semasa_chat_messages").select("content").eq("thread_id", threadId).eq("role", "user")
+          .order("id", { ascending: false }).limit(500);
+        reach = newReach([userText, ...(his || []).map((r: any) => String(r.content || ""))]);
+      }
       const used: string[] = [];
       const switched: string[] = [];
       let memorySaved = false, toolsNote = wantTools && !toolsOn ? "tools_unsupported" : "";

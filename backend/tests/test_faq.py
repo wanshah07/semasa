@@ -361,6 +361,19 @@ def test_telegram_questions_and_replies_never_keep_who_wrote_them():
     assert "Ahmad" not in dumped and "ahmad_personal" not in dumped
 
 
+def test_only_the_groups_wan_listed_feed_the_faq():
+    from fakestore import FakeStore
+    stranger = {"id": -200, "type": "supergroup", "title": "Lain"}
+    for groups, want in (([-100], ["tg:-100:10"]), (["-100"], ["tg:-100:10"]), ([], ["tg:-100:10", "tg:-200:11"])):
+        st = FakeStore(semasa_settings=[{"key": "telegram", "value": {"groups": groups}}], semasa_faqs=[], semasa_telegram_inbox=[
+            {"id": 1, "kind": "group", "status": "new", "payload": _tg(1, 10, Q_TEXT)},
+            {"id": 2, "kind": "group", "status": "new", "payload": _tg(2, 11, Q_TEXT, chat=stranger)}])
+        faq_sources.telegram_inbox(st)
+        assert sorted(r["source_key"] for r in st.tables["semasa_faqs"]) == want
+        assert {r["status"] for r in st.tables["semasa_telegram_inbox"]} == {"done"}, "a refused one is not read again every run"
+    assert faq_sources.group_allowed(None, -200) and faq_sources.group_allowed({}, -200)
+
+
 def test_telegram_run_stores_answers_confirms_updates_and_never_doubles_a_reply(monkeypatch):
     q = _tg(1, 10, Q_TEXT)["message"]
     batches = [[_tg(1, 10, Q_TEXT), _tg(2, 11, "Sijil memaparkan alamat kilang pengeluar.", reply_to=q)],

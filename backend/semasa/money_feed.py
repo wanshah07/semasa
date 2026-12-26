@@ -11,6 +11,9 @@ owner is not certain is needs_check until Wan confirms it; once he has confirmed
 follows (`learn`). bills.py then ticks off what was paid. settings.transactions_state keeps when it ran, what it could not read,
 what it has already told Wan and the lines for the next morning report.
 
+A mail is believed only when Gmail confirmed who sent it (money_mail.verified, 26 Dec 2026). Any
+other is still loaded, but waits for Wan's tap (bills.UNPROVEN in its notes), teaches nothing and ticks nothing until then.
+
 The public log prints counts only: never a shop, a name, an amount or an address."""
 
 from __future__ import annotations
@@ -35,8 +38,8 @@ TABLE = "semasa_transactions"
 OVERLAP = timedelta(days=3)  # read again this far back: a mail can arrive late, and the same mail is never loaded twice
 FIRST = timedelta(days=10)
 LONGEST = timedelta(days=60)
-PAGE = 14  # mails a cell: the workbench prints 36,000 characters at most
-PAGES = 25
+PAGE = 11  # mails a cell: the workbench prints 36,000 characters at most
+PAGES = 32
 # shops whose next payment says nothing about this one: each is asked
 ASK_ALWAYS = re.compile(r"tidak dinamakan|ditutup bank|duitnow|curlec|lalamove|akaun sendiri", re.I)
 PETROL = re.compile(r"shell|petronas|petron|caltex|bhp", re.I)
@@ -52,16 +55,25 @@ def _plain(s):
     s = _re.sub(r"(?s)<!--.*?-->", " ", s); s = _re.sub(r"(?s)<[^>]+>", " ", s); s = _h.unescape(s)
     s = _re.sub(r"https?://\\\\S+", "", s); s = _re.sub("[\\\\u200b-\\\\u200f\\\\u034f\\\\u00ad\\\\ufeff\\\\u2007]", "", s)
     return " ".join(s.split())
-a = {"query": P["query"], "max_results": P["n"], "include_payload": False}
-if P.get("page"): a["page_token"] = P["page"]
-d, e = call("GMAIL_FETCH_EMAILS", a, P["account"])
+def _head(m, name):
+    p = m.get("payload")
+    for h in (p.get("headers") if isinstance(p, dict) else None) or []:
+        if isinstance(h, dict) and str(h.get("name") or "").lower() == name: return " ".join(str(h.get("value") or "").split())
+    return ""
+# the headers come with the payload; if that answer is refused or has lost the words of the mails, the plain one is read instead
+for full in (True, False):
+    a = {"query": P["query"], "max_results": P["n"], "include_payload": full}
+    if P.get("page"): a["page_token"] = P["page"]
+    d, e = call("GMAIL_FETCH_EMAILS", a, P["account"])
+    d = (d or {}).get("data") or {}
+    got = d.get("messages") or []
+    if not e and (not got or any(m.get("messageText") for m in got)): break
 if e: raise RuntimeError(f"gmail: {e}")
-d = (d or {}).get("data") or {}
 OUT["mails"] = []
-for m in d.get("messages") or []:
-    s = str(m.get("sender") or "")
-    f = _re.search(r"<([^<>\\\\s]+@[^<>\\\\s]+)>", s) or _re.search(r"([\\\\w.+-]+@[\\\\w.-]+)", s)
-    OUT["mails"].append({"id": m.get("messageId"), "at": m.get("messageTimestamp"), "sender": (f.group(1) if f else s).lower(),
+for m in got:
+    OUT["mails"].append({"id": m.get("messageId"), "at": m.get("messageTimestamp"),
+                         "sender": (_head(m, "from") or str(m.get("sender") or ""))[:200],
+                         "auth": _head(m, "authentication-results")[:900],
                          "subject": str(m.get("subject") or "")[:200], "text": _plain(m.get("messageText"))[:1800]})
 OUT["next"] = d.get("nextPageToken") or ""
 """.replace("\\\\", "\\")
@@ -232,7 +244,9 @@ def run(store: Any, gmail: Any = None, now: datetime | None = None, dry: bool = 
         gmail = Gmail(key, session=requests.Session())
     rows: list[dict[str, Any]] = []
     notices: list[dict[str, Any]] = []
-    out: dict[str, Any] = {"mails": 0, "new": 0, "to_check": 0, "bills": 0, "unread_boxes": 0}
+    doubts: list[dict[str, Any]] = []  # bills in a mail whose sender could not be confirmed
+    signed = 0  # mails that came with Gmail's own verdict on the sender
+    out: dict[str, Any] = {"mails": 0, "new": 0, "to_check": 0, "bills": 0, "unread_boxes": 0, "unproven": 0}
     health = {str(b["n"]): dict((state.get("boxes") or {}).get(str(b["n"])) or {}) for b in boxes}
     for box in boxes:
         n = str(box["n"])
@@ -247,6 +261,9 @@ def run(store: Any, gmail: Any = None, now: datetime | None = None, dry: bool = 
         health[n] = {"ok": now.isoformat(), "error": ""}
         out["mails"] += len(mails)
         for m in mails:
+            m = {**m, "sender": money_mail.address(m.get("sender"))}
+            sure = money_mail.verified(m)
+            signed += bool(m.get("auth"))
             try:
                 found = money_mail.parse(m, own)
             except Exception as exc:  # noqa: BLE001 - one odd mail must not cost the rest
@@ -254,8 +271,10 @@ def run(store: Any, gmail: Any = None, now: datetime | None = None, dry: bool = 
                 continue
             for i, r in enumerate(found):
                 if r["kind"] == "bill":
-                    notices.append(r)
+                    (notices if sure else doubts).append(r)
                 else:
+                    if not sure:
+                        r = {**r, "needs_check": True, "notes": f"{bills.UNPROVEN} {r['notes']}".strip()}
                     ref = f"{n}{m['id']}" + (f".{i + 1}" if i else "")
                     rows.append({**r, "source_ref": ref, "mailbox": str(box.get("label") or n), "_at": m["at"]})
     floor = bills.add_days(min([r["tx_date"] for r in rows] + [today]), -2)
@@ -265,7 +284,11 @@ def run(store: Any, gmail: Any = None, now: datetime | None = None, dry: bool = 
     if refs := [r["source_ref"] for r in rows if r["source_ref"] not in loaded]:
         more = store.table(TABLE).select("source_ref").in_("source_ref", refs).execute().data or []
         loaded |= {str(x["source_ref"]) for x in more}
-    fresh, fixes = tidy([r for r in rows if r["source_ref"] not in loaded], [x for x in have if str(x["tx_date"]) >= floor])
+    unread = [r for r in rows if r["source_ref"] not in loaded]
+    near = [x for x in have if str(x["tx_date"]) >= floor]
+    # a payment nobody vouched for never pushes a real one out, and never corrects one: it is compared last, and only for itself
+    fresh, fixes = tidy([r for r in unread if not bills.unproven(r)], [x for x in near if not bills.unproven(x)])
+    fresh += tidy([r for r in unread if bills.unproven(r)], [*near, *fresh])[0]
     subs = store.table(db.SUBSCRIPTIONS).select("*").execute().data or []
     links = 0
     for x in have:  # a payment loaded before this existed, whose words carry a bill's own account number
@@ -274,14 +297,27 @@ def run(store: Any, gmail: Any = None, now: datetime | None = None, dry: bool = 
             links += 1
     ready = []
     for r in fresh:
-        r = learn(r, have)
+        r = r if bills.unproven(r) else learn(r, have)
         s = bills.match(r, subs) if r["direction"] == "out" else None
         ready.append({**r, "subscription_id": s["id"] if s else None})
-    for b in notices:
+    for b in [*notices, *doubts]:
         s = bills.match({"_account": b["account"], "_vendor": b["vendor"]}, subs)
         b["_sub"] = s["id"] if s else None
     told = set(state.get("told") or [])
     patches, say = bills.settle(subs, [*have, *ready], notices, today, told)
+    say += bills.doubtful(subs, doubts, told)
+    out["unproven"] = sum(1 for r in ready if bills.unproven(r))
+    blind = f"blind:{today[:7]}"
+    if (out["unproven"] or doubts) and not signed and blind not in told:  # not one forged mail: no verdict came at all
+        say.append(
+            {
+                "key": blind,
+                "bm": "⚠️ Gmail tidak memberi Semasa keputusan semakan pengirim, jadi setiap bayaran daripada e-mel menunggu "
+                "anda sahkan dan bil tidak ditanda sendiri. Beritahu Claude.",
+                "en": "⚠️ Gmail gave Semasa no verdict on who sent the mail, so every payment from an e-mail waits for you and no "
+                "bill ticks itself. Tell Claude.",
+            }
+        )
     out.update(
         new=len(ready), to_check=sum(1 for r in ready if r["needs_check"]), bills=len(patches), fixed=len(fixes), linked=links
     )

@@ -100,16 +100,25 @@ Anything that must never be lost belongs in a **pinned note**, not in the conver
 words and can drop detail, so a fact that matters should be pinned.
 
 **Tools** (the model decides when to use them, at most 4 rounds a message):
-- `fetch_url` reads one public https page: the Semasa site, NPRA, JAKIM, EUR-Lex, a link Wan pastes. It refuses IP
+- `fetch_url` reads one public https page, and only an address Wan wrote in this conversation or one `search_web` returned
+  in the same turn (*Where a turn may go*, below). It refuses IP
   addresses, internal names, odd ports and logins, checks every address the name resolves to, and re-checks each
   redirect. PDFs and Word files are not read yet.
 - `search_web` needs a Brave Search API key: `supabase secrets set BRAVE_API_KEY=<key> --project-ref mwaocnbgvbkhovktgods`.
-  Without it the tool says it is not installed and the chat uses `fetch_url` instead.
+  Without it the tool says it is not installed, and the chat can only open links Wan pastes.
 - `query_semasa` reads these tables only, read only, through Wan's own login (row-level security): `semasa_ideas`,
-  `semasa_posts`, `semasa_watch`, `semasa_faqs`, `semasa_log`, `semasa_publish_log`, `isu_semasa_trends`. Not "any
-  database": the project is shared with another app, and keys and secrets are never listed.
+  `semasa_posts`, `semasa_watch`, `semasa_faqs`, `semasa_publish_log`, `isu_semasa_trends`. Not "any
+  database": the project is shared with another app, and keys and secrets are never listed. Not `semasa_log` (since
+  26 Dec 2026): the Log tab shows it.
 - `remember` saves a note, and only when Wan's own message asks for it ("ingat ...", "remember ..."). A web page or a
   search result cannot make the chat write a note.
+
+**Where a turn may go** (26 Dec 2026). The model never makes up an address (`logic.js newReach`, `mayOpen`, `mayFollow`):
+- it opens only an address Wan wrote in this conversation, or one `search_web` returned in this turn, the same down to the
+  query string. A link inside a page it read is not enough: Wan pastes it, or it is searched for;
+- once `query_semasa` or `search_chats` has run, only Wan's own addresses are left, and `search_web` is closed for the rest
+  of the turn, because a query leaves Semasa too. `search_faq` does not count: that list is already shared;
+- a redirect may stay on the same site or go to an address the turn may open. Another site is refused and named.
 
 Everything a page, a search or a table returns is handed to the model marked as untrusted data, because a page can
 contain instructions aimed at the model. The check button now also says whether the model accepts tools and whether

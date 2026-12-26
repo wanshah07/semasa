@@ -1,7 +1,7 @@
 // The Telegram webhook's decisions (supabase/functions/semasa-telegram/logic.js): only Telegram with our secret gets in,
 // only the linked account wakes the worker, a one-time code is recognised, and the instant reply never needs the bot token.
 import assert from "node:assert/strict";
-import { fastGatesFor, inboxRow, instantReply, kindOf, linkCode, sameSecret } from "../supabase/functions/semasa-telegram/logic.js";
+import { fastGatesFor, groupAllowed, inboxRow, instantReply, kindOf, linkCode, sameSecret } from "../supabase/functions/semasa-telegram/logic.js";
 
 const priv = (text, from = 111) => ({ update_id: 1, message: { message_id: 5, chat: { id: from, type: "private" }, from: { id: from }, text } });
 const group = { update_id: 2, message: { message_id: 6, chat: { id: -100, type: "supergroup", title: "Halal" }, from: { id: 7 }, text: "Soalan?" } };
@@ -34,6 +34,12 @@ assert.equal(inboxRow(priv("hi", 999), "private", false).status, "skipped");
 assert.equal(inboxRow(priv("hi", 999), "private", false).note, "not the linked account");
 assert.equal(inboxRow(group, "group", false).status, "new");
 assert.equal(inboxRow(tap(999), "callback", false).status, "skipped");
+// a list of groups in the settings row `telegram` keeps a stranger's group out; no list is every group, as before
+assert.equal(groupAllowed({ groups: ["-100"] }, -100), true);
+assert.equal(groupAllowed({ groups: [-100] }, -200), false);
+for (const none of [null, {}, { groups: [] }, { groups: [" "] }, { groups: "-100" }]) assert.equal(groupAllowed(none, -200), true);
+const shut = inboxRow(group, "group", false, false);
+assert.deepEqual([shut.status, shut.note, shut.payload], ["skipped", "group not on the list", { update_id: 2 }], "and none of its words are kept");
 assert.deepEqual(Object.keys(inboxRow(group, "group", false)).sort(), ["chat_id", "from_id", "kind", "note", "payload", "status", "update_id"]);
 
 // instant replies: a method in the response body, never the token

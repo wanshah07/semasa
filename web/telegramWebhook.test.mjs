@@ -8,6 +8,7 @@ let writes=[];
 let pending=null;
 let busy=false;
 let duplicate=false;
+let groups=null;
 const link={telegram_user_id:111,user_id:'user-1',username:'Wan'};
 const db={from(table){
   const q={ table, key:null, op:'select', row:null,
@@ -18,7 +19,7 @@ const db={from(table){
     result(single=false){
       if(this.op==='upsert')return {data:single?(duplicate?null:{id:77}):[],error:null};
       if(table==='semasa_telegram_link')return {data:link,error:null};
-      if(table==='semasa_settings')return {data:{value:this.key==='telegram_chat'?{pending}:{}},error:null};
+      if(table==='semasa_settings')return {data:{value:this.key==='telegram_chat'?{pending}:this.key==='telegram'&&groups?{groups}:{}},error:null};
       if(table==='semasa_telegram_inbox')return {data:busy?[{id:1}]:[],error:null};
       return {data:[],error:null};
     },
@@ -132,3 +133,14 @@ reply=await (await handler(request(tapOf('m:home')))).json();
 assert.deepEqual(reply,{ok:true},'a tap delivered twice is drawn once');
 duplicate=false;
 console.log('telegram webhook: menu taps redraw here, actions and ordering stay with the worker: ok');
+
+// ---- 26 Dec 2026: only the groups Wan listed (settings row `telegram`, `groups`) feed the FAQ; no list is every group, as before
+const inGroup=(id)=>({update_id:300,message:{message_id:7,from:{id:5},chat:{id,type:'supergroup',title:'G'},text:'Soalan halal?'}});
+for (const [list,id,want] of [[null,-200,'new'],[[-100],-100,'new'],[[-100],-200,'skipped']]) {
+  groups=list;writes=[];
+  assert.deepEqual(await (await handler(request(inGroup(id)))).json(),{ok:true},'a group is never answered');
+  assert.equal(writes.at(-1).status,want);
+  assert.equal(JSON.stringify(writes.at(-1)).includes('Soalan'),want==='new');
+}
+groups=null;
+console.log('telegram webhook: only listed groups are read: ok');

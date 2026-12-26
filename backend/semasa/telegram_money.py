@@ -475,7 +475,12 @@ def card(store: Any, bm: bool, after: str = "", say: str = "", picking: str = ""
 
 def _alike(r: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     keys = ("merchant", "direction", "category", "business_id")
-    return [x for x in rows if all(x.get(k) == r.get(k) for k in keys) and float(x.get("amount") or 0) > 0]
+    doubtful = bills.unproven(r)  # one tap never confirms a doubtful payment together with real ones
+    return [
+        x
+        for x in rows
+        if all(x.get(k) == r.get(k) for k in keys) and float(x.get("amount") or 0) > 0 and bills.unproven(x) == doubtful
+    ]
 
 
 def start_check(store: Any, bot: Any, chat: int, mid: int = 0, foot: list[dict[str, str]] | None = None) -> str:

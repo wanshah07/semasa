@@ -171,6 +171,24 @@ class WebhookActive(RuntimeError):
 TG_INBOX = "semasa_telegram_inbox"
 
 
+def group_allowed(setting: Any, chat_id: Any) -> bool:
+    """May this group feed the FAQ? `setting` is the settings row `telegram`; its `groups` lists the chat ids. Anyone can add
+    a bot to a group of their own, so with a list only those count; with none every group does, as before 26 Dec 2026. The webhook
+    has the same rule (semasa-telegram/logic.js groupAllowed)."""
+    got = setting.get("groups") if isinstance(setting, dict) else None
+    ids = {str(x).strip() for x in got if str(x).strip()} if isinstance(got, list) else set()
+    return not ids or str(chat_id) in ids
+
+
+def _groups(store: Any) -> dict[str, Any]:
+    got = store.table("semasa_settings").select("value").eq("key", "telegram").limit(1).execute().data or []
+    return got[0]["value"] if got and isinstance(got[0].get("value"), dict) else {}
+
+
+def _from_allowed(setting: dict[str, Any], updates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [u for u in updates if group_allowed(setting, ((u.get("message") or {}).get("chat") or {}).get("id"))]
+
+
 def telegram_inbox(store: Any) -> int:
     """Group messages the webhook stored (semasa-telegram Edge Function, supabase/069), read once and marked done."""
     from datetime import UTC, datetime
@@ -182,7 +200,7 @@ def telegram_inbox(store: Any) -> int:
         return 0
     if not rows:
         return 0
-    questions, replies = parse_telegram([r["payload"] for r in rows])
+    questions, replies = parse_telegram(_from_allowed(_groups(store), [r["payload"] for r in rows]))
     n = insert_candidates(store, questions) + apply_replies(store, replies)
     store.table(TG_INBOX).update({"status": "done", "done_at": datetime.now(UTC).isoformat()}) \
         .in_("id", [r["id"] for r in rows]).execute()
@@ -235,7 +253,7 @@ def telegram_updates(store: Any, token: str, *, timeout: int = 25) -> int:
             raise RuntimeError(f"Telegram refused getUpdates: {why}")
         page = body.get("result") or []
         if page:
-            questions, replies = parse_telegram(page)
+            questions, replies = parse_telegram(_from_allowed(state, page))
             n += insert_candidates(store, questions) + apply_replies(store, replies)
             chats = dict(state.get("chats") or {})
             for u in page:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -21,8 +22,15 @@ OWN = {"names": ["Ali Bin Abu Contoh"], "emails": ["ali@contoh.my"], "book": ""}
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def mail(sender, subject, text, at="2027-01-09T05:00:00Z", mid="m1"):
-    return {"id": mid, "at": at, "sender": sender, "subject": subject, "text": text}
+def verdict(domain, dmarc="pass"):
+    return (f"mx.google.com; dkim=pass header.i=@{domain} header.s=s1 header.b=Ab1; spf=pass (google.com: domain of x@{domain} "
+            f"designates 192.0.2.1 as permitted sender) smtp.mailfrom=x@{domain}; dmarc={dmarc} (p=REJECT sp=REJECT dis=NONE) "
+            f"header.from={domain}")  # fmt: skip
+
+
+def mail(sender, subject, text, at="2027-01-09T05:00:00Z", mid="m1", auth=None):
+    auth = verdict(sender.rpartition("@")[2]) if auth is None else auth
+    return {"id": mid, "at": at, "sender": sender, "subject": subject, "text": text, "auth": auth}
 
 
 ATOME = "Dear X, We are pleased to inform you that your payment of RM{} for {} using your Atome Card ending in *1234 has been"
@@ -405,12 +413,124 @@ def test_the_search_asks_only_for_the_listed_senders_and_only_reads():
 
 
 def test_the_cell_really_runs_and_cleans_the_mail(capsys):
-    mails = [{"messageId": "m9", "messageTimestamp": "2027-01-01T00:00:00Z", "sender": '"pay@kl" <X@Contoh.my>', "subject": "S",
-              "messageText": "<style>p{}</style><p>Amount&nbsp;RM5.00</p> https://x.y/z"}]  # fmt: skip
-    env = {"run_composio_tool": lambda *a, **k: ({"data": {"messages": mails, "nextPageToken": ""}}, "")}
-    exec(compile(foryou.render(money_feed._CELL, {"query": "q", "n": 1, "account": "x"}), "cell", "exec"), env)  # noqa: S102
-    said = capsys.readouterr().out
-    assert '"sender": "x@contoh.my"' in said and "Amount RM5.00" in said and "https" not in said
+    m = {"messageId": "m9", "messageTimestamp": "2027-01-01T00:00:00Z", "sender": "X@Contoh.my", "subject": "S",
+         "messageText": "<style>p{}</style><p>Amount&nbsp;RM5.00</p> https://x.y/z"}  # fmt: skip
+    heads = [{"name": "Authentication-Results", "value": "mx.google.com;\r\n   dmarc=pass header.from=contoh.my"},
+             {"name": "From", "value": '"<alerts@gxbank.my>" <X@Contoh.my>'},
+             {"name": "Authentication-Results", "value": "mx.google.com; dmarc=pass header.from=gxbank.my"}]  # fmt: skip
+    full = {**m, "payload": {"headers": heads}}
+
+    def read(answer):
+        asked = []
+
+        def tool(_slug, args, **_k):
+            asked.append(args["include_payload"])
+            return answer(args["include_payload"])
+
+        code = foryou.render(money_feed._CELL, {"query": "q", "n": 1, "account": "x"})
+        exec(compile(code, "cell", "exec"), {"run_composio_tool": tool})  # noqa: S102
+        out = json.loads(capsys.readouterr().out.split(foryou._MARK)[1])
+        assert out["ok"], out
+        return out["out"]["mails"], asked
+
+    ok = lambda x: ({"data": {"messages": [x], "nextPageToken": ""}}, "")  # noqa: E731
+    (got,), asked = read(lambda _full: ok(full))
+    assert got["text"] == "Amount RM5.00" and money_mail.address(got["sender"]) == "x@contoh.my" and asked == [True]
+    assert got["auth"] == "mx.google.com; dmarc=pass header.from=contoh.my", "the topmost is Gmail's"
+    # the fuller answer refused, or come back without the words: the plain one is read, and the mail then waits for a tap
+    for broken in ((None, "too large"), ok({**full, "messageText": ""})):
+        (got,), asked = read(lambda payload, broken=broken: broken if payload else ok(m))
+        assert (got["text"], got["auth"], asked) == ("Amount RM5.00", "", [True, False])
+
+
+# ---- a forged mail (26 Dec 2026) -------------------------------------------------------------------------
+def test_the_name_in_front_of_an_address_is_never_the_address():
+    for raw in ('"<alerts@gxbank.my>" <x@evil.example>', "(alerts@gxbank.my) x@evil.example", "<a@gxbank.my> <x@evil.example>",
+                "alerts@gxbank.my, Bank <x@evil.example>"):  # fmt: skip
+        assert money_mail.address(raw) == "x@evil.example", raw
+    assert money_mail.address("Contoh, Sdn Bhd <Bil@Contoh.my>") == "bil@contoh.my"
+    assert money_mail.address("Bil <bil@contoh.my>") == money_mail.address("bil@contoh.my") == "bil@contoh.my"
+    assert money_mail.address("") == money_mail.address(None) == money_mail.address("Bank") == ""
+
+
+def test_only_gmails_own_verdict_on_a_known_domain_counts():
+    ok = lambda auth, sender="alerts@gxbank.my": money_mail.verified({"sender": sender, "auth": auth})  # noqa: E731
+    assert ok(verdict("gxbank.my")) and ok(verdict("time.com.my"), "no-reply@time.com.my")
+    assert ok(verdict("hongleong.com.my"), "transnotice@connect.hongleong.com.my"), "signed by the parent domain"
+    assert ok("mx.google.com; dkim=pass header.i=@gxbank.my header.s=a; spf=neutral smtp.mailfrom=x@m.example"), "no DMARC"
+    bad = {
+        "nothing to read": "",
+        "failed": verdict("gxbank.my", "fail"),
+        "another domain passed": verdict("evil.example"),
+        "someone else's server": verdict("gxbank.my").replace("mx.google.com", "mx.evil.example"),
+        "written in a comment": "mx.google.com; spf=pass (x; dmarc=pass header.from=gxbank.my) smtp.mailfrom=x@evil.example",
+        "written in a quoted name": 'mx.google.com; spf=pass smtp.mailfrom="a; dmarc=pass header.from=gxbank.my"@evil.example',
+        "two verdicts": verdict("gxbank.my") + "; dmarc=pass header.from=gxbank.my",
+        "cut short": "mx.google.com; dmarc=pass (p=REJECT header.from=gxbank.my",
+        "a look-alike": verdict("evilgxbank.my"),
+        "a public suffix": "mx.google.com; dkim=pass header.i=@com.my",
+    }
+    assert [k for k, v in bad.items() if ok(v)] == []
+    assert not ok(verdict("evil.example"), "pay@evil.example"), "really from evil.example, which is no biller"
+    assert not ok(verdict("evilsupabase.com"), "x@evilsupabase.com")
+    assert not ok("mx.google.com; dkim=pass header.i=@com.my", "no-reply@time.com.my")
+
+
+def test_a_forged_payment_waits_and_ticks_the_bill_only_after_wan_confirms_it():
+    st = money_store()
+    fake = mail("do-not-reply-mytnb@tnb.com.my", "Your Payment Was Successful", TNB, auth=verdict("evil.example"))
+    out = money_feed.run(st, Gmail({"a@contoh.my": [fake]}), NOW)
+    row, bill = st.tables[money_feed.TABLE][0], st.tables[db.SUBSCRIPTIONS][0]
+    assert (out["new"], out["to_check"], out["unproven"], out["bills"]) == (1, 1, 1, 0)
+    assert row["needs_check"] and row["notes"].startswith(bills.UNPROVEN) and bill["next_payment"] == "2027-01-04"
+    assert st.tables[bills.PLANS][0]["done_on"] == [] and state(st)["news"] == []
+    row["needs_check"] = False  # his tap
+    assert money_feed.run(st, Gmail({}), NOW)["bills"] == 1 and st.tables[db.SUBSCRIPTIONS][0]["next_payment"] == "2027-02-04"
+
+
+def test_a_name_pretending_to_be_the_biller_is_nobody():
+    st = money_store()
+    who = '"<do-not-reply-mytnb@tnb.com.my>" <x@evil.example>'
+    fake = mail(who, "Your Payment Was Successful", TNB, auth=verdict("evil.example"))
+    out = money_feed.run(st, Gmail({"a@contoh.my": [fake]}), NOW)
+    assert (out["new"], out["bills"], st.tables[money_feed.TABLE]) == (0, 0, [])
+
+
+def test_a_forged_mail_does_not_push_the_real_one_out_or_learn_from_it():
+    real = mail("no-reply@service.atome.my", "Transaction Confirmation: X", ATOME.format("26.80", "ZZQ TRADING"))
+    fake = {**real, "id": "m0", "auth": ""}
+    st = money_store()
+    st.tables[money_feed.TABLE] = [row("Zzq Trading", 9, f"2027-01-0{d}", id=f"h{d}", needs_check=False) for d in (2, 3)]
+    money_feed.run(st, Gmail({"a@contoh.my": [fake]}), NOW)
+    money_feed.run(st, Gmail({"a@contoh.my": [fake, real]}), NOW)
+    got = {r["source_ref"]: r["needs_check"] for r in st.tables[money_feed.TABLE] if r.get("source_ref")}
+    assert got == {"4m0": True, "4m1": False}
+
+
+def test_a_bill_from_an_unconfirmed_sender_changes_nothing_and_is_said_once():
+    s = sub("tnb", "TNB", next_payment="2027-01-04")
+    note = {"_sub": "tnb", "stated": "2027-01-05", "due": "2027-01-25", "amount": 900.0, "arrears": 0}
+    said = bills.doubtful([s], [note], set())
+    assert len(said) == 1 and "RM900.00" in said[0]["bm"] and "tidak diubah" in said[0]["bm"]
+    assert bills.doubtful([s], [note], {said[0]["key"]}) == []
+    assert bills.doubtful([{**s, "next_payment": "2027-01-25"}], [note], set()) == [], "it says what the bill already says"
+
+
+def test_no_verdict_at_all_is_said_once_a_month():
+    st = money_store()
+    box = Gmail({"a@contoh.my": [mail("do-not-reply-mytnb@tnb.com.my", "Your Payment Was Successful", TNB, auth="")]})
+    money_feed.run(st, box, NOW)
+    assert [x["key"] for x in state(st)["news"]] == ["blind:2027-01"]
+    st.tables[money_feed.TABLE].clear()
+    money_feed.run(st, box, NOW)
+    assert len(state(st)["news"]) == 1
+
+
+def test_one_tap_for_all_never_takes_a_doubtful_payment_with_the_real_ones():
+    good = {"id": "1", "merchant": "X", "direction": "out", "category": "lain", "business_id": None, "amount": 5}
+    good["needs_check"] = True
+    odd = {**good, "id": "2", "notes": bills.UNPROVEN}
+    assert [x["id"] for x in tm._alike(good, [good, odd])] == ["1"] and [x["id"] for x in tm._alike(odd, [good, odd])] == ["2"]
 
 
 def test_the_clock_the_workflow_and_the_worker_name_the_same_event():

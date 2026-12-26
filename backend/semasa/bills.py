@@ -21,6 +21,8 @@ from typing import Any
 from . import db
 
 PLANS = "semasa_plans"
+# the start of `notes` on a payment whose sender could not be confirmed (money_mail.verified): it waits for Wan's tap
+UNPROVEN = "Pengirim e-mel tidak dapat disahkan. Semak akaun bank dahulu."
 EARLY = {
     "daily": 0,
     "weekly": 3,
@@ -117,6 +119,11 @@ def dm(iso: str) -> str:
     return f"{iso[8:10]}/{iso[5:7]}"
 
 
+def unproven(row: dict[str, Any]) -> bool:
+    """A payment nobody has vouched for yet: not the mail, and not Wan. It ticks no bill until he confirms it."""
+    return bool(row.get("needs_check")) and str(row.get("notes") or "").startswith(UNPROVEN)
+
+
 def settle(
     subs: list[dict[str, Any]], txs: list[dict[str, Any]], bills: list[dict[str, Any]], today: str, told: set[str] | None = None
 ) -> tuple[dict[str, dict[str, Any]], list[dict[str, str]]]:
@@ -138,6 +145,7 @@ def settle(
                 for t in txs
                 if str(t.get("subscription_id") or "") == str(sub["id"])
                 and t.get("direction") == "out"
+                and not unproven(t)
                 and str(t["tx_date"])[:10] >= add_days(today, -BACK_DAYS)
                 and str(t["tx_date"])[:10] > str(sub.get("last_paid") or "")[:10]
             ),
@@ -227,6 +235,26 @@ def settle(
         if patch:
             patches[str(sub["id"])] = patch
     return patches, say
+
+
+def doubtful(subs: list[dict[str, Any]], bills: list[dict[str, Any]], told: set[str]) -> list[dict[str, str]]:
+    """Bills in a mail whose sender could not be confirmed change nothing: Wan is told once, and looks for himself."""
+    by, say = {str(s["id"]): s for s in subs}, {}
+    for b in bills:
+        sub = by.get(str(b.get("_sub") or ""))
+        key = f"doubt:{b.get('_sub')}:{b['due']}"
+        if not sub or b["amount"] <= 0 or key in told or str(sub.get("next_payment") or "")[:10] == b["due"]:
+            continue
+        if str(sub.get("last_paid") or "")[:10] >= b["stated"]:
+            continue
+        say[key] = {
+            "key": key,
+            "bm": f"⚠️ E-mel bil {label(sub)}: {rm(b['amount'])}, bayar sebelum {dm(b['due'])}. Pengirimnya tidak dapat "
+            "disahkan, jadi Langganan tidak diubah. Semak di aplikasi atau laman syarikat itu, bukan melalui pautan dalam e-mel.",
+            "en": f"⚠️ {label(sub)} bill e-mail: {rm(b['amount'])}, pay by {dm(b['due'])}. Its sender could not be confirmed, so "
+            "the bill was not changed. Check in the company's own app or site, not through a link in the e-mail.",
+        }
+    return list(say.values())
 
 
 def _same(a: Any, b: Any) -> bool:

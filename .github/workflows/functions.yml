@@ -48,7 +48,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.8.0            # pinned: looking up "latest" was refused for rate limits (26 Dec 2026)
 
       # The Telegram webhook's secret header, derived from the bot token exactly as telegram_bot.webhook_secret does, so
       # there is no second secret to keep. Skipped (with a notice) while TELEGRAM_BOT_TOKEN is not set.

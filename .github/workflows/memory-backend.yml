@@ -37,7 +37,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.8.0            # pinned: looking up "latest" was refused for rate limits (26 Dec 2026)
 
       - name: Set MEMORY_API_KEY function secret
         run: supabase secrets set "MEMORY_API_KEY=$MEMORY_API_KEY" --project-ref "$PROJECT_REF" --yes

@@ -162,13 +162,15 @@ def tidy(new: list[dict[str, Any]], have: list[dict[str, Any]]) -> tuple[list[di
                 and r["tx_date"] == str(x["tx_date"])[:10]
                 and via == _via(x) == "card"
             ):
-                # the pump first holds RM200 (or a rounded figure), then the real amount comes: the later mail is the payment
-                if _eq(x["amount"], 200) or abs(float(x["amount"]) - float(r["amount"])) < 0.05:
-                    if x in kept:
-                        kept.remove(x)
-                    else:
-                        fixes.append((x, {"amount": r["amount"]}))
-                        drop = True
+                # the pump first holds RM200 (or a rounded figure), then the real amount comes: the hold is never a payment
+                close = abs(float(x["amount"]) - float(r["amount"])) < 0.05
+                if x in kept and (_eq(x["amount"], 200) or close):
+                    kept.remove(x)  # in order of arrival, so this one is the later
+                elif _eq(r["amount"], 200) or close:
+                    drop = True
+                elif _eq(x["amount"], 200):
+                    fixes.append((x, {"amount": r["amount"]}))
+                    drop = True
             elif r["direction"] == x["direction"] == "out" and {via, _via(x)} in ({"receipt", "card"}, {"receipt", "bank"}):
                 same = _first(name) and (_first(name) in other or _first(other) in name)
                 if same and (_eq(r["amount"], x["amount"]) or r["currency"] != x.get("currency")):

@@ -145,6 +145,7 @@ def test_the_pumps_hold_gives_way_to_the_real_amount():
     )
     assert money_feed.tidy([hold, real], [])[0] == [real]
     assert money_feed.tidy([real], [{**hold, "id": "h"}]) == ([], [({**hold, "id": "h"}, {"amount": 33.17})])
+    assert money_feed.tidy([hold], [{**real, "id": "r"}]) == ([], []), "a hold read after the real amount is loaded"
     a, b = (
         row("Shell", 40, _via="card", method="Atome Card"),
         row("Shell", 12, _via="card", method="Atome Card", _at="2027-01-09T09:00:00Z"),

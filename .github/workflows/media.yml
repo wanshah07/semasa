@@ -1,13 +1,14 @@
 name: Generate media
 
 # One run = Flow A ideas first (headline → draft + picture jobs), then every pending media job.
-# Woken by the database (repository_dispatch) within seconds; the 15-minute poll is the net.
+# Woken by the database (repository_dispatch) within seconds; the database's clock looks again every 10 minutes (supabase/097), and the hourly
+# schedule is the net under both.
 
 on:
   repository_dispatch:
     types: [media_pending]
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "10 * * * *"
   workflow_dispatch:
     inputs:
       only_id:

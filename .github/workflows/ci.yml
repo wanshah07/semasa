@@ -1,14 +1,43 @@
 name: CI
 
+# Every commit was tested up to three times (26 Dec 2026, 208 minutes a day): on the branch's push, on its pull request, and again on
+# main after the merge. Now a branch is tested by its pull request, a newer push to it stops the older run, and main is tested
+# only when its files are not exactly the ones that pull request passed with.
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  already-tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      skip: ${{ steps.ask.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/skip_repeat.py tests
+
   backend:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -25,6 +54,8 @@ jobs:
       - run: pytest
 
   web:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:

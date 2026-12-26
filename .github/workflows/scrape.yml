@@ -21,8 +21,28 @@ permissions:
   contents: read
 
 jobs:
+  # GitHub's schedule is the spare: it does the work only when the database's clock did not (26 Dec 2026: both ran, six scrapes a day)
+  spare:
+    if: github.event_name == 'schedule' && github.repository != 'wanshah07/argus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.ask.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/skip_repeat.py spare 8.5
+
   scrape:
-    if: github.repository != 'wanshah07/argus'
+    needs: spare
+    if: ${{ !cancelled() && github.repository != 'wanshah07/argus' && needs.spare.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:

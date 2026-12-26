@@ -38,7 +38,7 @@ export default function PlannerCash({ data, cash, saveCash, loading, busy, go })
   };
   const dropExtra = (id) => saveCash({ ...cash, extras: (cash.extras || []).filter((x) => x.id !== id) });
   const dip = f.start && f.days.find((d) => d.balance < floor);
-  const why = { completion: t("dibayar apabila kerja siap", "paid when the job is done"), late: t("sudah lewat, tarikh bayaran tidak pasti", "already late, no sure date"), price: t("nilai RM tidak diketahui", "no RM figure") };
+  const why = { completion: t("dibayar apabila kerja siap", "paid when the job is done"), late: t("sudah lewat, tarikh bayaran tidak pasti", "already late, no sure date"), price: t("nilai RM tidak diketahui", "no RM figure"), quiet: t("tiada resit lagi; mungkin sudah berhenti", "no receipt any more; it may have stopped") };
   if (loading) return <p className="p-6 text-sm text-muted">{t("Membaca transaksi…", "Reading the transactions…")}</p>;
   const shown = all ? f.items : f.items.slice(0, 14);
   const signed = (n) => `${n < 0 ? "−" : "+"}${rm(Math.abs(n))}`;

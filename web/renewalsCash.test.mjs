@@ -71,6 +71,12 @@ await t("money that may not come is listed, never counted", () => {
   assert.deepEqual(f.left.filter((x) => x.kind === "invoice").map((x) => [x.why, x.amount]), [["late", 1000], ["completion", 600]]);
   assert.ok(f.left.some((x) => x.why === "price"));
 });
+await t("one missed bill is owed once, and an automatic charge that went quiet is asked about", () => {
+  const cash = { balance: 0, as_of: TODAY, living: 0 };
+  assert.equal(forecast({ today: TODAY, days: 5, cash, subs: [SUB({ next_payment: "2026-10-20" })] }).at[30], -100, "not three months of arrears");
+  const f = forecast({ today: TODAY, days: 60, cash, subs: [SUB({ id: "q", auto_pay: true, next_payment: "2026-10-20" }), SUB({ id: "z", amount: 0 })] });
+  assert.equal(f.items.length, 0); assert.deepEqual(f.left.map((x) => x.why), ["quiet", "price"], "each named once");
+});
 await t("the report warns on a Monday, or when it is a week away, and never without a typed balance", () => {
   const cash = { balance: 500, as_of: TODAY, living: 0, floor: 450 }, far = [SUB({ next_payment: "2027-01-28" })], near = [SUB({ next_payment: "2027-01-14" })];
   assert.equal(cashLine({ today: TODAY, cash, subs: far }), ""); assert.match(cashLine({ today: "2027-01-11", cash: { ...cash, as_of: "2027-01-11" }, subs: far }), /RM400.*RM450.*28\/01/);

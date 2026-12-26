@@ -93,6 +93,7 @@ export function collect({ from, to, today, plans = [], posts = [], subs = [], do
     const d = day(x.due_date);
     if (!d || !OPEN.includes(x.status) || !["invoice", "quotation"].includes(x.kind)) continue;
     const inv = x.kind === "invoice";
+    if (inv && x.payment?.on_completion === true) continue;  // the rest is due when the job is done, not on a date (billing.js onCompletion)
     if (!inv && d < today) continue;                         // a quotation that has run out is not late work
     put({ id: `doc-${x.id}`, ref: x.id, kind: "invoice", date: d, bm: inv ? `Invois ${x.number || ""} perlu dibayar klien` : `Sebut harga ${x.number || ""} tamat`, en: inv ? `Invoice ${x.number || ""} due from the client` : `Quotation ${x.number || ""} expires`,
       who: x.client?.company || x.client?.name || "", amount: left(x), currency: x.currency || "MYR", state: inv ? late(d) : "open", tab: x.business_id === "valorith" ? "bil-valorith" : "bil" });

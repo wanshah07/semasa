@@ -44,12 +44,17 @@ export function forecast({ today, days = 90, cash = {}, subs = [], docs = [], re
   const to = addDays(today, days), start = startBalance(cash, txs, today), usual = usualSpending(txs, today);
   const living = cash?.living === "" || cash?.living == null ? usual.monthly : Number(cash.living) || 0;
   const items = [], left = [];
+  // charged by itself, and no receipt for over a week after its date: it has probably stopped, so it is asked about, not counted
+  const quiet = new Set(subs.filter((s) => s.status === "active" && s.auto_pay && day(s.next_payment) && daysBetween(day(s.next_payment), today) > 7).map((s) => s.id));
+  for (const s of subs) if (quiet.has(s.id)) left.push({ id: `quiet-${s.id}`, bm: s.vendor, en: s.vendor, who: s.name || "", kind: "bill", why: "quiet" });
   const put = (e) => { if (e.amount) items.push({ ...e, amount: r2(e.amount) }); };
   for (const e of collect({ from: addDays(today, -120), to, today, subs, docs, renewals })) {
+    if (e.kind === "bill" && quiet.has(e.ref)) continue;                       // named once in `left` below
+    if (e.kind === "bill" && e.later && e.date < today) continue;              // one missed date is owed, not every month since
     if (e.client) continue;                                                  // a client pays for their own
     const late = e.date < today, base = { id: e.id, date: late ? today : e.date, bm: e.bm, en: e.en, who: e.who, kind: e.kind, late, was: e.date };
     if (e.kind === "bill" || e.kind === "renewal") {
-      if (e.amount == null) { if (e.kind === "bill" || e.date >= today) left.push({ ...base, why: "price" }); }
+      if (!e.amount) { if (!left.some((x) => x.ref === e.ref)) left.push({ ...base, ref: e.ref, why: "price" }); }
       else put({ ...base, amount: -e.amount });
     } else if (e.kind === "invoice" && e.amount && e.id.startsWith("doc-") && (docs.find((d) => d.id === e.ref) || {}).kind === "invoice") {
       if (e.currency !== "MYR") left.push({ ...base, amount: e.amount, why: "price" });

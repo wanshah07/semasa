@@ -25,6 +25,7 @@ EARLY = {
     "daily": 0,
     "weekly": 3,
     "monthly": 20,
+    "quarterly": 45,
     "yearly": 120,
     "one_time": 4000,
 }  # paid this many days before the date still counts for it
@@ -43,7 +44,7 @@ def add_days(iso: str, n: int) -> str:
 
 
 def next_date(iso: str, cycle: str) -> str | None:
-    step = {"daily": (0, 1), "weekly": (0, 7), "monthly": (1, 0), "yearly": (12, 0)}.get(cycle)
+    step = {"daily": (0, 1), "weekly": (0, 7), "monthly": (1, 0), "quarterly": (3, 0), "yearly": (12, 0)}.get(cycle)
     if not iso or not step:
         return None
     return add_months(iso, step[0]) if step[0] else add_days(iso, step[1])

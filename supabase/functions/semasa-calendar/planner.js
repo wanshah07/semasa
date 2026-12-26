@@ -32,6 +32,7 @@ function nth(start, cycle, n) {
   if (cycle === "daily") return addDays(start, n);
   if (cycle === "weekly") return addDays(start, 7 * n);
   if (cycle === "monthly") return addMonths(start, n);
+  if (cycle === "quarterly") return addMonths(start, 3 * n);
   if (cycle === "yearly") return addMonths(start, 12 * n);
   return n === 0 ? start : null;
 }

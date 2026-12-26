@@ -20,7 +20,7 @@ import { Input, Label, Modal, Select, TextArea } from "../components/ui/Field";
 const today = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);   // Malaysia's calendar day
 
 export const CYCLE_WORDS = {
-  daily: ["Harian", "Daily"], weekly: ["Mingguan", "Weekly"], monthly: ["Bulanan", "Monthly"], yearly: ["Tahunan", "Yearly"], one_time: ["Sekali", "One-time"],
+  daily: ["Harian", "Daily"], weekly: ["Mingguan", "Weekly"], monthly: ["Bulanan", "Monthly"], quarterly: ["Setiap 3 bulan", "Every 3 months"], yearly: ["Tahunan", "Yearly"], one_time: ["Sekali", "One-time"],
 };
 const STATUS_WORDS = { active: ["Aktif", "Active"], paused: ["Dijeda", "Paused"], ended: ["Tamat", "Ended"] };
 const CATEGORY_WORDS = {

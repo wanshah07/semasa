@@ -1,7 +1,7 @@
 // Perancang: the calendar every reader shares (supabase/functions/semasa-calendar/planner.js) and the page's own helpers. Made-up data only.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { nextDate } from "./src/lib/subscriptions.js";
+import { CYCLES, markPaid, monthlyEquivalent, nextDate } from "./src/lib/subscriptions.js";
 import { DEFAULT_FEED, KINDS, addDays, addMonths, blankPlan, collect, digestLines, feedUrl, monthBars, monthGrid, movedPlan, newToken, occurrences, onDay, planRow, ticked, toIcs, undated, validatePlan, webcal } from "./src/lib/planner.js";
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error("FAIL:", name); throw e; } };
@@ -105,4 +105,10 @@ t("the link: 192 random bits, and the function takes exactly that shape", () => 
   assert.ok(new RegExp(/\/\\\/\(\[a-f0-9\]\{48\}\)/).test(fn)); assert.ok(!/console\.(log|error)\([^)]*(token|feed|req\.url)/.test(fn), "the token is never logged");
   const wf = readFileSync(new URL("../.github/workflows/functions.yml", import.meta.url), "utf8"); assert.match(wf, /semasa-calendar\) extra="--no-verify-jwt"/);
 });
+{ // a bill every three months: the same dates on Langganan, in the calendar and in backend/semasa/bills.py
+  assert.ok(CYCLES.includes("quarterly")); assert.equal(monthlyEquivalent(150, "quarterly"), 50);
+  assert.deepEqual(occurrences("2026-11-30", "quarterly", "2026-11-01", "2027-06-30"), ["2026-11-30", "2027-02-28", "2027-05-30"]);
+  assert.equal(markPaid({ cycle: "quarterly", next_payment: "2026-11-30" }, "2026-12-02").next_payment, "2027-02-28");
+  for (const c of CYCLES.filter((x) => x !== "one_time")) assert.equal(occurrences("2026-01-05", c, "2026-01-06", "2027-12-31")[0], nextDate("2026-01-05", c), c);
+}
 console.log(`planner: ${n} checks passed`);

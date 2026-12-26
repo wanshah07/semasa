@@ -74,6 +74,8 @@ def myr(row: dict[str, Any]) -> float | None:
 def match(row: dict[str, Any], subs: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The bill this payment is for, or None. `_account` and `_vendor` come from money_mail; a row read back from the database has
     neither, and is matched only when an account number of ours stands in its own words."""
+    if row.get("category") != "insurans":  # a number plate is on the garage's bill too: only insurance pays the insurance
+        subs = [s for s in subs if s.get("category") != "insurance"]
     account = _norm(row.get("_account"))
     if account:
         hit = [s for s in subs if _norm(s.get("account_ref")) == account]

@@ -579,7 +579,7 @@ def parse(mail: dict[str, Any], own: dict[str, Any] | None = None) -> list[dict[
     if sender == "noreply@midtrans.com" and "terima kasih" in subject.lower():
         raw = _find(r"Total Pembayaran IDR ([\d.]+)", text).replace(".", "")
         return tx(
-            _find(r"Anda - (.+?) - ", subject) or "Midtrans",
+            f"{_find(r'Anda - (.+?) - ', subject) or 'Kedai'} (Midtrans)",
             float(raw) if raw else None,
             currency="IDR",
             reference=_find(r"ID Pesanan (\w+)", text),

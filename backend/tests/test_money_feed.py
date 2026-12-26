@@ -203,9 +203,16 @@ def test_a_payment_goes_to_the_account_it_names_and_never_to_the_other_line():
     claude = sub("c", "Anthropic", "Claude", amount=108, currency="USD", amount_myr=457.0)
     assert bills.match(row("Anthropic", 472, _vendor="anthropic"), [claude])["id"] == "c"
     assert bills.match(row("Anthropic", 40, _vendor="anthropic"), [claude]) is None, "a small top-up is not the subscription"
-    car = sub("car", "BJAK", "Kereta", account_ref="ABC1234", cycle="yearly")
-    assert bills.match(row("Policystreet", 900, _vendor="policystreet", _account="ABC1234"), [car])["id"] == "car"
-    assert bills.match(row("PolicyStreet", 900, description="Car insurance for ABC1234"), [car])["id"] == "car"
+    car = sub("car", "BJAK", "Kereta", account_ref="ABC1234", cycle="yearly", category="insurance")
+    assert (
+        bills.match(row("Policystreet", 900, _vendor="policystreet", _account="ABC1234", category="insurans"), [car])["id"]
+        == "car"
+    )
+    assert (
+        bills.match(row("PolicyStreet", 900, description="Car insurance for ABC1234", category="insurans"), [car])["id"] == "car"
+    )
+    service = row("Bengkel", 495, description="Service ABC1234", category="pengangkutan")
+    assert bills.match(service, [car]) is None, "the garage names the same plate"
 
 
 def paid(i, day, amount, **kw):

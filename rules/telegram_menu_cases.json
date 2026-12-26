@@ -1093,7 +1093,7 @@
     [
      [
       "💸 Transaksi",
-      "url:https://semasa.example/#transaksi"
+      "cb:m:p:transaksi"
      ]
     ],
     [
@@ -1124,7 +1124,7 @@
     [
      [
       "💸 Transactions",
-      "url:https://semasa.example/#transaksi"
+      "cb:m:p:transaksi"
      ]
     ],
     [
@@ -2259,6 +2259,64 @@
      [
       "⬅ Technology",
       "cb:m:s:technology"
+     ],
+     [
+      "🏠 Menu",
+      "cb:m:home"
+     ]
+    ]
+   ]
+  },
+  {
+   "node": "p:transaksi",
+   "lang": "bm",
+   "text": "💸 Transaksi\nsemua wang masuk dan keluar\n\n↗ membuka halaman; yang lain dijawab di sini.",
+   "rows": [
+    [
+     [
+      "🧾 Semak transaksi",
+      "cb:a:semak"
+     ]
+    ],
+    [
+     [
+      "🔗 Buka halaman ini",
+      "url:https://semasa.example/#transaksi"
+     ]
+    ],
+    [
+     [
+      "⬅ Peribadi",
+      "cb:m:s:personal"
+     ],
+     [
+      "🏠 Menu",
+      "cb:m:home"
+     ]
+    ]
+   ]
+  },
+  {
+   "node": "p:transaksi",
+   "lang": "en",
+   "text": "💸 Transactions\nall money in and out\n\n↗ opens the page; the rest is answered here.",
+   "rows": [
+    [
+     [
+      "🧾 Check payments",
+      "cb:a:semak"
+     ]
+    ],
+    [
+     [
+      "🔗 Open this page",
+      "url:https://semasa.example/#transaksi"
+     ]
+    ],
+    [
+     [
+      "⬅ Personal",
+      "cb:m:s:personal"
      ],
      [
       "🏠 Menu",

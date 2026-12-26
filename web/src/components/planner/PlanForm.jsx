@@ -22,6 +22,7 @@ export default function PlanForm({ form, setForm, onSave, onDelete, busy }) {
           <label><Label>{t("Bahagian", "Area")}</Label><Select className="w-full" value={form.area} onChange={set("area")} options={opts(AREAS)} /></label>
           <label className="sm:col-span-2"><Label>{t("Nota", "Notes")}</Label><TextArea rows={2} value={form.notes || ""} onChange={set("notes")} /></label>
           {form.kind === "plan" && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={Boolean(form.is_goal)} onChange={set("is_goal")} /> {t("Kerja untuk matlamat utama", "Work for the main goal")}</label>}
+          {form.kind === "task" && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" data-remind checked={Boolean(form.remind)} onChange={set("remind")} /> {t("Ingatkan saya di Telegram pada masa itu", "Remind me on Telegram at that hour")}</label>}
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={Boolean(form.is_private)} onChange={set("is_private")} /> {t("Peribadi: kalendar telefon hanya tunjuk “Sibuk”", "Private: the phone calendar only says “Busy”")}</label>
           <div className="flex justify-between gap-2 sm:col-span-2">
             {form.id ? <Button type="button" variant="danger" disabled={busy} onClick={() => onDelete(form)}>{t("Padam", "Delete")}</Button> : <span />}

@@ -84,6 +84,7 @@ COMMANDS = [
     ("ralat", "Ralat dan idea gagal / errors and failed ideas"),
     ("kesihatan", "Masalah watchdog / open problems"),
     ("bil", "Invois belum dibayar / unpaid invoices"),
+    ("semak", "Semak transaksi / check payments"),
     ("idea", "Teks atau link jadi idea / text or a link as an idea"),
     ("menu", "Menu butang / the button menu"),
     ("help", "Senarai arahan / the commands"),
@@ -91,7 +92,8 @@ COMMANDS = [
 HELP = ("Semasa di Telegram 🤖\n\n" + "\n".join(f"/{c} · {d}" for c, d in COMMANDS) +
         "\n\nAtau taip sahaja, macam bercakap / or just type it:\n"
         "• tukar hook draf wet wipes jadi soalan\n• lukis semula yang ni (balas pada kad draf / reply to its card)\n"
-        "• pindah draf TiO2 ke 28 Dis 8 malam\n• buat poster pasal had paraben\n• apa cadangan pakar AI minggu ni?\n\n"
+        "• pindah draf TiO2 ke 28 Dis 8 malam\n• buat poster pasal had paraben\n• apa cadangan pakar AI minggu ni?\n"
+        "• ingatkan bayar cukai jalan 5 Jan 9 pagi\n• dah bayar Unifi mobile\n\n"
         "Lulus dan tolak tetap satu klik anda pada kad draf. / Approving stays your own tap.\n"
         "Hantar link untuk jadikan idea. / Send a link to make it an idea.")
 STREAM_WORDS = {"regulab": "ws.regulab", "linkedin": "LinkedIn"}
@@ -992,6 +994,9 @@ def handle_action(store: Any, bot: Bot, link: dict[str, Any], chat: int, mid: in
         elif name == "memori":
             text_, buttons = tt.memory_reply(store, link["user_id"])
             bot.send(chat, text_, buttons + [menu.back_row(lang, "memori", keep=True)])
+        elif name == "semak":                        # the payments that wait to be checked, one card at a time
+            from . import telegram_money
+            telegram_money.start_check(store, bot, chat, foot=home_row)
         else:                                        # draf: every stream
             show_drafts(store, bot, chat, now, lang=lang, foot=home_row)
         return f"menu {name}"
@@ -1046,6 +1051,9 @@ def handle_callback(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, A
     if kind == "ld":                                 # somebody asking in public for what we do: other words, replied, not a lead
         from . import leads
         return leads.tap(store, bot, chat, mid, rest, now)
+    if kind in ("mb", "rm", "tx"):                   # a bill, a reminder, a payment to check
+        from . import telegram_money
+        return telegram_money.tap(store, bot, link, chat, msg, kind, rest, now)
     if kind == "a":
         return handle_action(store, bot, link, chat, mid, rest, now)
     if kind == "c":
@@ -1364,6 +1372,9 @@ def handle_message(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, An
     if cmd in ("bil", "billing", "invois"):
         bot.send(chat, billing_text(store))
         return "billing"
+    if cmd in ("semak", "transaksi"):
+        from . import telegram_money
+        return telegram_money.start_check(store, bot, chat)
     if not cmd and text:
         done = talk.handle(store, bot, link, row, text, llm_factory, now)      # a request, not a question (Wan, 23 Dec 2026)
         if done:
@@ -1570,6 +1581,7 @@ def run(store: Any, bot: Bot | None = None, now: datetime | None = None, llm_fac
             .eq("id", row["id"]).execute()
     out["came_back"] = follow_up(store, bot, link, now)
     if push:
+        out["reminders"] = reminders(store, bot, link, now)
         out["report"] = digest(store, bot, link, now)
         out["clients"] = clients(store, bot, link, now)
         out["pushed"] = push_new_drafts(store, bot, link, now)
@@ -1584,6 +1596,16 @@ def follow_up(store: Any, bot: Bot, link: dict[str, Any], now: datetime) -> int:
         return talk.follow_up(store, bot, link, now)
     except Exception as exc:  # noqa: BLE001 - what was asked for stays asked for; the next run tries again
         log.warning("follow-up failed: %s", scrub(exc, getattr(bot, "token", ""))[:160])
+        return 0
+
+
+def reminders(store: Any, bot: Bot, link: dict[str, Any], now: datetime) -> int:
+    """The planner's reminders whose hour has come (telegram_money.ping). It must never stop the run."""
+    from . import telegram_money
+    try:
+        return telegram_money.ping(store, bot, link, now)
+    except Exception as exc:  # noqa: BLE001 - the type only: what Wan planned never reaches the public log
+        log.warning("reminders not sent: %s", type(exc).__name__)
         return 0
 
 

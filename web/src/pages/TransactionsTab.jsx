@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowDownLeft, ArrowUpRight, Check, CircleHelp, Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import { fadeUp } from "../design/motion";
@@ -8,7 +8,7 @@ import { useTable } from "../lib/hooks";
 import { fmtDate, money } from "../lib/billing";
 import { PERSONAL, businessList } from "../lib/businesses";
 import { RELIEFS } from "../lib/tax";
-import { DIRECTIONS, DIRECTION_WORDS, TX_CATEGORIES, TX_CATEGORY_WORDS, blankTx, bookOf, filterTx, txMYR, txRow, txSummary, validateTx } from "../lib/transactions";
+import { DIRECTIONS, DIRECTION_WORDS, TX_CATEGORIES, TX_CATEGORY_WORDS, blankTx, bookOf, feedLine, filterTx, txMYR, txRow, txSummary, validateTx } from "../lib/transactions";
 import BusinessSelect from "../components/BusinessSelect";
 import { useView } from "../components/ViewToggle";
 import Button from "../components/ui/Button";
@@ -38,6 +38,9 @@ export default function TransactionsTab({ user, onToast }) {
   const [show, setShow] = useState(PAGE);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState("");
+  const [feed, setFeed] = useState(null);                       // when the nightly reader last ran (backend/semasa/money_feed.py)
+  useEffect(() => { supabase.from(TABLES.settings).select("value").eq("key", "transactions_state").maybeSingle().then(({ data }) => setFeed(data?.value || null)); }, []);
+  const read = feedLine(feed, lang);
   const missing = /semasa_transactions/.test(txT.error || "");
 
   const years = useMemo(() => [...new Set([today().slice(0, 4), ...txT.rows.map((x) => String(x.tx_date).slice(0, 4))])].sort().reverse(), [txT.rows]);
@@ -82,6 +85,7 @@ export default function TransactionsTab({ user, onToast }) {
           <h1 className="font-display text-3xl">{t("Transaksi", "Transactions")}</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">{t("Semua wang masuk dan keluar, peribadi dan setiap perniagaan. Yang bertanda Semak belum masuk jumlah sehingga anda sahkan.",
             "All money in and out, personal and each business. Rows marked Check stay out of the totals until you confirm them.")}</p>
+          {read && <p className={`mt-1 text-xs ${read.bad ? "text-warn" : "text-muted"}`} data-feed>{read.text}</p>}
         </div>
         <Button onClick={() => setEditing(blankTx(today()))}><Plus size={14} /> {t("Tambah", "Add")}</Button>
       </motion.div>

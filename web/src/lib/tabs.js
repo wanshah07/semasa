@@ -1,5 +1,5 @@
 import { Anchor, BarChart3, BookOpenText, Brain, Briefcase, GraduationCap, Building2, ArrowLeftRight, CalendarDays, Clapperboard, Contact, Cpu, CreditCard, Droplets, FileText, Film, Gauge, GitBranch, HelpCircle, ImagePlus, Images, Landmark, LayoutDashboard,
-  Layers, LayoutGrid, LayoutTemplate, Lightbulb, Library, ListChecks, MessageSquare, Newspaper, NotebookPen, Radio, PenLine, Receipt, Rss, ScanLine, Server, Settings, Sparkles, UserRound, Wallet } from "lucide-react";
+  Layers, LayoutGrid, LayoutTemplate, Lightbulb, Library, ListChecks, MessageSquare, Newspaper, NotebookPen, Radio, PenLine, Receipt, Rss, ScanLine, Server, Settings, Sparkles, Truck, UserRound, Wallet } from "lucide-react";
 
 /* Every page, once: the header's tab row on a phone, the sidebar and the sub-tab bar all read this list, so they can never
    disagree. A page's `id` is its address (#post, #office…) and does not change when it moves between segments.
@@ -50,6 +50,8 @@ export function tabsOf(t) {
 
     { id: "wang", label: t("Ringkasan wang", "Money overview"), icon: Wallet, segment: "business" },
     { id: "bil", label: t("Bil & Resit", "Billing"), icon: Receipt, segment: "business" },
+    // who he buys from, with their quotations and invoices (Wan, 27 Dec 2026)
+    { id: "pembekal", label: t("Pembekal", "Suppliers"), icon: Truck, segment: "business" },
     { id: "cukai", label: t("Cukai", "Tax"), icon: Landmark, segment: "business" },
     { id: "crm", label: "CRM", icon: Contact, segment: "business" },
     { id: "syarikat", label: t("Syarikat", "Businesses"), icon: Building2, segment: "business" },

@@ -878,7 +878,7 @@
   {
    "node": "s:business",
    "lang": "bm",
-   "text": "💰 Perniagaan\n\n• Ringkasan wang: wang masuk, wang keluar, yang belum selesai\n• Bil & Resit: sebut harga, invois dan resit\n• Cukai: anggaran cukai, tarikh LHDN dan TCC\n• CRM: kenalan dan kempen e-mel\n• Syarikat: setiap perniagaan dan tetapan bilnya\n\n↗ membuka halaman; yang lain dijawab di sini.",
+   "text": "💰 Perniagaan\n\n• Ringkasan wang: wang masuk, wang keluar, yang belum selesai\n• Bil & Resit: sebut harga, invois dan resit\n• Pembekal: pembekal, sebut harga dan invois mereka\n• Cukai: anggaran cukai, tarikh LHDN dan TCC\n• CRM: kenalan dan kempen e-mel\n• Syarikat: setiap perniagaan dan tetapan bilnya\n\n↗ membuka halaman; yang lain dijawab di sini.",
    "rows": [
     [
      [
@@ -890,6 +890,12 @@
      [
       "🧾 Bil & Resit",
       "cb:m:p:bil"
+     ]
+    ],
+    [
+     [
+      "🚚 Pembekal",
+      "url:https://semasa.example/#pembekal"
      ]
     ],
     [
@@ -921,7 +927,7 @@
   {
    "node": "s:business",
    "lang": "en",
-   "text": "💰 Business\n\n• Money overview: money in, money out, what is pending\n• Billing: quotations, invoices and receipts\n• Tax: tax estimate, LHDN dates and the TCC\n• CRM: contacts and e-mail campaigns\n• Businesses: each business and its billing settings\n\n↗ opens the page; the rest is answered here.",
+   "text": "💰 Business\n\n• Money overview: money in, money out, what is pending\n• Billing: quotations, invoices and receipts\n• Suppliers: suppliers, their quotations and invoices\n• Tax: tax estimate, LHDN dates and the TCC\n• CRM: contacts and e-mail campaigns\n• Businesses: each business and its billing settings\n\n↗ opens the page; the rest is answered here.",
    "rows": [
     [
      [
@@ -933,6 +939,12 @@
      [
       "🧾 Billing",
       "cb:m:p:bil"
+     ]
+    ],
+    [
+     [
+      "🚚 Suppliers",
+      "url:https://semasa.example/#pembekal"
      ]
     ],
     [

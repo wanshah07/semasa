@@ -240,6 +240,10 @@
           ]
         },
         {
+          "tab": "pembekal", "icon": "🚚", "bm": "Pembekal", "en": "Suppliers",
+          "about": { "bm": "pembekal, sebut harga dan invois mereka", "en": "suppliers, their quotations and invoices" }
+        },
+        {
           "tab": "cukai", "icon": "🏛", "bm": "Cukai", "en": "Tax",
           "about": { "bm": "anggaran cukai, tarikh LHDN dan TCC", "en": "tax estimate, LHDN dates and the TCC" }
         },

@@ -650,6 +650,16 @@ export default {
           ]
         },
         {
+          "tab": "pembekal",
+          "icon": "🚚",
+          "bm": "Pembekal",
+          "en": "Suppliers",
+          "about": {
+            "bm": "pembekal, sebut harga dan invois mereka",
+            "en": "suppliers, their quotations and invoices"
+          }
+        },
+        {
           "tab": "cukai",
           "icon": "🏛",
           "bm": "Cukai",

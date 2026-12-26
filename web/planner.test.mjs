@@ -37,6 +37,8 @@ t("an open invoice is due for what is still unpaid; a paid one and an expired qu
   const inv = { id: "i", kind: "invoice", status: "sent", number: "INV-1", due_date: "2027-01-05", total: 1000, client: { name: "Klien Contoh" }, payment: { parts: [{ amount: 400 }] } };
   const list = collect({ ...win, docs: [inv, { ...inv, id: "p", status: "paid" }, { ...inv, id: "q", kind: "quotation" }, { ...inv, id: "d", status: "draft" }] }).filter((e) => e.kind === "invoice");
   assert.deepEqual(ids(list), ["doc-i"]); assert.equal(list[0].amount, 600); assert.equal(list[0].state, "late");
+  const rest = collect({ ...win, docs: [{ ...inv, payment: { on_completion: true, parts: [{ amount: 400 }] } }] });
+  assert.ok(!rest.some((e) => e.kind === "invoice"), "a balance due when the job is done has no date to be late on (first real report, 26 Dec 2026)");
 });
 t("LHDN: Form B's dates, never Form BE's; CP500 only once a payment was typed; expected dates say so", () => {
   const list = collect({ today, from: "2027-01-01", to: "2027-12-31" }).filter((e) => e.kind === "tax");

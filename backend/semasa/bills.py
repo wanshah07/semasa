@@ -254,4 +254,7 @@ def pay(store: Any, sub_id: str, today: str) -> tuple[dict[str, Any], dict[str, 
     patch = paid_patch(rows[0], today)
     store.table(db.SUBSCRIPTIONS).update(patch).eq("id", sub_id).execute()
     close_reminders(store, sub_id, today)
+    from . import renewals
+
+    renewals.follow_bill(store, sub_id, today, today)
     return rows[0], patch

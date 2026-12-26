@@ -8,7 +8,7 @@ export const fold = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "
 
 /* Words Wan may type for a page that are not in its name, in either language. A page id that is not here is found by its name alone. */
 export const PAGE_WORDS = {
-  papan: "home utama dashboard hari ini today", perancang: "planner kalendar calendar jadual bulan tahun tugasan task todo matlamat goal bajet budget pelepasan relief laporan report pdf excel sandaran backup", chat: "ai claude chatgpt tanya", memori: "arahan ingatan prompt", otak: "nota pengetahuan knowledge",
+  papan: "home utama dashboard hari ini today", perancang: "planner kalendar calendar jadual bulan tahun tugasan task todo matlamat goal bajet budget pelepasan relief laporan report pdf excel sandaran backup pembaharuan renewal tamat tempoh ssm roadtax lesen insurans domain ramalan tunai cash forecast baki", chat: "ai claude chatgpt tanya", memori: "arahan ingatan prompt", otak: "nota pengetahuan knowledge",
   isu: "berita news regulatori npra halal reddit youtube threads facebook instagram onedrive myra penerbitan pubmed", idea: "idea ws.regulab", post: "draf draft lulus approve siaran ws.regulab",
   hooks: "cangkuk ayat pembuka", gaya: "suara voice tone", "li-idea": "linkedin", "li-post": "linkedin draf draft", "li-sumber": "linkedin website laman",
   pakar: "expert ai halal", prestasi: "analitik analytics reach insight statistik", media: "gambar picture image imej", "media-lib": "gambar picture image galeri",

@@ -2,6 +2,7 @@
 
   mb:p:<bill>  it is paid        mb:t:<bill>  remind me tomorrow at 09:00      mb:u:<bill>  undo the last "paid"
   rm:d:<plan>  done              rm:h:<plan>  again in an hour                 rm:t:<plan>  again tomorrow
+  rn:d:<row>   renewed: its date moves on        rn:t:<row>  remind me tomorrow           rn:u:<row>  undo that
   tx:...       the payments that wait to be checked, one card at a time: right, whose it is, own transfer, category, skip
 
 A tap here writes Semasa's own rows only: no bill is paid and no company is told anything. A reminder with an hour is sent within
@@ -13,7 +14,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import bills, db
+from . import bills, db, renewals
 from . import telegram_catalogue as cat
 from . import telegram_tools as tt
 
@@ -53,8 +54,9 @@ def _get(store: Any, table: str, row_id: str) -> dict[str, Any] | None:
 
 
 # ---- the morning report --------------------------------------------------------------------------------------------------
-def report_lines(store: Any, bm: bool = True) -> list[str]:
-    """What the night's reading found, once: the lines are dropped as they are given."""
+def report_lines(store: Any, today: str, bm: bool = True, ring: list[dict[str, Any]] | None = None) -> list[str]:
+    """What the night's reading found, once: the lines are dropped as they are given. `ring` collects the
+    renewals said now or a week away, for their buttons."""
     rows = store.table(db.SETTINGS).select("value").eq("key", STATE).execute().data or []
     state = rows[0]["value"] if rows and isinstance(rows[0].get("value"), dict) else {}
     lines = [str(x.get("bm" if bm else "en") or "") for x in state.get("news") or [] if isinstance(x, dict)]
@@ -68,6 +70,10 @@ def report_lines(store: Any, bm: bool = True) -> list[str]:
             break
     if state.get("news"):
         store.table(db.SETTINGS).upsert({"key": STATE, "value": {**state, "news": []}}, on_conflict="key").execute()
+    said, rows = renewals.report(store, today, bm)
+    lines += said
+    if ring is not None:
+        ring += rows
     n = waiting(store)
     if n:
         lines.append(f"🧾 {n} transaksi perlu disemak." if bm else f"🧾 {n} payments to check.")
@@ -82,7 +88,9 @@ def due_bills(store: Any, today: str, limit: int = 4) -> list[dict[str, Any]]:
     return sorted(due, key=lambda r: str(r["next_payment"]))[:limit]
 
 
-def report_buttons(store: Any, now: datetime, bm: bool = True) -> list[list[dict[str, str]]]:
+def report_buttons(
+    store: Any, now: datetime, bm: bool = True, ring: list[dict[str, Any]] | None = None
+) -> list[list[dict[str, str]]]:
     today = _today(now)
     rows = [
         [
@@ -94,6 +102,10 @@ def report_buttons(store: Any, now: datetime, bm: bool = True) -> list[list[dict
     tasks = store.table(PLANS).select("*").eq("kind", "task").execute().data or []
     due = [p for p in tasks if p.get("start_date") and not p.get("bill_id") and (_on(p, today) or _late(p, today))]
     rows += [[_b(f"☑️ {'Siap' if bm else 'Done'}: {str(p['title'])[:28]}", f"rm:d:{p['id']}")] for p in due[:3]]
+    word = "diperbaharui" if bm else "renewed"
+    for r in (ring or [])[:3]:
+        done = _b(f"✅ {str(r['title'])[:22]} {word}", f"rn:d:{r['id']}")
+        rows.append([done, _b("⏰ Esok" if bm else "⏰ Tomorrow", f"rn:t:{r['id']}")])
     if waiting(store):
         rows.append([_b("🧾 Semak transaksi" if bm else "🧾 Check payments", "tx:go")])
     return rows
@@ -114,13 +126,14 @@ def _buttons_now(bot: Any, chat: int, mid: int, rows: list[list[dict[str, str]]]
 
 
 def say_paid(store: Any, bot: Any, chat: int, mid: int, sub_id: str, now: datetime, bm: bool) -> str:
+    tied = store.table(renewals.TABLE).select("*").eq("subscription_id", sub_id).eq("status", "active").execute().data or []
     done = bills.pay(store, sub_id, _today(now))
     if not done:
         bot.send(chat, "Bil itu sudah ditanda." if bm else "That bill is already ticked.", reply_to=mid)
         return "bill already ticked"
     before, patch = done
     was = {k: before.get(k) for k in ("last_paid", "next_payment", "status")}
-    tt.save_chat_state(store, {"paid_undo": {"id": sub_id, **was}})
+    tt.save_chat_state(store, {"paid_undo": {"id": sub_id, **was, "renewals": [_kept(r) for r in tied]}})
     nxt = str(patch.get("next_payment") or "")[:10]
     then = (f" Bil seterusnya {bills.dm(nxt)}." if bm else f" The next bill is {bills.dm(nxt)}.") if nxt else ""
     bot.send(
@@ -152,6 +165,8 @@ def on_bill(store: Any, bot: Any, link: dict[str, Any], chat: int, msg: dict[str
             return "undo refused"
         was = {k: undo.get(k) for k in ("last_paid", "next_payment", "status")}
         store.table(db.SUBSCRIPTIONS).update(was).eq("id", sub_id).execute()
+        for r in undo.get("renewals") or []:
+            store.table(renewals.TABLE).update({k: v for k, v in r.items() if k != "id"}).eq("id", r["id"]).execute()
         tt.save_chat_state(store, {"paid_undo": None})
         bot.send(chat, f"↩️ {bills.label(sub)} dikembalikan." if bm else f"↩️ {bills.label(sub)} put back.", reply_to=mid)
         return "bill undone"
@@ -166,6 +181,62 @@ def on_bill(store: Any, bot: Any, link: dict[str, Any], chat: int, msg: dict[str
         chat, f"⏰ Baik, saya ingatkan {title} pada {when}." if bm else f"⏰ I will remind you on {when}: {title}.", reply_to=mid
     )
     return "bill reminder set"
+
+
+def _kept(r: dict[str, Any]) -> dict[str, Any]:
+    return {k: r.get(k) for k in ("id", "expires_on", "status", "told", "history")}
+
+
+def on_renewal(store: Any, bot: Any, link: dict[str, Any], chat: int, msg: dict[str, Any], rest: str, now: datetime) -> str:
+    bm, mid, today = cat.lang(store) == "bm", int(msg.get("message_id") or 0), _today(now)
+    what, _, rid = rest.partition(":")
+    r = _get(store, renewals.TABLE, rid)
+    if not r:
+        bot.send(chat, "Itu sudah tiada dalam senarai." if bm else "That is no longer on the list.", reply_to=mid)
+        return "renewal gone"
+    if what == "u":
+        undo = tt.chat_state(store).get("renew_undo") or {}
+        bot.drop_buttons(chat, mid)
+        if undo.get("id") != rid:
+            late = "Tidak boleh dibatalkan lagi. Ubah di Perancang." if bm else "Too late to undo. Change it on the planner."
+            bot.send(chat, late, reply_to=mid)
+            return "undo refused"
+        store.table(renewals.TABLE).update({k: v for k, v in undo.items() if k != "id"}).eq("id", rid).execute()
+        tt.save_chat_state(store, {"renew_undo": None})
+        bot.send(chat, f"↩️ {r['title']} dikembalikan." if bm else f"↩️ {r['title']} put back.", reply_to=mid)
+        return "renewal undone"
+    _buttons_now(bot, chat, mid, _less(msg, rid))
+    if what == "t":
+        day = bills.add_days(today, 1)
+        title = f"Perbaharui {r['title']}" if bm else f"Renew {r['title']}"
+        same = store.table(PLANS).select("id,done_on,title").eq("start_date", day).execute().data or []
+        if not any(p.get("title") == title and not p.get("done_on") for p in same):
+            _add(store, link, title, day, REMIND_AT, "", area="work" if r.get("business_id") else "personal")
+        when = f"{bills.dm(day)} {REMIND_AT}"
+        bot.send(chat, f"⏰ Baik, saya ingatkan pada {when}." if bm else f"⏰ I will remind you on {when}.", reply_to=mid)
+        return "renewal reminder set"
+    if r.get("status") != "active" or renewals.left(r, today) > renewals.EARLY:
+        bot.send(chat, "Itu sudah ditanda diperbaharui." if bm else "That is already marked renewed.", reply_to=mid)
+        return "already renewed"
+    tt.save_chat_state(store, {"renew_undo": _kept(r)})
+    then = str(renewals.renew(store, r, today).get("expires_on") or "")
+    on = f"{then[8:10]}/{then[5:7]}/{then[:4]}"
+    said = (
+        (
+            f" Tarikh baharu: {on}. Betulkan di Perancang jika lain."
+            if bm
+            else f" New date: {on}. Correct it on the planner if it differs."
+        )
+        if then
+        else ""
+    )
+    bot.send(
+        chat,
+        f"✅ {r['title']} diperbaharui.{said}" if bm else f"✅ {r['title']} renewed.{said}",
+        [[_b("↩️ Batal" if bm else "↩️ Undo", f"rn:u:{rid}")]],
+        reply_to=mid,
+    )
+    return "renewed"
 
 
 def find_bills(store: Any, words: str) -> list[dict[str, Any]]:
@@ -468,6 +539,8 @@ def tap(
     now = now or datetime.now(UTC)
     if kind == "mb":
         return on_bill(store, bot, link, chat, msg, rest, now)
+    if kind == "rn":
+        return on_renewal(store, bot, link, chat, msg, rest, now)
     if kind == "rm":
         return on_reminder(store, bot, link, chat, msg, rest, now)
     return on_tx(store, bot, chat, msg, rest, now)

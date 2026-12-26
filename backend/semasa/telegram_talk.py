@@ -830,7 +830,9 @@ def money_part(store: Any, now: datetime) -> tuple[list[str], list[list[dict[str
 
     try:
         bm = cat.lang(store) == "bm"
-        return telegram_money.report_lines(store, bm), telegram_money.report_buttons(store, now, bm)
+        ring: list[dict[str, Any]] = []
+        lines = telegram_money.report_lines(store, (now + MYT).date().isoformat(), bm, ring)
+        return lines, telegram_money.report_buttons(store, now, bm, ring)
     except Exception as exc:  # noqa: BLE001 - the report goes out without it
         log.info("no money lines (%s)", type(exc).__name__)
         return [], []

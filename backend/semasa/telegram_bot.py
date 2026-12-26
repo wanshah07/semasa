@@ -1051,7 +1051,7 @@ def handle_callback(store: Any, bot: Bot, link: dict[str, Any], row: dict[str, A
     if kind == "ld":                                 # somebody asking in public for what we do: other words, replied, not a lead
         from . import leads
         return leads.tap(store, bot, chat, mid, rest, now)
-    if kind in ("mb", "rm", "tx"):                   # a bill, a reminder, a payment to check
+    if kind in ("mb", "rm", "rn", "tx"):             # a bill, a reminder, a renewal, a payment to check
         from . import telegram_money
         return telegram_money.tap(store, bot, link, chat, msg, kind, rest, now)
     if kind == "a":

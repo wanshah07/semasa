@@ -71,6 +71,7 @@ TABLES: dict[str, str] = {
             "semasa_receipts",
             "semasa_transactions",
             "semasa_plans",
+            "semasa_renewals",
             "semasa_leads",
             "semasa_post_metrics",
             "semasa_publish_log",

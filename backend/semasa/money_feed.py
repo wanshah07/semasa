@@ -23,7 +23,7 @@ from typing import Any
 
 import requests
 
-from . import bills, db, money_mail
+from . import bills, db, money_mail, renewals
 from .foryou import ForYou
 from .log import get_logger
 from .senders import SendError
@@ -300,6 +300,7 @@ def run(store: Any, gmail: Any = None, now: datetime | None = None, dry: bool = 
         store.table(db.SUBSCRIPTIONS).update(patch).eq("id", sid).execute()
         if patch.get("last_paid"):
             bills.close_reminders(store, sid, today)
+            renewals.follow_bill(store, sid, str(patch["last_paid"])[:10], today)
         log.info("a bill moved on (%s)", "autopay" if by[sid].get("auto_pay") else "manual")
     waiting = [x for x in state.get("news") or [] if isinstance(x, dict)]
     store.table(db.SETTINGS).upsert(

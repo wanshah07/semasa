@@ -6,6 +6,7 @@ import { TABLES, errText, supabase } from "../lib/SupabaseClient";
 import { useLang } from "../lib/i18n";
 import { useTable } from "../lib/hooks";
 import { fmtDate, money } from "../lib/billing";
+import { renewTied } from "../lib/renewals";
 import { CATEGORIES, CYCLES, STATUSES, blankSubscription, markPaid, standing, subsSummary, toRow, validateSubscription } from "../lib/subscriptions";
 import BusinessSelect from "../components/BusinessSelect";
 import Button from "../components/ui/Button";
@@ -70,6 +71,8 @@ export default function SubscriptionsTab({ user, onToast }) {
     try {
       const { error } = await supabase.from(TABLES.subscriptions).update(markPaid(s, day)).eq("id", s.id);
       if (error) throw new Error(errText(error));
+      // the bill is ticked whatever happens next; a renewal that could not follow is said, not hidden
+      try { await renewTied(supabase, TABLES.renewals, s.id, day); } catch (e) { onToast(t("Dibayar, tetapi pembaharuannya tidak bergerak: {e}", "Paid, but its renewal did not move: {e}", { e: errText(e) }), "danger"); }
       subsT.reload();
       onToast(t("Ditanda dibayar; tarikh seterusnya dikira.", "Marked paid; the next date is set."), "ok");
     } catch (e) { onToast(e.message, "danger"); } finally { setBusy(""); }

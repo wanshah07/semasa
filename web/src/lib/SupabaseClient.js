@@ -27,6 +27,7 @@ export const TABLES = {
   subscriptions: "semasa_subscriptions",                      // Langganan (supabase/030_subscriptions.sql)
   transactions: "semasa_transactions",                        // Transaksi (supabase/113_tax_and_transactions.sql)
   taxYears: "semasa_tax_years",                               // Cukai, one row a year of assessment (113)
+  renewals: "semasa_renewals",                                // Pembaharuan: road tax, licences, SSM, domains (116)
   plans: "semasa_plans", planner: "semasa_planner",           // Perancang: Wan's own plans and tasks; his goals, budget and phone link (114)
   receipts: "semasa_receipts",                                // Resit (supabase/033_receipts.sql)
   businesses: "semasa_businesses",                            // Syarikat: WS REGULAB, VALORITH, … (supabase/066_businesses.sql)

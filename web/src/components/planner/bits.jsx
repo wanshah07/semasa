@@ -1,4 +1,4 @@
-import { Check, Landmark, Receipt, CreditCard, FolderClock, UserRound, ListTodo, CalendarDays, FileText } from "lucide-react";
+import { Check, Landmark, Receipt, CreditCard, FolderClock, UserRound, ListTodo, CalendarDays, FileText, RefreshCw } from "lucide-react";
 import { useLang } from "../../lib/i18n";
 import { fmtDate, money } from "../../lib/billing";
 import { KINDS } from "../../lib/planner";
@@ -8,6 +8,7 @@ import { KINDS } from "../../lib/planner";
 export const LOOK = {
   tax: { icon: Landmark, dot: "bg-danger", chip: "bg-danger/10" }, invoice: { icon: Receipt, dot: "bg-ok", chip: "bg-ok/10" }, bill: { icon: CreditCard, dot: "bg-warn", chip: "bg-warn/10" },
   project: { icon: FolderClock, dot: "bg-gold", chip: "bg-gold/10" }, crm: { icon: UserRound, dot: "bg-wait", chip: "bg-wait/10" }, task: { icon: ListTodo, dot: "bg-ink", chip: "bg-surface-2" },
+  renewal: { icon: RefreshCw, dot: "bg-gold", chip: "bg-gold/10" },
   plan: { icon: CalendarDays, dot: "bg-accent", chip: "bg-accent/10" }, post: { icon: FileText, dot: "bg-ink/30", chip: "bg-surface-2" },
 };
 export const rm = (n, currency = "MYR") => money(n, { currency }).replace(/^MYR /, "RM ");

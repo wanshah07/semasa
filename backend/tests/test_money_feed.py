@@ -10,7 +10,7 @@ from fakestore import FakeStore
 from test_telegram_bot import CHAT, LINK, Bot
 from test_telegram_bot import store as bot_store
 
-from semasa import bills, db, foryou, money_feed, money_mail
+from semasa import bills, db, foryou, money_feed, money_mail, renewals
 from semasa import telegram_bot as tb
 from semasa import telegram_money as tm
 from semasa import telegram_talk as talk
@@ -335,6 +335,64 @@ def test_a_dry_run_writes_nothing_and_no_mailbox_named_means_none_opened():
     assert "note" in money_feed.run(money_store(**{db.SETTINGS: []}), gm, NOW) and gm.since == {}
 
 
+def renewal(i="r1", **kw):
+    row = {"id": i, "title": "SSM Contoh", "kind": "business", "expires_on": "2027-03-01", "cycle_months": 12, "cost": 60}
+    row |= {"remind_days": [60, 30, 7], "client_id": None, "subscription_id": None, "needs_check": True, "status": "active"}
+    return {**row, "told": [], "history": [], **kw}
+
+
+def test_a_renewal_speaks_once_at_each_of_its_days():
+    st = money_store(**{renewals.TABLE: [renewal()]})
+    say = lambda day: renewals.report(st, day)[0]  # noqa: E731
+    assert say("2026-12-20") == [], "71 days away"
+    first = say(TODAY)
+    assert len(first) == 1 and "50 hari" in first[0] and "RM60.00" in first[0] and "semak tarikh" in first[0]
+    assert say(TODAY) == [] and len(say("2027-01-31")) == 1 and say("2027-02-05") == []
+    assert say("2027-02-23") == [], "from a week away the calendar's own lines say it every day"
+    assert st.tables[renewals.TABLE][0]["told"] == ["2027-03-01:60", "2027-03-01:30", "2027-03-01:7"]
+
+
+def test_renewed_counts_from_the_date_on_the_paper_and_a_thing_that_only_ends_is_finished():
+    assert renewals.next_expiry(renewal(), "2027-02-20") == "2028-03-01"
+    assert renewals.next_expiry(renewal(expires_on="2024-03-01"), TODAY) == "2027-03-01", (
+        "years behind: the first date still ahead"
+    )
+    assert renewals.next_expiry(renewal(expires_on="2027-01-31", cycle_months=1), "2027-02-28") == "2027-03-31"
+    st = money_store(**{renewals.TABLE: [renewal(cycle_months=0)]})
+    assert (
+        renewals.renew(st, renewal(cycle_months=0), TODAY)["status"] == "ended"
+        and st.tables[renewals.TABLE][0]["status"] == "ended"
+    )
+
+
+def test_paying_the_bill_renews_what_is_tied_to_it_and_undo_takes_both_back():
+    tied = renewal("a", subscription_id=BILL, expires_on="2027-01-20")
+    st, bot = chat_store(**{renewals.TABLE: [tied, renewal("b", expires_on="2027-01-20")]}), Bot()
+    press(st, bot, f"mb:p:{BILL}")
+    rows = {r["id"]: r for r in st.tables[renewals.TABLE]}
+    assert (rows["a"]["expires_on"], rows["b"]["expires_on"]) == ("2028-01-20", "2027-01-20")
+    press(st, bot, f"mb:u:{BILL}")
+    assert rows["a"]["expires_on"] == "2027-01-20" or st.tables[renewals.TABLE][0]["expires_on"] == "2027-01-20"
+
+
+def test_the_renewed_button_moves_it_once_and_can_be_undone():
+    rid = "22222222-0000-4000-8000-000000000002"
+    st, bot = chat_store(**{renewals.TABLE: [renewal(rid, expires_on="2027-01-14")]}), Bot()
+    lines, buttons = talk.money_part(st, NOW)
+    data = [b["callback_data"] for r in buttons for b in r]
+    assert not any("SSM" in x for x in lines), "four days away: the calendar's lines say it"
+    assert f"rn:d:{rid}" in data and all(len(d.encode()) <= 64 for d in data)
+    r = st.tables[renewals.TABLE][0]
+    assert (
+        press(st, bot, f"rn:d:{rid}") == "renewed" and r["expires_on"] == "2028-01-14" and "14/01/2028" in bot.sent()[-1]["text"]
+    )
+    assert press(st, bot, f"rn:d:{rid}") == "already renewed" and r["expires_on"] == "2028-01-14"
+    assert press(st, bot, f"rn:u:{rid}") == "renewal undone" and r["expires_on"] == "2027-01-14"
+    press(st, bot, f"rn:t:{rid}")
+    press(st, bot, f"rn:t:{rid}")
+    assert [p["title"] for p in st.tables[bills.PLANS]] == ["Perbaharui SSM Contoh"]
+
+
 def test_the_search_asks_only_for_the_listed_senders_and_only_reads():
     q = money_feed.query(NOW)
     assert "from:alerts@gxbank.my" in q and q.startswith("after:") and "-from:me" in q
@@ -512,5 +570,5 @@ def test_the_report_says_the_nights_news_once():
     }
     st = chat_store()
     st.tables[db.SETTINGS].append({"key": "transactions_state", "value": news})
-    assert tm.report_lines(st)[0].startswith("✅") and "peti e-mel" in tm.report_lines(st)[0]
+    assert tm.report_lines(st, TODAY)[0].startswith("✅") and "peti e-mel" in tm.report_lines(st, TODAY)[0]
     assert state(st)["told"] == ["k"]

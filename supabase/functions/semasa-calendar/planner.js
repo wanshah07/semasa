@@ -9,7 +9,7 @@ import { cp500Dates, deadlines } from "./taxDates.js";
 /** kind → [Malay, English, on the phone calendar by default?]. Posts are off there: three a day would bury everything else. */
 export const KINDS = {
   plan: ["Rancangan saya", "My plans", true], task: ["Tugasan", "Tasks", true], bill: ["Bil", "Bills", true], invoice: ["Invois & sebut harga", "Invoices & quotations", true],
-  tax: ["Cukai (LHDN)", "Tax (LHDN)", true], project: ["Projek", "Projects", true], crm: ["Susulan CRM", "CRM follow-up", true], post: ["Post", "Posts", false],
+  tax: ["Cukai (LHDN)", "Tax (LHDN)", true], project: ["Projek", "Projects", true], crm: ["Susulan CRM", "CRM follow-up", true], renewal: ["Pembaharuan", "Renewals", true], post: ["Post", "Posts", false],
 };
 export const DEFAULT_FEED = Object.keys(KINDS).filter((k) => KINDS[k][2]);
 
@@ -55,7 +55,7 @@ const OPEN = ["issued", "sent", "viewed"];
 
 /** Events between `from` and `to` (both counted). An event: { id, ref, kind, date, end, time, bm, en, who, amount, currency, state, tab,
     own, later, expected }. state: open | done | late. `who` and `amount` are for Wan's own page and chat, never the phone calendar. */
-export function collect({ from, to, today, plans = [], posts = [], subs = [], docs = [], projects = [], contacts = [], taxYears = [] }) {
+export function collect({ from, to, today, plans = [], posts = [], subs = [], docs = [], projects = [], contacts = [], taxYears = [], renewals = [] }) {
   const out = [];
   const put = (e) => { if (e.date && e.date <= to && (e.end || e.date) >= from) out.push({ end: "", time: "", who: "", amount: null, currency: "MYR", state: "open", own: false, later: false, expected: false, ...e }); };
   const late = (d) => (d < today ? "late" : "open");
@@ -103,6 +103,16 @@ export function collect({ from, to, today, plans = [], posts = [], subs = [], do
     if (!d || !["active", "on_hold", "lead"].includes(p.status)) continue;
     put({ id: `project-${p.id}`, ref: p.id, kind: "project", date: d, bm: "Tarikh siap projek", en: "Project due", who: p.name || "", state: late(d), tab: "bil" });
   }
+  for (const r of renewals) {
+    const d = day(r.expires_on);
+    if (!d || r.status === "ended") continue;
+    // one tied to a bill that falls due around then is that bill: said once, and its cost counted once
+    const bill = r.subscription_id && subs.find((s) => s.id === r.subscription_id && s.status === "active" && day(s.next_payment));
+    if (bill && Math.abs(daysBetween(day(bill.next_payment), d)) <= 45) continue;
+    const client = Boolean(r.client_id);
+    put({ id: `renewal-${r.id}-${d}`, ref: r.id, kind: "renewal", date: d, bm: client ? "Pembaharuan klien" : `Tamat tempoh: ${r.title}`, en: client ? "Client renewal" : `Expires: ${r.title}`, who: client ? [r.client, r.title].filter(Boolean).join(": ") : "",
+      amount: client || r.cost == null || r.cost === "" ? null : Number(r.cost), check: Boolean(r.needs_check), client, book: r.business_id || "personal", state: late(d), tab: "perancang" });
+  }
   for (const c of contacts) {
     const d = day(c.next_action_at);
     if (!d) continue;
@@ -116,7 +126,7 @@ export function collect({ from, to, today, plans = [], posts = [], subs = [], do
   }
   return out.sort(byDay);
 }
-const ORDER = { tax: 0, invoice: 1, bill: 2, project: 3, crm: 4, task: 5, plan: 6, post: 7 };
+const ORDER = { tax: 0, renewal: 1, invoice: 2, bill: 3, project: 4, crm: 5, task: 6, plan: 7, post: 8 };
 export const byDay = (a, b) => a.date.localeCompare(b.date) || (a.time || "99").localeCompare(b.time || "99") || ORDER[a.kind] - ORDER[b.kind] || a.bm.localeCompare(b.bm);
 /** The events on one day, a run of days on each of its days. */
 export const onDay = (events, d) => events.filter((e) => e.date <= d && (e.end || e.date) >= d);

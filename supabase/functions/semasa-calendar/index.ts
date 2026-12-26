@@ -10,6 +10,7 @@
 // Deployed --no-verify-jwt: neither caller has a Supabase login, and each has its own key. It only reads.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { DEFAULT_FEED, KINDS, addDays, collect, digestLines, toIcs, undated } from "./planner.js";
+import { cashLine } from "./cashflow.js";
 
 const headers = { "cache-control": "private, max-age=900", "x-robots-tag": "noindex" };
 const no = (status = 404) => new Response("not found", { status, headers: { "content-type": "text/plain" } });
@@ -30,11 +31,12 @@ async function events(db: any, today: string, from: string, to: string, withPost
     db.from("semasa_projects").select("id,name,status,end_date").not("end_date", "is", null).limit(500),
     db.from("semasa_crm_contacts").select("id,name,company,next_action,next_action_at").not("next_action_at", "is", null).limit(1000),
     db.from("semasa_tax_years").select("year,data"),
+    db.from("semasa_renewals").select("id,title,kind,expires_on,cost,business_id,client_id,subscription_id,needs_check,status").eq("status", "active").limit(1000),
   ]);
   const bad = all.find((r: any) => r.error);
   if (bad) throw new Error(String((bad as any).error.message).slice(0, 160));
-  const [plans, posts, subs, docs, projects, contacts, taxYears] = all.map((r: any) => r.data || []);
-  return { plans, list: collect({ from, to, today, plans, posts, subs, docs, projects, contacts, taxYears }) };
+  const [plans, posts, subs, docs, projects, contacts, taxYears, renewals] = all.map((r: any) => r.data || []);
+  return { plans, subs, docs, renewals, list: collect({ from, to, today, plans, posts, subs, docs, projects, contacts, taxYears, renewals }) };
 }
 
 Deno.serve(async (req) => {
@@ -47,8 +49,16 @@ Deno.serve(async (req) => {
     if (req.method === "POST") {
       if (!same(req.headers.get("x-semasa-planner") || "", String((await row("digest")).key || ""))) return no(401);
       const body = await req.json().catch(() => ({}));
-      const { plans, list } = await events(db, today, addDays(today, -90), addDays(today, 7), false);
-      return new Response(JSON.stringify({ lines: digestLines({ events: list, tasks: undated(plans), today, lang: body?.lang === "en" ? "en" : "bm" }) }), { headers: { "content-type": "application/json" } });
+      const { plans, list, subs, docs, renewals } = await events(db, today, addDays(today, -90), addDays(today, 7), false);
+      const lang = body?.lang === "en" ? "en" : "bm";
+      const lines = digestLines({ events: list, tasks: undated(plans), today, lang });
+      const cash = await row("cash");
+      if (cash.balance != null && cash.balance !== "") {
+        const { data: txs, error } = await db.from("semasa_transactions").select("tx_date,direction,amount,amount_myr,currency,category,needs_check,subscription_id").gte("tx_date", addDays(today, -130)).limit(5000);
+        const line = error ? "" : cashLine({ today, cash, subs, docs, renewals, txs: txs || [], lang });
+        if (line) lines.push(...(lines.length ? [""] : []), line);
+      }
+      return new Response(JSON.stringify({ lines }), { headers: { "content-type": "application/json" } });
     }
     if (req.method !== "GET" && req.method !== "HEAD") return no(405);
     const token = (/\/([a-f0-9]{48})(?:\.ics)?$/.exec(new URL(req.url).pathname) || [])[1] || "";

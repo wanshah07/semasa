@@ -56,6 +56,7 @@ SENDERS = (
     "no-reply@lalamove.com",
     "notification@fiuu.com",
     "noreply@msctrustgate.com",
+    "ezbizadmin@ssm.com.my",
 )
 SUBJECTS = ('"Your receipt from"', '"Pay@KL Payment Receipt"')
 
@@ -590,6 +591,18 @@ def parse(mail: dict[str, Any], own: dict[str, Any] | None = None) -> list[dict[
         )
     if sender == "noreply@msctrustgate.com" and "acknowledgement" in subject.lower():
         return tx("MSC Trustgate", None, category="bekalan", business_id=SOFTWARE_BOOK)
+
+    if sender == "ezbizadmin@ssm.com.my" and "notification payment" in subject.lower():
+        return tx(
+            "SSM (EzBiz)",
+            money(_find(rf"Amount ?: ?RM ?{AMT}", text)),
+            tx_date=day_of(_find(r"Receipt Date ?: ?(\S+)", text)),
+            category="pejabat",
+            needs_check=True,
+            reference=_find(r"Receipt No\. ?: ?(\w+)", text),
+            description="Pendaftaran atau pembaharuan perniagaan",
+            notes="Perniagaan yang mana? Sahkan",
+        )
 
     # ---- getting about and food ----
     if sender == "ticket@ktmb.com.my":

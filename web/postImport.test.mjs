@@ -121,7 +121,7 @@ Object.assign(console, real);
 assert.ok(!JSON.stringify([S.ideas, S.logs, S.writes]).includes(TOKEN), "the key is in no row and no log line");
 
 // ---- the deploy, the page and the paste message
-assert.match(readFileSync(new URL("../.github/workflows/functions.yml", here), "utf8"), /canva-oauth\|semasa-import-post\) extra="--no-verify-jwt"/);
+assert.match(readFileSync(new URL("../.github/workflows/functions.yml", here), "utf8"), /canva-oauth\|semasa-import-post(\|semasa-calendar)?\) extra="--no-verify-jwt"/);
 const card = readFileSync(new URL("src/components/VideoImportCard.jsx", here), "utf8");
 assert.match(card, /data-post-endpoint/); assert.match(card, /agentMessage\(base\)/);
 const tmp = mkdtempSync(join(tmpdir(), "pi-")); writeFileSync(join(tmp, "v.js"), readFileSync(new URL("src/lib/videoImport.js", here), "utf8"));

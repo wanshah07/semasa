@@ -13,6 +13,9 @@
 const r2 = (n) => Math.round((Number(n) || 0) * 100 + Number.EPSILON * 100) / 100;
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
 
+import { cp500Dates, deadlines } from "../../../supabase/functions/semasa-calendar/taxDates.js";
+export { cp500Dates, deadlines };
+
 export const CHECKED = "2026-12-25";
 export const YEARS = [2026, 2027];
 
@@ -111,24 +114,6 @@ export function estimateTax({ year, salary = 0, other = 0, business = 0, typed =
   return { income, relief, reliefs, ...all, paid, balance: r2(all.tax - paid), fromBusiness: r2(all.tax - without.tax), basis: rules.basis };
 }
 
-/** The dates for a year of assessment. Every 2027 date is EXPECTED: LHDN published the 2026 programme on 30 Dec 2025, so the
-    2027 one should appear about the end of December 2026. */
-export function deadlines(ya) {
-  const y = ya + 1;
-  const d = (date, bm, en, status, source, who = "both") => ({ date, bm, en, status, source, who });
-  return [
-    d(`${ya}-12-31`, `Hari akhir belanja yang boleh dituntut untuk TT ${ya}`, `Last day to spend on what can be claimed for YA ${ya}`, "official", "navigasi"),
-    d(`${y}-03-01`, "e-Filing dibuka di MyTax", "e-Filing opens on MyTax", "expected", "filing"),
-    d(`${y}-04-30`, "Borang BE (gaji sahaja) dan bayar baki", "Form BE (salary only) and pay the balance", "expected", "filing", "individual"),
-    d(`${y}-05-15`, "Borang e-BE: tempoh tambahan e-Filing", "Form e-BE: extra e-Filing time", "expected", "filing", "individual"),
-    d(`${y}-06-30`, "Borang B (ada perniagaan) dan bayar baki", "Form B (with a business) and pay the balance", "expected", "filing", "enterprise"),
-    d(`${y}-07-15`, "Borang e-B: tempoh tambahan e-Filing", "Form e-B: extra e-Filing time", "expected", "filing", "enterprise"),
-  ];
-}
-/** CP500: six instalments for business income, every two months from March of the year of assessment. */
-export function cp500Dates(ya) {
-  return [`${ya}-03-01`, `${ya}-05-01`, `${ya}-07-01`, `${ya}-09-01`, `${ya}-11-01`, `${ya + 1}-01-01`];
-}
 /** The next date that has not gone by; with a business it is Form B's, never Form BE's. */
 export function nextDeadline(ya, today, hasBusiness = true) {
   return deadlines(ya).find((x) => x.date >= today && (hasBusiness ? x.who !== "individual" : x.who !== "enterprise")) || null;

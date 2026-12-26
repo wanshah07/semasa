@@ -18,9 +18,12 @@ database. When it is unsure, or answers anything else, the message is answered a
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+import requests
 
 from . import db, rollforward, slotplan
 from . import telegram_catalogue as cat
@@ -783,6 +786,26 @@ def set_digest(store: Any, bot: Any, chat: int, mid: int, times: list[str], bm: 
     return f"digest at {', '.join(times)}"
 
 
+def planner_lines(store: Any, post: Any = None) -> list[str]:
+    """What is late, today and this week, from the planner's own function (supabase/functions/semasa-calendar), so the report, the
+    page and the phone calendar are one calendar. [] on any trouble: the report goes out without it."""
+    try:
+        base = os.environ.get("SUPABASE_URL", "").rstrip("/")
+        rows = store.table("semasa_planner").select("value").eq("key", "digest").execute().data or []
+        key = str((rows[0].get("value") or {}).get("key") or "") if rows else ""
+        if not base or not key:
+            return []
+        r = (post or requests.post)(f"{base}/functions/v1/semasa-calendar", headers={"x-semasa-planner": key},
+                                    json={"lang": cat.lang(store)}, timeout=20)
+        lines = r.json().get("lines") if r.status_code == 200 else None
+        if lines is None:
+            log.info("the planner answered %s", r.status_code)
+        return [str(x)[:220] for x in lines or []][:40]
+    except Exception as exc:  # noqa: BLE001
+        log.info("no planner lines (%s)", type(exc).__name__)
+        return []
+
+
 def send_digest(store: Any, bot: Any, link: dict[str, Any], now: datetime) -> bool:
     """The status report when one of its hours has come: once per hour per day, never one that is hours late."""
     from . import telegram_bot as tb
@@ -815,6 +838,8 @@ def send_digest(store: Any, bot: Any, link: dict[str, Any], now: datetime) -> bo
         "",
         tb.status_text(store, now),
     ]
+    if here.hour < 15 and (plan := planner_lines(store)):
+        lines += ["", "— Perancang —" if cat.lang(store) == "bm" else "— Planner —", *plan]
     if waiting:
         lines += ["", f"Perlu klik anda ({len(waiting)}):", *[f"• {_where(p)} · {_name(p)}" for p in waiting[:6]]]
     bot.send(int(link["chat_id"]), "\n".join(lines)[:3800], [[{"text": "📝 Tunjuk draf", "callback_data": "a:draf"}]])

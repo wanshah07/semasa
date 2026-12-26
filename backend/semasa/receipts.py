@@ -192,8 +192,8 @@ _FILE_CELL = """
 import requests, os
 r = requests.get(P["url"], timeout=90)
 ct = (r.headers.get("content-type") or "").split(";")[0].strip()
-if r.status_code != 200 or not ct.startswith("image/"):
-    raise RuntimeError(f"the picture answered {r.status_code} {ct or 'no type'}")
+if r.status_code != 200 or not ct.startswith(tuple(P.get("types") or ["image/"])):
+    raise RuntimeError(f"the file answered {r.status_code} {ct or 'no type'}")
 os.makedirs("/home/user/semasa", exist_ok=True)
 path = "/home/user/semasa/" + P["name"]
 with open(path, "wb") as fh:
@@ -257,6 +257,14 @@ OUT["folder_id"] = parent
 """
 
 
+_BIN_CELL = """
+d, e = call("GOOGLEDRIVE_TRASH_FILE", {"file_id": P["file_id"]}, P.get("account") or None)
+if e:
+    raise RuntimeError(f"bin: {e}")
+OUT["ok"] = True
+"""
+
+
 class Drive(ForYou):
     """Google Drive through the For You workbench: find/create the folder chain once and upload once."""
 
@@ -279,12 +287,18 @@ class Drive(ForYou):
                 return self.account_id
         raise SendError("refused", f"Composio For You: no active Google Drive connection for {self.expect}")
 
-    def file(self, *, url: str, name: str, segments: list[str]) -> dict[str, Any]:
-        out = self.cell(_FILE_CELL, {"url": url, "name": name, "segments": segments, "account": self.account()},
-                        thought="Semasa: file a receipt in Google Drive", budget=150) or {}
+    def file(self, *, url: str, name: str, segments: list[str], types: list[str] | None = None) -> dict[str, Any]:
+        """`types`: the content types taken; a picture unless said otherwise (backup.py sends a zip)."""
+        out = self.cell(_FILE_CELL, {"url": url, "name": name, "segments": segments, "account": self.account(),
+                                     **({"types": types} if types else {})},
+                        thought=f"Semasa: file a {'backup' if types else 'receipt'} in Google Drive", budget=150) or {}
         if not out.get("file_id"):
             raise SendError("transient", "Drive gave no file id")
         return out
+
+    def bin(self, file_id: str) -> None:
+        """Move one file to Drive's bin, where it stays 30 days. Only ever given the id of a file Semasa uploaded itself."""
+        self.cell(_BIN_CELL, {"file_id": file_id, "account": self.account()}, thought="Semasa: bin an old backup", budget=60)
 
 
 # ---- the run -------------------------------------------------------------------------------------------------------------

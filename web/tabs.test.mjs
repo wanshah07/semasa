@@ -38,6 +38,7 @@ t("Wan's layout of 11 Oct 2026: which pages sit together", () => {
   assert.deepEqual(["papan", "chat", "memori", "otak"].map(where), ["dashboard", "chat", "memori", "otak"]);
   assert.deepEqual(["isu", "idea", "post", "hooks", "gaya"].map(where), ["content", "content", "content", "content", "content"]);
   assert.deepEqual(["li-idea", "li-post", "li-sumber"].map(where), ["linkedin", "linkedin", "linkedin"]);
+  assert.equal(where("perancang"), "planner", "the planner stands alone, right after the dashboard (Wan, 26 Dec 2026)");
   assert.equal(where("prestasi"), "performance");
   assert.equal(where("pakar"), "expert", "Expert content is its own segment (Wan, 14 Nov 2026); its categories are sub-tabs inside the page");
   assert.deepEqual(["media", "media-lib"].map(where), ["image", "image"]);

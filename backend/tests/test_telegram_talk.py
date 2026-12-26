@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from test_telegram_bot import CHAT, LINK, PIC, Bot, inbox, msg, post, store, tap
@@ -218,6 +219,27 @@ def test_the_report_comes_once_at_each_hour():
     assert not talk.send_digest(st, bot, LINK, at(10, 5)), "once an hour set, once a day"
     assert talk.send_digest(st, bot, LINK, at(20, 5)) and not talk.send_digest(st, bot, LINK, at(22, 5))
     assert talk.send_digest(st, bot, LINK, at(8, 5, day=9))
+
+
+def test_the_morning_report_carries_the_planner_and_goes_out_without_it(monkeypatch):
+    calls = []
+
+    def answer(status=200, lines=("⚠️ Lewat (1):", "• 02/11 Bayar Telco")):
+        def post(url, **kw):
+            calls.append((url, kw))
+            return SimpleNamespace(status_code=status, json=lambda: {"lines": list(lines)})
+        return post
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    st, bot = store(**{db.POSTS: drafts(), "semasa_planner": [{"key": "digest", "value": {"key": "k1"}}]}), Bot()
+    monkeypatch.setattr(talk.requests, "post", answer())
+    assert talk.send_digest(st, bot, LINK, at(8, 5)) and "Bayar Telco" in bot.sent()[-1]["text"]
+    assert calls[0][0].endswith("/functions/v1/semasa-calendar") and calls[0][1]["headers"] == {"x-semasa-planner": "k1"}
+    assert talk.send_digest(st, bot, LINK, at(20, 5))
+    assert "Perancang" not in bot.sent()[-1]["text"], "the evening report has no planner"
+    monkeypatch.setattr(talk.requests, "post", answer(status=500))
+    assert talk.send_digest(st, bot, LINK, at(8, 5, day=9)) and "Perancang" not in bot.sent()[-1]["text"]
+    monkeypatch.setattr(talk.requests, "post", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
+    assert talk.send_digest(st, bot, LINK, at(8, 5, day=10)), "a planner that is down never stops the report"
 
 
 def test_a_report_missed_by_hours_is_skipped_and_it_can_be_stopped():

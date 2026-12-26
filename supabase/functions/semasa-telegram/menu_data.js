@@ -136,6 +136,24 @@ export default {
       ]
     },
     {
+      "id": "planner",
+      "icon": "🗓",
+      "bm": "Perancang",
+      "en": "Planner",
+      "pages": [
+        {
+          "tab": "perancang",
+          "icon": "🗓",
+          "bm": "Perancang",
+          "en": "Planner",
+          "about": {
+            "bm": "kalendar, tugasan, matlamat, bajet dan laporan",
+            "en": "the calendar, tasks, goals, budget and reports"
+          }
+        }
+      ]
+    },
+    {
       "id": "chat",
       "icon": "💬",
       "bm": "Sembang AI",

@@ -1,0 +1,48 @@
+name: Backup
+
+# Semasa's own data to Wan's Google Drive once a day at 04:35 MYT (Wan, 26 Dec 2026; backend/semasa/backup.py): one zip under
+# Semasa/Sandaran/<YYYY>/<MM>. The database clock wakes it (supabase/114, event backup_due); GitHub's schedule an hour later is the
+# spare, and a day already backed up is not done twice. No key, token or sign-in is in the file. The log prints counts only.
+on:
+  repository_dispatch:
+    types: [backup_due]
+  schedule:
+    - cron: "35 21 * * *"         # 05:35 MYT
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Back up again even if today is done"
+        type: boolean
+        default: false
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: github.repository != 'wanshah07/argus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Back up
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          COMPOSIO_CONSUMER_KEY: ${{ secrets.COMPOSIO_CONSUMER_KEY }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && '--force' || '' }}
+        run: python -m semasa.backup $FORCE

@@ -1,4 +1,4 @@
-import { Anchor, BarChart3, BookOpenText, Brain, Briefcase, GraduationCap, Building2, ArrowLeftRight, Clapperboard, Contact, Cpu, CreditCard, Droplets, FileText, Film, Gauge, GitBranch, HelpCircle, ImagePlus, Images, Landmark, LayoutDashboard,
+import { Anchor, BarChart3, BookOpenText, Brain, Briefcase, GraduationCap, Building2, ArrowLeftRight, CalendarDays, Clapperboard, Contact, Cpu, CreditCard, Droplets, FileText, Film, Gauge, GitBranch, HelpCircle, ImagePlus, Images, Landmark, LayoutDashboard,
   Layers, LayoutGrid, LayoutTemplate, Lightbulb, Library, ListChecks, MessageSquare, Newspaper, NotebookPen, Radio, PenLine, Receipt, Rss, ScanLine, Server, Settings, Sparkles, UserRound, Wallet } from "lucide-react";
 
 /* Every page, once: the header's tab row on a phone, the sidebar and the sub-tab bar all read this list, so they can never
@@ -8,6 +8,8 @@ import { Anchor, BarChart3, BookOpenText, Brain, Briefcase, GraduationCap, Build
 export function tabsOf(t) {
   return [
     { id: "papan", label: t("Papan", "Dashboard"), icon: LayoutDashboard, segment: "dashboard" },
+    // the planner (Wan, 26 Dec 2026): right after the dashboard, on its own; its seven views are inside the page
+    { id: "perancang", label: t("Perancang", "Planner"), icon: CalendarDays, segment: "planner" },
     { id: "chat", label: t("Sembang AI", "AI chat"), icon: MessageSquare, segment: "chat" },
     // the chat's instructions, memory and two switches, not in Tetapan with the workers; its own sidebar entry since 23 Nov 2026
     { id: "memori", label: t("Memori & Arahan", "Memory & instructions"), icon: NotebookPen, segment: "memori" },
@@ -83,6 +85,7 @@ export function segmentsOf(t) {
     // the dashboard, the AI chat, its memory and instructions, and the AI brain each stand alone in the sidebar (Wan, 23 Nov 2026:
     // "pisahkan AI chat, Memory & Instructions, AI brain dari dashboard and standalone")
     seg("dashboard", t("Papan", "Dashboard"), LayoutDashboard),
+    seg("planner", t("Perancang", "Planner"), CalendarDays),
     seg("chat", t("Sembang AI", "AI chat"), MessageSquare),
     seg("memori", t("Memori & Arahan", "Memory & instructions"), NotebookPen),
     seg("otak", t("Otak AI", "AI brain"), Brain),

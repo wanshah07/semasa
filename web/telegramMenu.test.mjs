@@ -115,7 +115,7 @@ t("Telegram's limits: 64 bytes of callback data, two buttons to a row, a menu th
       }
     }
   }
-  assert.ok(renderMenu("home", "bm", SITE).keyboard.length <= 11, "the home menu: quick buttons, segments two to a row, one closing row");
+  assert.ok(renderMenu("home", "bm", SITE).keyboard.length <= 12, "the home menu: quick buttons, segments two to a row, one closing row");
 });
 
 t("both languages are there, and no em dash is in anything a person reads", () => {

@@ -193,6 +193,9 @@ class FakeStore:
             def upload(self, path, data, options=None):
                 store.uploaded[path] = data
 
+            def create_signed_url(self, path, seconds):
+                return {"signedURL": f"https://x.supabase.co/storage/v1/object/sign/{self.name}/{path}?token=t"}
+
             def get_public_url(self, path):
                 return f"https://x.supabase.co/storage/v1/object/public/{self.name}/{path}"
 

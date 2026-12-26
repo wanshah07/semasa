@@ -96,9 +96,9 @@ jobs:
             echo "::group::deploy $name"
             # Telegram's webhook, the database clock, the video import and the shared AI memory (remember/recall) carry no
             # Supabase login: a secret is each one's gate (semasa-telegram/index.ts, semasa-pulse/index.ts,
-            # semasa-import-video/index.ts, remember/index.ts, recall/index.ts; the pulse still checks an uploader's
+            # semasa-import-video/index.ts, remember/index.ts, recall/index.ts, semasa-calendar/index.ts; the pulse still checks an uploader's
             # JWT itself when one is sent)
-            case "$name" in semasa-telegram|semasa-pulse|semasa-import-video|remember|recall|canva-oauth|semasa-import-post) extra="--no-verify-jwt" ;; *) extra="" ;; esac
+            case "$name" in semasa-telegram|semasa-pulse|semasa-import-video|remember|recall|canva-oauth|semasa-import-post|semasa-calendar) extra="--no-verify-jwt" ;; *) extra="" ;; esac
             supabase functions deploy "$name" --project-ref "$PROJECT_REF" --use-api --yes $extra
             echo "::endgroup::"
           done

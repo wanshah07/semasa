@@ -14,6 +14,7 @@ export const PAGE_WORDS = {
   pakar: "expert ai halal", prestasi: "analitik analytics reach insight statistik", media: "gambar picture image imej", "media-lib": "gambar picture image galeri",
   video: "film filem motion reel", "video-lib": "film filem reel", "motion-skills": "gaya filem film", design: "kad card carousel karusel komik comic reka bentuk", "design-lib": "kad card carousel karusel komik comic",
   wangian: "perfume minyak wangi valorith", "bil-valorith": "invois invoice", wang: "money untung rugi profit income", bil: "invois invoice sebut harga quotation resit receipt bayaran payment",
+  pembekal: "supplier vendor makmal lab oem invois invoice sebut harga quotation hutang bayar",
   crm: "klien client pelanggan customer emel email", syarikat: "company", tech: "kesihatan health status", office: "github", repo: "github", api: "kunci key token", stack: "teknologi",
   kredit: "baki balance openai kie", resit: "receipt belanja expense beli", transaksi: "transaction duit masuk keluar bank belanja peribadi", cukai: "tax lhdn borang b be pcb cp500 pelepasan tcc spc tax clearance", langganan: "subscription bayar bulanan renewal", faq: "soalan jawapan question", log: "aktiviti activity sejarah history",
   dokumen: "panduan guide manual", tetapan: "setting slot rota jadual telegram jenama brand",

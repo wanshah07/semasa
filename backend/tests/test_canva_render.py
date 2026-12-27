@@ -583,7 +583,7 @@ def test_a_table_without_its_own_key_says_nothing_about_the_market():
                                                         "Surat | Tidak | Tidak | Wajib", "Borang | Tidak | Ya | Wajib"]}
     deck = [DECK[0], table, DECK[2], DECK[-1]]
     t = cr.plan(deck, look="teal", eyebrow="", citation=CITE).text
-    assert (t["heat_key_ok"], t["heat_key_bad"]) == ("Boleh atau ya", "Tidak atau dilarang")
+    assert (t["heat_key_ok"], t["heat_key_bad"]) == ("Boleh, ya atau wajib", "Tidak atau dilarang")
     noted = {**table, "note": "Ya = perlu | Tidak = tak perlu"}
     own = cr.plan([DECK[0], noted, *deck[2:]], look="teal", eyebrow="", citation=CITE).text
     assert (own["heat_key_ok"], own["heat_key_bad"]) == ("Ya = perlu", "Tidak = tak perlu"), "the writer's own key is kept"

@@ -54,6 +54,10 @@ on:
         description: "Instead: bring the first picture of every waiting ws.regulab post inside Instagram's 3:4 profile grid (approvals kept, no credit)"
         type: boolean
         default: false
+      tables:
+        description: "Instead: the table pages of the posts named in `only` with their colours and key as read now (approvals kept, no credit)"
+        type: boolean
+        default: false
       words:
         description: "Instead: the wording fixes stored on the posts named in `only` (approvals kept, no credit)"
         type: boolean
@@ -165,6 +169,7 @@ jobs:
           POSTERS: ${{ inputs.posters }}
           COMICS: ${{ inputs.comics }}
           COVERS: ${{ inputs.covers }}
+          TABLES: ${{ inputs.tables }}
           WORDS: ${{ inputs.words }}
           TERMS: ${{ inputs.terms }}
           SEND_NOW: ${{ inputs.send_now }}
@@ -185,6 +190,7 @@ jobs:
           if [ "$POSTERS" = "true" ]; then args="$args --posters"; fi
           if [ "$COMICS" = "true" ]; then args="$args --comics"; fi
           if [ "$COVERS" = "true" ]; then args="$args --covers"; fi
+          if [ "$TABLES" = "true" ]; then args="$args --tables"; fi
           if [ "$WORDS" = "true" ]; then args="$args --words"; fi
           if [ "$TERMS" = "drafts" ]; then args="$args --terms --drafts"; fi
           if [ "$TERMS" = "all" ]; then args="$args --terms"; fi

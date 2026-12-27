@@ -15,7 +15,8 @@ next two hours:
   4. a failed redraw puts the old artwork back exactly as it was, so the post is queued again with what it had.
 
 The publisher queues the posts again at its next run (dispatch it right after). Nothing here writes `approved` on a post that was
-not approved, sets `posted`, or touches a post any of whose channels has already gone out.
+not approved, sets `posted`, or touches a post any of whose channels has already gone out (but a named one that a platform is
+still to get, `_part_sent`: its pictures are drawn again and the records of the platforms that have it are never touched).
 
     python -m semasa.rerender --dry          # list what would be redrawn, change nothing
     python -m semasa.rerender                # do it
@@ -45,6 +46,15 @@ MARGIN = timedelta(hours=2)          # a post due sooner than this is left alone
 
 def _sent(post: dict[str, Any]) -> bool:
     return any(isinstance(r, dict) and r.get("status") in ("sent", "error") for r in (post.get("published") or {}).values())
+
+
+def _part_sent(post: dict[str, Any]) -> bool:
+    """An APPROVED post some platforms already have and another never got (Wan, 27 Dec 2026: "Redraw and repost", a carousel that
+    went to Facebook and Threads while Instagram waited for its cover). Every record is `sent`, so no sender holds a copy of it:
+    new pictures reach only the platform still to come, and the records must stay, or the others would get the post twice."""
+    recs = list((post.get("published") or {}).values())
+    return (post.get("status") == "approved" and bool(recs)
+            and all(isinstance(r, dict) and r.get("status") == "sent" for r in recs))
 
 
 NO_SENDER = ("draft", "rejected")     # no copy at a sender, no due time to protect, and a status the redraw never changes
@@ -222,7 +232,7 @@ def candidates(store: Any, now: datetime, only: set[str] | None = None, force: b
     for post in posts:
         if only and post["id"] not in only:
             continue
-        if _sent(post):
+        if _sent(post) and not (only and _part_sent(post)):       # one platform still to come: only when named
             continue
         if post.get("status") not in NO_SENDER:
             if not post.get("date") or not post.get("slot"):
@@ -269,6 +279,8 @@ def _hold(store: Any, zernio: Any, post: dict[str, Any], media: dict[str, Any]) 
     deleted: the copies already deleted are cleared from the post (it is queued again for those channels), the rest stay as
     they were, and the caller lifts the hold."""
     store.table(db.MEDIA).update({"status": "processing"}).eq("id", media["id"]).execute()
+    if _part_sent(post):
+        return                                 # nothing is queued, and a cleared record would send the post there again
     published = dict(post.get("published") or {})
     deleted: list[str] = []
     try:
@@ -452,7 +464,7 @@ def canva_candidates(store: Any, only: set[str] | None = None, now: datetime | N
     posts = db.fetch_all(lambda: store.table(db.POSTS).select("*").eq("stream", "regulab").in_("status", states).order("date"))
     out = []
     for post in posts:
-        if (only and post["id"] not in only) or _sent(post) or not _in_time(post, now):
+        if (only and post["id"] not in only) or not _in_time(post, now) or (_sent(post) and not (only and _part_sent(post))):
             continue
         ids = [i for i in (post.get("media_ids") or []) if i]
         if not ids:
@@ -503,6 +515,8 @@ def _swap_queued(store: Any, zernio: Any, post_id: str, media: dict[str, Any], n
         return "the post is gone"
     if post.get("status") in NO_SENDER:
         return ""
+    if _part_sent(post):
+        return ""                              # the platforms that have it keep their record; the next one takes these pictures
     if _sent(post) or post.get("status") not in ("approved", "scheduled"):
         return "it was sent while Canva was drawing"
     if not post.get("published"):

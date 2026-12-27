@@ -3566,6 +3566,7 @@ function houseHeader(ctx, spec, S, W, u, front, m = HOUSE_F.M) {
 const HOUSE_DATE = /^\s*(\d{1,2}\s+[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|[A-Za-zÀ-ÿ]{3,}\.?\s+\d{4}|(19|20)\d{2})\s*$/;
 const HOUSE_FLOW = /carta alir|langkah|apa (perlu|patut|harus) (buat|dibuat|dilakukan)|flow ?chart|\bsteps?\b|what to do|proses |cara /i;
 const HOUSE_OK = /^(✓|✔|ya\b|yes\b|boleh|dibenarkan|allowed|patuh|lulus|ok\b)/i;
+const HOUSE_MUST = /^(wajib|mesti\b|required|mandatory|must\b)/i;      // a must is amber too, as on the Canva page (27 Dec 2026)
 const HOUSE_BAD = /^(✗|✘|x\b|tidak|tak\b|dilarang|banned|prohibited|not allowed|gagal|haram)/i;
 const HOUSE_DOTS = ["#C0392B", "#E0A100", "#008080", "#064329", "#00585C"];
 function houseChart(s, rows, i, n) {
@@ -3575,7 +3576,7 @@ function houseChart(s, rows, i, n) {
   if (i > 0 && rows.length >= 2 && rows.length <= 5 && HOUSE_FLOW.test(String((s && s.title) || ""))) return "flow";
   return "";
 }
-const houseCellTone = (t) => (HOUSE_BAD.test(String(t || "").trim()) ? "bad" : HOUSE_OK.test(String(t || "").trim()) ? "ok" : "");
+const houseCellTone = (t) => { const c = String(t || "").trim(); return HOUSE_BAD.test(c) ? "bad" : HOUSE_OK.test(c) || HOUSE_MUST.test(c) ? "ok" : ""; };
 /* The timeline (Canva "GARIS MASA"): the dates above a line, a dot for each in its own colour, what happens under it. */
 function houseTimeline(ctx, S, items, x, y, w, u, f) {
   const rows = items.map(gCells), n = rows.length, r = Math.round(22 * u), pad = Math.round(10 * u);
@@ -3617,7 +3618,7 @@ function houseHeat(ctx, S, items, x, y, w, u, f) {
   let rows = items.map(gCells);
   const cols = Math.max(...rows.map((r) => r.length));
   rows = rows.map((r) => [...r, ...Array(cols - r.length).fill("")]);
-  const head = !rows[0].slice(1).some((c) => houseCellTone(c)) ? rows.shift() : null;
+  const head = !rows[0].slice(1).some((c) => houseCellTone(c) && !HOUSE_MUST.test(String(c).trim())) ? rows.shift() : null;
   const gap = Math.round(6 * u), labelW = Math.round(w * 0.28), cellW = (w - labelW - gap * (cols - 1)) / (cols - 1);
   const hpx = Math.round(22 * u * f), cpx = Math.round(24 * u * f), lpx = Math.round(26 * u * f), padY = Math.round(14 * u * f);
   ctx.save(); ctx.textBaseline = "top"; ctx.textAlign = "center";

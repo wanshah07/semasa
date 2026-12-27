@@ -753,7 +753,7 @@ def canva_carousel(store: Any, s: MediaSettings, row: dict[str, Any], meta: dict
             pics = [made[what][i] for what, i in order] if verses else [pics[0], *comic_pics, *pics[1:]]
             pics.append(carousel.follow_jpeg(total - 1, total))
         meta.pop("canva_fallback", None)
-        meta["grid_v"] = canva_render.GRID_V
+        meta["grid_v"], meta["table_v"] = canva_render.GRID_V, canva_render.TABLE_V
         meta["canva"] = {"pages": plan.pages, "look": look, "at": datetime.now(UTC).isoformat(),
                          **({"verses": len(verse_pics)} if verse_pics else {}),
                          **({"shortened": {n: plan.text[n] for n in plan.shortened}} if plan.shortened else {})}

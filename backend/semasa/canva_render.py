@@ -65,10 +65,18 @@ FLOW = re.compile(r"carta alir|langkah|apa (perlu|patut|harus) (buat|dibuat|dila
                   re.I)
 OK = re.compile(r"^(✓|✔|ya\b|yes\b|boleh|dibenarkan|allowed|patuh|lulus|ok\b)", re.I)
 BAD = re.compile(r"^(✗|✘|x\b|tidak|tak\b|dilarang|banned|prohibited|not allowed|gagal|haram)", re.I)
+# a must is amber too, as Semasa's own poster has it (Wan, 27 Dec 2026: "Colour all four": "Wajib cetak" stood on white)
+MUST = re.compile(r"^(wajib|mesti\b|required|mandatory|must\b)", re.I)
 LABELS = {"time": "GARIS MASA", "heat": "HEATMAP STATUS", "flow": "CARTA ALIR", "comic": "KOMIK", "end": "SUMBER"}
 # the colours' meaning on a table whose writer gave none: only what `tone` reads, never a claim about the market (23 Dec 2026: a
 # table of documents was printed with "Tidak dibenarkan di pasaran" under it)
 KEYS = {"bm": ("Boleh atau ya", "Tidak atau dilarang"), "en": ("Allowed, or yes", "Not allowed, or no")}
+KEYS_MUST = {"bm": "Boleh, ya atau wajib", "en": "Allowed, yes or required"}      # a table that has a must in it
+# the two squares the template prints before the key (left, top, right, bottom on the 1080 page; the same in all three looks), and
+# a spot of bare page above them: a colour no cell of the table has loses its square (27 Dec 2026: "P95" and "bw" had one each)
+SWATCHES = {"ok": (56, 876, 97, 917), "bad": (556, 876, 597, 917)}
+SWATCH_PAPER = (76, 872)
+TABLE_V = 2        # a table page: 2 = a must is amber, and the key names only colours the table has
 
 
 GRID_V = 2         # the cover's layout: 2 = everything inside the 3:4 Instagram's profile grid shows (25 Dec 2026)
@@ -90,7 +98,7 @@ def cells(point: str) -> list[str]:
 
 def tone(text: str) -> str:
     t = str(text or "").strip()
-    return "bad" if BAD.match(t) else "ok" if OK.match(t) else "neutral"
+    return "bad" if BAD.match(t) else "ok" if OK.match(t) or MUST.match(t) else "neutral"
 
 
 def kind_of(slide: dict[str, Any]) -> str:
@@ -111,8 +119,38 @@ def table_parts(slide: dict[str, Any]) -> tuple[list[str] | None, list[list[str]
     status made a fourth row, and Canva refused the whole set (17 Dec 2026, two of the 21 tables added to the drafts)."""
     rows = [cells(p) for p in slide["points"]]
     lead = rows[0][0].strip().casefold() if rows and rows[0] else ""
-    head = rows[0] if lead in ("perkara", "item") or not any(tone(c) != "neutral" for c in rows[0][1:]) else None
+    head = rows[0] if lead in ("perkara", "item") or not any(
+        tone(c) != "neutral" and not MUST.match(c) for c in rows[0][1:]) else None       # a column may be named "Wajib"
     return head, rows[1:] if head else rows
+
+
+def table_key(note: str, body: list[list[str]], lang: str) -> tuple[str, str]:
+    """The two lines under a table: the amber one and the red one. The writer's own ("Wajib = ... | Tidak = ...") when the note
+    has two, else the default. A line that explains a colour no cell has is left out; one that is not about a colour at all
+    ("bw: berat badan") stays, and `render` takes the square before it away."""
+    have = {tone(c) for r in body for c in r[1:]}
+    own = cells(note)
+    if len(own) == 2:
+        return tuple(k if t in have or tone(k) == "neutral" else "" for k, t in zip(own, ("ok", "bad"), strict=True))
+    must = any(MUST.match(c) for r in body for c in r[1:])
+    ok, bad = KEYS_MUST[lang] if must else KEYS[lang][0], KEYS[lang][1]
+    return ok if "ok" in have else "", bad if "bad" in have else ""
+
+
+def put_table(out: Plan, s: dict[str, Any], lang: str) -> None:
+    """A table slide's words and cell colours on the plan's heat page."""
+    t = out.text
+    head, body = table_parts(s)
+    t.update(heat_label=LABELS["heat"], heat_title=str(s.get("title") or ""), heat_lead=str(s.get("lead") or ""))
+    for c in range(3):
+        t[f"heat_col{c + 1}"] = head[c + 1] if head else ""
+    t["heat_key_ok"], t["heat_key_bad"] = table_key(str(s.get("note") or ""), body, lang)
+    for r, row in enumerate(body, 1):
+        t[f"heat_row{r}"] = row[0]
+        for c, cell in enumerate(row[1:], 1):
+            tn, f = tone(cell), f"heat_r{r}c{c}"
+            out.tiles[f"{f}_bg"] = tn
+            t[f], t[f"{f}_dark"] = (cell, "") if tn == "bad" else ("", cell)
 
 
 def table_fits(slide: dict[str, Any]) -> bool:
@@ -300,20 +338,8 @@ def plan(slides: list[dict[str, Any]], *, look: str, eyebrow: str, citation: str
         t[f"p{i}_foot"] = foot_text(out.feet[f"p{i}"], lang)
         out.pictures[f"p{i}_pic"] = "sticker" if has_sticker else "ground" if has_ground else "blank"
     if "heat" in seen:
-        s = seen["heat"]
-        head, body = table_parts(s)
         out.pages.append("heat")
-        t.update(heat_label=LABELS["heat"], heat_title=str(s.get("title") or ""), heat_lead=str(s.get("lead") or ""))
-        for c in range(3):
-            t[f"heat_col{c + 1}"] = head[c + 1] if head else ""
-        keys = cells(s.get("note") or "")
-        t["heat_key_ok"], t["heat_key_bad"] = (keys[0], keys[1]) if len(keys) == 2 else KEYS[lang]
-        for r, row in enumerate(body, 1):
-            t[f"heat_row{r}"] = row[0]
-            for c, cell in enumerate(row[1:], 1):
-                tn, f = tone(cell), f"heat_r{r}c{c}"
-                out.tiles[f"{f}_bg"] = tn
-                t[f], t[f"{f}_dark"] = (cell, "") if tn == "bad" else ("", cell)
+        put_table(out, seen["heat"], lang)
     if "flow" in seen:
         s = seen["flow"]
         out.pages.append("flow")
@@ -978,6 +1004,33 @@ def plan_cover(title: str, *, look: str, eyebrow: str, total: int, has_ground: b
     return _done(out, True)
 
 
+def plan_table(slide: dict[str, Any], *, look: str, lang: str, spot: int, total: int, kept: dict[str, str]) -> Plan:
+    """One table page alone, picture `spot` of `total`, with the short wording it was last drawn with. Raises Skip when the words
+    do not fit as they are: nothing is shortened here."""
+    out = Plan(look=look, pages=["heat"], lang=lang)
+    put_table(out, slide, lang)
+    out.text["heat_pager"] = f"{spot:02d} / {total:02d}"
+    _done(out, False)
+    for n in over_long(out):
+        if kept.get(n):
+            out.text[n] = plain(kept[n])
+    return _done(out, True)
+
+
+def only_real_swatches(png: bytes, tiles: dict[str, str]) -> bytes:
+    """The table page without the square of a colour no cell has."""
+    gone = [box for t, box in SWATCHES.items() if t not in tiles.values()]
+    if not gone:
+        return png
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    paper = im.getpixel(SWATCH_PAPER)
+    for box in gone:
+        im.paste(paper, box)
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
 def render(canva: Canva, p: Plan, *, ground: bytes | None, sticker: bytes | None, comic_art: bytes | None,
            title: str) -> list[bytes]:
     """Fill Wan's template with the plan, have Canva export the pages the post uses, and return them as JPEG bytes in order.
@@ -1016,7 +1069,7 @@ def render(canva: Canva, p: Plan, *, ground: bytes | None, sticker: bytes | None
     if p.kit == "single":
         from .house_frame import refooted
         return [refooted(x) for x in pngs]
-    return [to_jpeg(x) for x in pngs]
+    return [to_jpeg(only_real_swatches(x, p.tiles) if k == "heat" else x) for k, x in zip(p.pages, pngs, strict=True)]
 
 
 def comic_source(store: Any, row: dict[str, Any]) -> tuple[dict[str, Any] | None, bytes | None]:

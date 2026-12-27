@@ -615,3 +615,37 @@ def test_an_approved_post_not_queued_yet_only_gets_its_new_pictures(monkeypatch)
     _canva_draws(monkeypatch)
     assert _run_lora(store, z)["done"] == 1
     assert z.deleted == [] and store.tables["semasa_posts"][0]["status"] == "approved"
+
+
+# --- one platform still to come (Wan, 27 Dec 2026: "Redraw and repost") ---
+SENT_TWO = {"facebook": _rec("f1", status="sent"), "threads": _rec("t1", status="sent")}
+
+
+def test_a_named_post_one_platform_never_got_is_redrawn_and_the_sent_records_stay(monkeypatch):
+    store, z = _lora_store(status="approved", published=dict(SENT_TWO)), Zernio()
+    _canva_draws(monkeypatch)
+    assert _run_lora(store, z)["done"] == 1
+    post = store.tables["semasa_posts"][0]
+    assert z.deleted == [] and post["published"] == SENT_TWO, "a cleared record would post it there a second time"
+    assert post["status"] == "approved" and store.tables["media_generations"][0]["status"] == "done"
+
+
+def test_the_redraw_button_keeps_the_sent_records_too(monkeypatch):
+    store, z = _req_store([_post("p1", status="approved", published=dict(SENT_TWO))], [_slides("m1", cover=True)],
+                          [{"id": "r1", "post_id": "p1", "state": "pending"}]), Zernio()
+    monkeypatch.setattr(rerender, "redraw_carousel",
+                        lambda st, m, s: st.table(db.MEDIA).update({"status": "done"}).eq("id", m["id"]).execute() and "done")
+    assert rerender.run_requests(store, NOW, clients={"zernio": z}, settings=object()) == {"done": 1, "refused": 0}
+    assert z.deleted == [] and store.tables["semasa_posts"][0]["published"] == SENT_TWO
+
+
+def test_a_part_sent_post_is_never_swept_up_unnamed_nor_one_still_queued_or_all_out():
+    media = [_slides("m1")]
+    part = _post("p", status="approved", published=dict(SENT_TWO))
+    assert rerender.candidates(_store([part], media), NOW) == []
+    assert len(rerender.candidates(_store([part], media), NOW, only={"p"})) == 1
+    for post in (_post("p", status="approved", published={**SENT_TWO, "instagram": _rec("i1")}),
+                 _post("p", status="approved", published={**SENT_TWO, "instagram": _rec("i1", status="error")}),
+                 _post("p", status="scheduled", published=dict(SENT_TWO))):
+        assert rerender.candidates(_store([post], media), NOW, only={"p"}) == []
+        assert rerender.canva_candidates(_store([post], media), {"p"}, NOW) == []

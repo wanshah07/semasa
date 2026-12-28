@@ -257,8 +257,16 @@ class Login:
         r = self.row()
         if not r or not self.connected():
             return None
-        return {"enabled": bool(r.get("enabled", True)), "model": str(r.get("model") or DEFAULT_MODEL),
+        on = bool(r.get("enabled", True)) and not self._switched_off()
+        return {"enabled": on, "model": str(r.get("model") or DEFAULT_MODEL),
                 "max_images": max(1, min(8, int(r.get("max_images") or 6))), "reasoning": self.effort()}
+
+    def _switched_off(self) -> bool:
+        """ChatGPT's switch on the API page's list (settings.ai_team.off), read once per login object: it covers every account."""
+        if getattr(self, "_off", None) is None:
+            from . import ai_team
+            self._off = "chatgpt" in ai_team.read_off(self.store)
+        return self._off
 
     def effort(self) -> str:
         """The reasoning effort Wan chose for this login ("" = none: nothing is sent), only one ChatGPT knows. An extra account
@@ -601,6 +609,9 @@ def _resting(row: dict[str, Any], now: datetime) -> bool:
 def extra_logins(store: Any, now: datetime | None = None, **kw: Any) -> list[Login]:
     """The extra picture accounts that may be asked now: switched on, holding tokens, and not resting after a used-up
     allowance. In id order. [] when there are none (or 095 is not applied)."""
+    from . import ai_team
+    if "chatgpt" in ai_team.read_off(store):
+        return []
     now = now or datetime.now(UTC)
     out: list[Login] = []
     for r in extra_rows(store)[:MAX_ACCOUNTS]:

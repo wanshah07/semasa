@@ -90,7 +90,8 @@ async function pulse(admin: any) {
   const keyOf = new Map((sec.data || []).map((r: any) => [r.slot, r.api_key]));
   const slots = (cfg.data || []).map((r: any) => ({ ...r, api_key: keyOf.get(r.slot) || "" }));
   const prevRows = st.data || [];
-  const team = assembleTeam({ env: (k: string) => Deno.env.get(k), slots, status: prevRows, serviceRole: true,
+  // a robot Wan switched off or removed on the API page (ai_team.off / .removed) has no gate, so it is not asked
+  const team = assembleTeam({ env: (k: string) => Deno.env.get(k), slots, status: prevRows, serviceRole: true, team: setting("ai_team"),
     gemini: { settings: setting("gemini"), models: setting("gemini_models"), keys: gk.data || [] }, chatgpt: { row: ga.data || null } });
   const chosen = setting("ai_team")?.models;                      // the model Wan chose per robot (API tab)
   const plan = pulsePlan({ ...team, chatgptRow: ga.data || null }, prevRows, chosen && typeof chosen === "object" ? chosen : {});

@@ -538,7 +538,7 @@ export default function App() {
   else if (tab === "langganan") body = allowed ? <SubscriptionsTab user={user} onToast={push} /> : gate(null);
   else if (tab === "resit") body = allowed ? <ResitTab user={user} onToast={push} /> : gate(null);
   else if (tab === "crm") body = allowed ? <CrmTab user={user} settings={settings} save={save} onToast={push} /> : gate(null);
-  else if (tab === "tech") body = allowed ? <TechOverviewTab go={go} /> : gate(null);
+  else if (tab === "tech") body = allowed ? <TechOverviewTab settings={settings} go={go} /> : gate(null);
   else if (tab === "office") body = allowed ? <OfficeTab settings={settings} save={save} onToast={push} user={user} /> : gate(null);
   else if (tab === "repo") body = allowed ? <RepoTab settings={settings} save={save} onToast={push} user={user} /> : gate(null);
   else if (tab === "api") body = allowed ? <ApiTab settings={settings} save={save} onToast={push} go={go} /> : gate(null);

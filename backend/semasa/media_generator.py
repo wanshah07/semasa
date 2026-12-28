@@ -150,7 +150,8 @@ def has_credentials(name: str, s: MediaSettings, store: Any = None) -> bool:
     if name == "cloudflare":
         return bool(s.cloudflare_account_id and s.cloudflare_token)
     if name == "openai":
-        return bool(s.openai_key)
+        from . import ai_team
+        return bool(s.openai_key) and (store is None or ai_team.slug_of(s.openai_base_url) not in ai_team.read_off(store))
     if name == "replicate":
         return bool(s.replicate_token)
     if name == "gemini":

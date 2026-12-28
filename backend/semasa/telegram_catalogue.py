@@ -138,6 +138,9 @@ def task_reply(store: Any, job: str, note: str = "") -> tuple[str, list[list[dic
         speed = f" · {r['ms'] / 1000:.1f} s" if r["ms"] else ""
         extra = "" if r["pinnable"] else " (Motion pictures and storyboards only)" if r["slug"] == "chatgpt" else ""
         why = "" if r["ok"] else f"\n   {r['error']}"
+        if r["off"]:
+            lines.append(f"⚪ {r['robot']} {r['name']} · switched off on the API page")
+            continue
         lines.append(f"{'🟢' if r['ok'] else '🔴'} {r['robot']} {r['name']} · {r['model']}{speed}{extra}{why}")
     lines.append("\nA pin is a preference: if the robot stops answering, Semasa moves to a healthy one. "
                  "Auto lets Semasa choose.")

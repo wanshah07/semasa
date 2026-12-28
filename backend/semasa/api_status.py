@@ -340,7 +340,10 @@ def run(store: Any, settings: LLMSettings, timeout: int = 30, media: MediaSettin
     chosen = ai_team.read_models(store)
     previous = last_balances(store)
     api_credit.load_accounts(store)                     # so the full probe reads the same balance the credit run does
+    off = ai_team.read_off(store)                       # switched off or removed on the API page: not asked, no token spent
     for gw in ai_team.apply_models([*team(settings, media, github, cfg), *(extra or [])], chosen):
+        if gw["slug"] in off:
+            continue
         prev = previous.get(gw["slug"])
         row = probe(gw, timeout, prev) if prev else probe(gw, timeout)
         rows.append(row)
@@ -478,7 +481,9 @@ def credit_main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     store = db.client()
     cfg, settings, media, extra = _config(store)
-    gws = [*team(settings, media, LLMSettings.load(), cfg), *extra]
+    from . import ai_team
+    off = ai_team.read_off(store)
+    gws = [g for g in [*team(settings, media, LLMSettings.load(), cfg), *extra] if g["slug"] not in off]
     done = credit_run(store, gws, timeout=float(os.environ.get("CREDIT_TIMEOUT") or 10))
     for c in done:
         print(f"{c['slug']}: {c['status']} left={c['remaining']} total={c['total']} expires={c['expires_at'] or '-'} "
@@ -509,7 +514,7 @@ def main() -> int:
     try:                                    # Wan's ChatGPT login for Motion pictures: refresh it, record that it works
         from . import chatgpt_login
         login = chatgpt_login.Login(store)
-        if login.connected():
+        if login.connected() and "chatgpt" not in ai_team.read_off(store):
             print(login.check())
             row = login.probe_row()                 # ChatGPT as Wanshah 5 on the API page: its models and one real answer
             store.table(db.API_STATUS).upsert(row, on_conflict="slug").execute()

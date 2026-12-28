@@ -22,7 +22,7 @@ export default function AiTeam({ statusRows, usageRows, state, team, save, onToa
   const { t, lang } = useLang();
   const L = lang === "en" ? 1 : 0;
   const w = (v) => (Array.isArray(v) ? v[L] : v);
-  const cards = useMemo(() => teamCards(statusRows, usageRows, Date.now(), providers), [statusRows, usageRows, providers]);
+  const cards = useMemo(() => teamCards(statusRows, usageRows, Date.now(), providers, team || {}), [statusRows, usageRows, providers, team]);
   const reader = decisionOf(state, "reader");
   const chosen = reader.chosen?.slug;
 

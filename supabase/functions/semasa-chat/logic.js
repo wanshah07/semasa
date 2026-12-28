@@ -898,6 +898,21 @@ export function chatgptState(row, now = Date.now()) {
   return { state: "unknown", why: "the login has not been checked in 13 hours", speed_ms: null };
 }
 
+/** Wan's own list on the API page (settings.ai_team; backend ai_team.read_off / read_order): { off, removed, order }, slugs only.
+    A removed robot is off too. */
+export function teamLists(team) {
+  const slugs = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && /^[a-z0-9_-]{1,40}$/.test(x)))] : []);
+  const removed = slugs(team?.removed);
+  return { removed, off: [...new Set([...slugs(team?.off), ...removed])], order: slugs(team?.order) };
+}
+
+/** True when the robot that lives at this address is switched off: the function's own gateway may not be used behind Wan's back. */
+export function hostOff(team, base) {
+  const b = safeBase(base);
+  const slug = b.ok ? ROBOT_HOST_SLUG[b.host] || b.host.replace(/[^a-z0-9]+/g, "-") : "";
+  return !!slug && (team?.off || []).includes(slug);
+}
+
 /** The robots the chat can offer, and the keys behind them, from everything the function read (see the block comment above).
     `input` = { env (getter or object), slots: [{slot, provider, base_url, model, key_host, api_key}], status: semasa_api_status rows,
     gemini: { settings, models, keys }, chatgpt: { row } | null, serviceRole: bool, live: { slug: [model ids] | null }, now }.
@@ -972,7 +987,11 @@ export function assembleTeam(input = {}) {
       : "no key for it: save one in a page AI slot (API tab) or as a function secret";
   }
 
-  const robots = [...ROBOT_ORDER, ...extra].map((slug) => {
+  const own = teamLists(input.team);
+  for (const slug of own.off) { delete gates[slug]; why[slug] = "switched off on the API page"; }
+  const place = (slug) => { const i = own.order.indexOf(slug); return i >= 0 ? i : own.order.length + robotRank(slug); };
+
+  const robots = [...ROBOT_ORDER, ...extra].filter((slug) => !own.removed.includes(slug)).map((slug) => {
     const m = meta(slug) || provMeta[slug] || { robot: "W?", name: gw.name || slug, provider: gw.name || slug, host: gates[slug]?.host || slug, kind: "openai" };
     const g = gates[slug];
     const health = slug === "chatgpt" ? chatgptState(row, now) : probeState(status[slug], now);
@@ -986,6 +1005,7 @@ export function assembleTeam(input = {}) {
     const def = slug === "chatgpt" ? configured : ranked.recommended;
     return {
       slug, robot: m.robot, name: m.name, provider: m.provider, kind: m.kind,
+      ...(own.order.length ? { rank: place(slug) } : {}),
       enabled, why: enabled ? "" : (why[slug] || (g ? "no model listed and none configured" : "not available")),
       state: health.state, state_why: health.why, speed_ms: health.speed_ms,
       key_from: g?.from || "", tools: m.kind !== "chatgpt", listed_live: Array.isArray(live[slug]), dialect: g?.kind === "anthropic" ? "anthropic" : m.kind,
@@ -994,7 +1014,7 @@ export function assembleTeam(input = {}) {
       ...(slug === "gemini" ? { private_note: GEMINI_NOTE } : {}),
     };
   });
-  return { robots, gates };
+  return { robots, gates, off: own.off };
 }
 const GEMINI_NOTE = ["Kunci Gemini percuma mungkin membenarkan Google menggunakan apa yang dihantar; Auto tidak memilihnya.",
   "A free Gemini key may let Google use what it is sent; Auto never picks it."];
@@ -1012,7 +1032,7 @@ export function pickAuto(robots, { exclude = [], job = "chat" } = {}) {
   const health = (r) => (r.state === "ok" ? 0 : r.state === "down" ? 2 : 1);
   const out = new Set(["gemini", ...exclude]);
   return (robots || []).filter((r) => r.enabled && !out.has(r.slug) && robotDoes(r, job))
-    .map((r) => ({ r, key: [health(r), r.tools ? 0 : 1, robotRank(r.slug), r.speed_ms != null && r.speed_ms > SLOW_MS ? 1 : 0, rank(r.default_model), r.speed_ms ?? 1e9] }))
+    .map((r) => ({ r, key: [health(r), r.tools ? 0 : 1, r.rank ?? robotRank(r.slug), r.speed_ms != null && r.speed_ms > SLOW_MS ? 1 : 0, rank(r.default_model), r.speed_ms ?? 1e9] }))
     .sort((a, b) => { for (let i = 0; i < a.key.length; i++) if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i]; return 0; })
     .map(({ r }) => ({ slug: r.slug, model: r.default_model }));
 }
@@ -1332,7 +1352,7 @@ export async function readTeamInput(db, admin, env, { log = (m) => console.warn(
   };
   const [st, sets] = await Promise.all([
     safe("semasa_api_status", db.from("semasa_api_status").select("slug,base_url,key_set,key_ok,reachable,chat_ok,chat_ms,latency_ms,checked_at,models,model,error")),
-    safe("semasa_settings", db.from("semasa_settings").select("key,value").in("key", ["gemini", "gemini_models"])),
+    safe("semasa_settings", db.from("semasa_settings").select("key,value").in("key", ["gemini", "gemini_models", "ai_team"])),
   ]);
   const setting = (k) => ((sets || []).find((r) => r.key === k)?.value) || {};
   let slots = [], gemKeys = [], gpt = null, providers = [];
@@ -1352,5 +1372,5 @@ export async function readTeamInput(db, admin, env, { log = (m) => console.warn(
     const pkey = new Map((ps || []).map((r) => [String(r.id), r.api_key]));
     providers = (pr || []).map((r) => ({ ...r, api_key: pkey.get(String(r.id)) || "" }));
   }
-  return { env, slots, status: st || [], serviceRole: !!admin, gemini: { settings: setting("gemini"), models: setting("gemini_models"), keys: gemKeys }, chatgpt: { row: gpt }, providers };
+  return { env, slots, status: st || [], serviceRole: !!admin, gemini: { settings: setting("gemini"), models: setting("gemini_models"), keys: gemKeys }, chatgpt: { row: gpt }, providers, team: setting("ai_team") };
 }

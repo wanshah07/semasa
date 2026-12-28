@@ -59,12 +59,14 @@ export function stateOf(row, usageRows = [], now = Date.now()) {
 }
 
 /** Every robot the page should draw: the three named ones always (a missing row is an offline robot with no key), plus any
-    other gateway the probe wrote, plus every provider Wan added (a provider the probe has not reached yet is an offline W6). */
-export function teamCards(statusRows, usageRows = [], now = Date.now(), providers = []) {
+    other gateway the probe wrote, plus every provider Wan added (a provider the probe has not reached yet is an offline W6). With
+    `team` (settings.ai_team), the ones switched off or removed on the API page's list are left out. */
+export function teamCards(statusRows, usageRows = [], now = Date.now(), providers = [], team = null) {
   const bySlug = Object.fromEntries((statusRows || []).map((r) => [r.slug, r]));
   const table = robotsWith(providers);
   const added = Object.keys(table).filter((s) => table[s].added);
-  const slugs = [...ORDER, ...Object.keys(bySlug).filter((s) => !ORDER.includes(s) && !added.includes(s)).sort(), ...added];
+  const slugs = [...ORDER, ...Object.keys(bySlug).filter((s) => !ORDER.includes(s) && !added.includes(s)).sort(), ...added]
+    .filter((s) => table[s]?.enabled !== false || !team).filter((s) => ![...(team?.off || []), ...(team?.removed || [])].includes(s));
   return slugs.map((slug) => {
     const row = bySlug[slug] || null;
     const r = robotOf(slug, row, providers);

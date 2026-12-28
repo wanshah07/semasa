@@ -66,7 +66,7 @@ import { firstJson } from "./faq.js";
 import {
   CHAT_BUDGET_MS, netError, switchAllowed, turnTimeoutMs,
   anthropicAnswer, answerText, chatRequest, errorText, foldAnthropic, modelsRequest, pickWorkers, readTeamInput, switchable,
-  CHATGPT_CLIENT_ID, CHATGPT_RESPONSES, CHATGPT_TOKEN_URL, assembleTeam, chatgptAccount, chatgptNeedsRefresh, foldResponses, geminiKeyPatch, geminiOutcome,
+  CHATGPT_CLIENT_ID, CHATGPT_RESPONSES, CHATGPT_TOKEN_URL, assembleTeam, chatgptAccount, chatgptNeedsRefresh, hostOff, foldResponses, geminiKeyPatch, geminiOutcome,
   refreshedTokens, resolveChoice, responsesBody, tokenExpiry,
   MEMORY, SYSTEM, planFaq, rankModels, shapeFaq, resolveModel, TEST_IMAGE, UNTRUSTED, buildMessages, buildSystem, checkFetchUrl, checkReport, cleanModelId, imageCheckReport, imageRequest, imageResult, cleanNote, cors,
   OWN_HOSTS, RATE, allow, foldDelta, gatewayConfig, htmlToText, isPrivateIp, lastQuestion, parseArgs, planFold, planQuery, rateKind, readerMessage, readerCandidates, raceCandidates, summariseFailures, READER_BUDGET_MS,
@@ -265,7 +265,8 @@ Deno.serve(async (req) => {
   async function readerCall(payload: any, accept: (content: string) => boolean = () => true): Promise<Read & { model: string; tried: string[]; failures: any[] }> {
     type Cand = { gate: Gate; model: string };
     const cands: Cand[] = [];
-    if (!primaryErr) {
+    const own = await loadTeam("cached").catch(() => null);          // a gateway Wan switched off on the API page is not read with
+    if (!primaryErr && !hostOff(own, base)) {
       const ids = await listModelIds();
       cands.push(...readerCandidates(ids, model, lastReaderWin).map((m) => ({ gate: primary, model: m })));
       if (!cands.length) cands.push({ gate: primary, model });                // nothing known: the chosen model, as before
@@ -285,7 +286,7 @@ Deno.serve(async (req) => {
         if (m) cands.push({ gate: g, model: m });
       }
     } catch (e) { console.warn("reader team not read", String(e)); }
-    if (backup && !cands.some((c) => c.gate.base.replace(/\/+$/, "") === backup.base.replace(/\/+$/, ""))) cands.push({ gate: backup, model: backupModel });
+    if (backup && !hostOff(own, backup.base) && !cands.some((c) => c.gate.base.replace(/\/+$/, "") === backup.base.replace(/\/+$/, ""))) cands.push({ gate: backup, model: backupModel });
     if (!cands.length) return { ok: false, status: 503, content: "", err: "no robot can read: no key for any gateway", model, tried: [], failures: [] };
     const startedAt = Date.now();
     const label = (c: Cand) => (c.gate === primary ? c.model : `${c.gate.name}:${c.model}`);
@@ -688,7 +689,7 @@ Deno.serve(async (req) => {
     // speak a completions dialect (never ChatGPT, whose Responses dialect has no place here); a link that fails before text hands on
     if (plan.fold.length) {
       const foldLinks = chain.filter((c: any) => c.gate.kind !== "chatgpt").slice(0, 3);
-      if (!foldLinks.length && !primaryErr) foldLinks.push({ gate: primary, model: defaultModel });
+      if (!foldLinks.length && !primaryErr && !hostOff(team, base)) foldLinks.push({ gate: primary, model: defaultModel });
       for (const c of foldLinks) {
         if (!switchAllowed(Date.now() - reqStart)) break;
         const r = await gateFetch(chatRequest(c.gate, { model: c.model, max_tokens: 1800, temperature: 0.2, messages: summaryMessages(summary, plan.fold) }), 40000);

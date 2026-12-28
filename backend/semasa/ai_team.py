@@ -141,6 +141,45 @@ def read_prefer(store: Any) -> str:
     return v.strip() if isinstance(v, str) and re.fullmatch(r"[a-z0-9_-]{1,40}", v.strip()) else ""
 
 
+# --- Wan's own list on the API page: who is on, who was removed, who goes first (28 Dec 2026: "let me remove, off/on, and
+# organize the API interface"). settings.ai_team.off / .removed / .order hold slugs. A provider he added has its own switch and is
+# deleted outright (supabase/074); these three are what the five built-in robots had none of.
+OFF_WHY = "switched off on the API page"
+
+
+def _slugs(store: Any, *names: str) -> list[str]:
+    try:
+        rows = store.table(db.SETTINGS).select("value").eq("key", SETTINGS_KEY).execute().data or []
+        value = (rows[0].get("value") or {}) if rows else {}
+        out = [x for n in names for x in (value.get(n) if isinstance(value.get(n), list) else [])]
+    except Exception as exc:  # noqa: BLE001 - no list is every robot on, in the order as it was
+        log.info("ai_team %s not read (%s)", "/".join(names), str(exc)[:120])
+        return []
+    return list(dict.fromkeys(x for x in out if isinstance(x, str) and re.fullmatch(r"[a-z0-9_-]{1,40}", x)))
+
+
+def read_off(store: Any) -> frozenset[str]:
+    """The robots no job may ask, for words or pictures, and no check may probe: switched off, or removed from the page."""
+    return frozenset(_slugs(store, "off", "removed"))
+
+
+def read_order(store: Any) -> tuple[str, ...]:
+    """Who is asked first among the healthy robots, as Wan arranged them. () = PRIORITY."""
+    return tuple(_slugs(store, "order"))
+
+
+def without_off(s: LLMSettings, off: frozenset[str]) -> LLMSettings:
+    """The writer settings with the key of every switched-off gateway taken out, so nothing falls back to one."""
+    change: dict[str, Any] = {}
+    if slug_of(s.base_url) in off:
+        change.update(api_key=None, blocked=OFF_WHY)
+    if s.fallback_base_url and slug_of(s.fallback_base_url) in off:
+        change.update(fallback_key=None, fallback_blocked=OFF_WHY)
+    if s.vision_base_url and slug_of(s.vision_base_url) in off:
+        change.update(vision_provider="", vision_base_url="", vision_key=None, vision_reader_model="")
+    return dataclasses.replace(s, **change) if change else s
+
+
 def read_pins(store: Any) -> dict[str, dict[str, Any] | None]:
     try:
         rows = store.table(db.SETTINGS).select("key,value").eq("key", SETTINGS_KEY).execute().data or []
@@ -439,9 +478,12 @@ def candidates(github: LLMSettings, cfg: dict[str, dict[str, Any]], job: str = "
     return out
 
 
-def order(cands: list[dict[str, Any]], hl: dict[str, dict[str, Any]], pin: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """The usable candidates: the healthy ones first, the pinned one first while healthy, then Wan's priority (PRIORITY), then the
-    fastest; an unhealthy one last. Each carries `why`."""
+def order(cands: list[dict[str, Any]], hl: dict[str, dict[str, Any]], pin: dict[str, Any] | None,
+          first: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+    """The usable candidates: the healthy ones first, the pinned one first while healthy, then the order Wan arranged on the API
+    page (`first`; a robot not in it comes after, by PRIORITY), then the fastest; an unhealthy one last. Each carries `why`."""
+    def rank(slug: str) -> int:
+        return first.index(slug) if slug in first else len(first) + priority_rank(slug)
     usable = [c for c in cands if not c["blocked"]]
     for c in usable:
         h = hl.get(c["slug"]) or {}
@@ -467,7 +509,7 @@ def order(cands: list[dict[str, Any]], hl: dict[str, dict[str, Any]], pin: dict[
                 c["why"] = "pinned but " + c["why"] + " · switched away"
     usable.sort(key=lambda c: (0 if c["healthy"] else 1,
                                0 if (c.get("pinned") and c["healthy"]) else 1,
-                               priority_rank(c["slug"]),
+                               rank(c["slug"]),
                                c["speed_ms"] if c["speed_ms"] is not None else 10**9))
     return usable
 
@@ -506,6 +548,8 @@ def chain(store: Any, github: LLMSettings, cfg: dict[str, dict[str, Any]], now: 
             cands.append(cg)
     except Exception as exc:  # noqa: BLE001 - ChatGPT is an extra: the team without it is the team as it was
         log.info("ChatGPT not considered (%s)", str(exc)[:120])
+    off = read_off(store)
+    cands = [c for c in cands if c["slug"] not in off]
     pins = read_pins(store)
     pin = pins.get(job)
     prefer = read_prefer(store) if job in TEXT_JOBS else ""
@@ -523,7 +567,7 @@ def chain(store: Any, github: LLMSettings, cfg: dict[str, dict[str, Any]], now: 
             asked = live_verify(cands, hl, pin, live, _read_state(store), now_at)
         except Exception as exc:  # noqa: BLE001 - a live question that breaks leaves the measured order as it was
             log.warning("AI team live check failed (%s); the measured order stands", str(exc)[:160])
-    ranked = order(cands, hl, pin)
+    ranked = order(cands, hl, pin, read_order(store))
     for c in ranked:
         c["vision_model"] = c["model"] if "read_image" in (c.get("does") or []) and c["slug"] not in VISION_BY_PIN else ""
     skipped = [c for c in cands if c["blocked"]]
@@ -583,7 +627,8 @@ def route(store: Any, github: LLMSettings, cfg: dict[str, dict[str, Any]], now: 
     WHOLE ranked list in `chain` (llm.LLM walks it); the picture reader as ai_config decides it. With nothing measured the
     configured order stands, so a store that cannot be read changes nothing."""
     from . import ai_config
-    base = ai_config.llm_settings(github, cfg)                 # the page's picture reader and vision model, as before
+    # the page's picture reader and vision model, as before, without a gateway Wan switched off
+    base = without_off(ai_config.llm_settings(github, cfg), read_off(store))
     details: dict[str, Any] = {}
     ranked = chain(store, github, cfg, now, job, live, details)
     skipped = details.get("skipped") or []
@@ -629,8 +674,11 @@ def route_media(store: Any, s: MediaSettings, github: LLMSettings | None = None,
     """The picture maker: a pinned model for the image slot wins over the saved one. The provider is Tetapan's, except that a pin
     on ANOTHER OpenAI-dialect robot that holds a key here (Mireld, Wanshah 2: "add wanshah2, mireld" to the picture maker, 9 Nov
     2026) draws through that robot's own address and key, as a pair: a key never goes to a host it was not saved for."""
+    off = read_off(store)
+    if slug_of(s.openai_base_url) in off:
+        s = dataclasses.replace(s, openai_key=None)            # no key is no picture from there: the next maker draws
     pin = read_pins(store).get("image_gen") or {}
-    if not pin.get("model"):
+    if not pin.get("model") or pin.get("gateway") in off:
         return s
     if s.provider == "openai" and (not pin.get("gateway") or slug_of(s.openai_base_url) == pin["gateway"]):
         return dataclasses.replace(s, openai_image_model=pin["model"])

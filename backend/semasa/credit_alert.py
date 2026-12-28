@@ -37,7 +37,10 @@ def _parse(stamp: Any) -> datetime | None:
 
 
 def _rows(store: Any) -> list[dict[str, Any]]:
-    return store.table(db.API_STATUS).select("slug,name,role,key_set,chat_ok,balance").execute().data or []
+    from . import ai_team
+    rows = store.table(db.API_STATUS).select("slug,name,role,key_set,chat_ok,balance").execute().data or []
+    off = ai_team.read_off(store)                       # a robot Wan switched off or removed raises no alert
+    return [r for r in rows if r.get("slug") not in off]
 
 
 def alive_writers(store: Any, rows: list[dict[str, Any]] | None = None) -> list[str] | None:

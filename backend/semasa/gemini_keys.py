@@ -104,6 +104,8 @@ def load_settings(store: Any) -> dict[str, Any]:
         log.info("gemini settings not read (%s)", str(exc)[:100])
         value = {}
     out = {**DEFAULTS, **{k: v for k, v in value.items() if k in DEFAULTS and v is not None and v != ""}}
+    from . import ai_team
+    out["enabled"] = bool(out["enabled"]) and "gemini" not in ai_team.read_off(store)       # its switch on the API page's list
     out["jobs"] = [j for j in (out.get("jobs") or []) if j in JOBS]
     out["max_images"] = max(1, min(8, int(out.get("max_images") or 6)))
     found = load_models(store)

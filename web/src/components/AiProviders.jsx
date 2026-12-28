@@ -109,7 +109,7 @@ export default function AiProviders({ statusRows = [], usageRows = [], onToast }
 
   const canAdd = rows.length < MAX_PROVIDERS;
   return (
-    <Card className="space-y-4 p-4" data-ai-providers>
+    <Card className="scroll-mt-20 space-y-4 p-4" id="ai-providers" data-ai-providers>
       {heading}
       {table.error && !missing && <p className="rounded-tile bg-danger/10 p-2 text-xs text-danger">{table.error}</p>}
 

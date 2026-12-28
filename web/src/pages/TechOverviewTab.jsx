@@ -1,3 +1,4 @@
+import { onRows } from "../lib/apiList";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { fadeUp } from "../design/motion";
@@ -19,11 +20,11 @@ const pick = (id) => TECHS.find((x) => x.id === id)?.icon;
 const DOT = { up: "bg-emerald-400", models: "bg-amber-400", stale: "bg-amber-400", key: "bg-rose-400", down: "bg-rose-400", nokey: "bg-slate-500", none: "bg-slate-500" };
 const MARK = { ok: ["✓", "text-emerald-300"], bad: ["✗", "text-rose-300"], running: ["●", "text-cyan-300"], none: ["›", "text-slate-400"] };
 
-export default function TechOverviewTab({ go }) {
+export default function TechOverviewTab({ go, settings }) {
   const { t } = useLang();
   const apiT = useTable(TABLES.apiStatus, { enabled: true, order: "role", ascending: true, limit: 20, realtime: true, everyMs: 60_000 });   // the 5-minute pulse rewrites these rows
   const reposT = useTable(TABLES.repos, { enabled: true, order: "full_name", ascending: true, limit: 100, realtime: false, everyMs: 300_000 });
-  const gw = useMemo(() => gateways(apiT.rows), [apiT.rows]);
+  const gw = useMemo(() => gateways(onRows(apiT.rows, settings?.ai_team)), [apiT.rows, settings?.ai_team]);
   const runs = useMemo(() => latestRuns(reposT.rows, 11), [reposT.rows]);
   const days = useMemo(() => commitDays(reposT.rows, 14), [reposT.rows]);
   const health = useMemo(() => [...reposT.rows].filter((r) => r.health != null).sort((a, b) => (a.health ?? 0) - (b.health ?? 0)).slice(0, 4), [reposT.rows]);

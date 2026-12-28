@@ -239,8 +239,11 @@ def _last_green(s: Any, repo: str, token: str, workflow_id: str) -> str:
 
 
 def check_gateways(store: Any) -> list[dict[str, str]]:
-    out = []
+    from . import ai_team
+    out, off = [], ai_team.read_off(store)
     for r in _rows(store, db.API_STATUS, lambda q: q.select("*")):
+        if r.get("slug") in off:                # Wan switched it off or removed it: its silence is not a problem
+            continue
         name = r.get("name") or r.get("slug")
         if r.get("key_set") is False:
             continue
@@ -258,11 +261,13 @@ def check_credit(store: Any, now: datetime | None = None) -> list[dict[str, str]
     """Mireld, rootsys and KiosAPI: the credit left and its validity (api_credit.py, read every 15 minutes). A problem when one is
     LOW (under 15% left, or under 7 days to run) or EXPIRED. A gateway whose balance cannot be read yet is not a problem: that
     is on the Credit page, and naming it here every six hours would be noise until its endpoint is found."""
+    from . import ai_team
     now = now or datetime.now(UTC)
-    out = []
+    out, off = [], ai_team.read_off(store)
     for r in _rows(store, db.API_STATUS, lambda q: q.select("slug,name,key_set,balance")):
         c = (r.get("balance") or {}).get("credit") if isinstance(r.get("balance"), dict) else None
-        if r.get("slug") not in api_credit.CREDIT_SLUGS or r.get("key_set") is False or not isinstance(c, dict):
+        if r.get("slug") not in api_credit.CREDIT_SLUGS or r.get("key_set") is False or not isinstance(c, dict) \
+                or r["slug"] in off:
             continue
         status = api_credit.status_of(c, now)
         if status not in ("low", "expired"):

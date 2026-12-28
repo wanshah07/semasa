@@ -97,20 +97,25 @@ def _settings(store: Any, key: str) -> dict[str, Any]:
 def team(store: Any, job: str = "reader") -> dict[str, Any]:
     """{rows: [robot rows], chosen: {...} | None, pin: {...} | None} from the API check and the router's last decision for
     `job` (the router's own job names: reader, ideas, motion)."""
-    from .ai_team import robots
+    from .ai_team import read_off, robots
     ROBOTS = robots(store)                               # the built-in five plus Wan's providers (W6, W7, ...)
     pins_ok = pinnable(store)
     status = store.table(db.API_STATUS).select("slug,name,model,chat_ok,chat_ms,checked_at,role,error").execute().data or []
     state = _settings(store, "ai_team_state")
-    pins = (_settings(store, "ai_team").get("pins") or {})
+    saved = _settings(store, "ai_team")
+    pins = (saved.get("pins") or {})
+    off, removed = read_off(store), set(saved.get("removed") or [])
     rows = []
     for s in status:
+        if s["slug"] in removed:                         # taken off the API page
+            continue
         if s.get("role") == "image" and s.get("slug") != "kiosapi":
             continue
         r = ROBOTS.get(s["slug"], {"robot": "W?", "name": s.get("name") or s["slug"]})
         rows.append({"slug": s["slug"], "robot": r["robot"], "name": r["name"], "model": s.get("model") or "",
-                     "ok": bool(s.get("chat_ok")), "ms": s.get("chat_ms"), "error": str(s.get("error") or "")[:120],
-                     "pinnable": s["slug"] in pins_ok})
+                     "ok": bool(s.get("chat_ok")) and s["slug"] not in off, "ms": s.get("chat_ms"),
+                     "error": str(s.get("error") or "")[:120], "off": s["slug"] in off,
+                     "pinnable": s["slug"] in pins_ok and s["slug"] not in off})
     rows.sort(key=lambda r: r["robot"])
     decided = state.get(job) or {}
     return {"rows": rows, "chosen": decided.get("chosen"), "pin": pins.get(job), "why": decided.get("why") or ""}
@@ -127,6 +132,9 @@ def robot_reply(store: Any) -> tuple[str, list[list[dict[str, str]]]]:
     lines.append("")
     for r in t["rows"]:
         speed = f" · {r['ms'] / 1000:.1f} s" if r["ms"] else ""
+        if r["off"]:
+            lines.append(f"⚪ {r['robot']} {r['name']} · dimatikan di halaman API")
+            continue
         mark = "🟢" if r["ok"] else "🔴"
         extra = "" if r["pinnable"] else " (gambar & storyboard Motion)" if r["slug"] == "chatgpt" else ""
         why = "" if r["ok"] else f"\n   {r['error']}"

@@ -1,8 +1,19 @@
 {
  "source": "https://www.facebook.com/LembagaTeknologisMalaysia",
- "read_at": "2026-12-27T05:29:39.926485+00:00",
- "ok": false,
- "error": "Facebook asked for a login (the saved login in PW_STORAGE_STATE_B64 has expired or was refused)",
+ "read_at": "2026-12-28T05:58:51.687222+00:00",
+ "ok": true,
+ "error": "",
  "complete": false,
- "posts": []
+ "posts": [
+  {
+   "id": "pfbid02H4h7A3xxFsnz6JrZwFQ4NH5P5gBUgYzRg6gi3RwKb5b5g1XVqRLDA3hUJZgibDJql",
+   "permalink": "https://www.facebook.com/LembagaTeknologisMalaysia/posts/pfbid02H4h7A3xxFsnz6JrZwFQ4NH5P5gBUgYzRg6gi3RwKb5b5g1XVqRLDA3hUJZgibDJql",
+   "posted_at": "2026-12-25T01:00:00+00:00",
+   "text": "What if the key to a greener future is already found in nature and the resources around us? \nJoin us as we explore how local resources can inspire innovative solutions, drive sustainable technological advancements, and shape the future of green technology.\n Date : 29th December 2026 (Tuesday)\n Time : 11.00 am\n Join us here : https://bit.ly/4BLMIMZ\nBe inspired. Think green. Innovate sustainably!\n#MBOT #Technologist #Technician #ThursWeb #Webinar #GreenInnovation #Sustainability",
+   "image_text": "May be an image of text",
+   "cpd": false,
+   "session": true
+  }
+ ],
+ "warning": "the saved login holds no signed-in Facebook session (c_user/xs), so Facebook showed only the page's newest post(s); save a throwaway Facebook login as PW_STORAGE_STATE_FB_B64 (python ops/instagram_login.py facebook)"
 }
